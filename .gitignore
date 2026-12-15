@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+.env
+.venv/
+
+.DS_Store
+.idea/
+
+tools/blusher-hooks/hooks.json
+tools/blusher-hooks/cordis.patch.yml
+tools/gate/cordis.patch.yml
+
+# Show two work-tracking folders publicly, but keep every file inside them local-only.
+# Only `.gitkeep` placeholder is tracked.
+# Order matters: re-include the folder, ignore its contents, then re-include `.gitkeep`.
+!runbook/discussions/
+runbook/discussions/*
+!runbook/discussions/.gitkeep
+
+!runbook/next_steps/
+runbook/next_steps/*
+!runbook/next_steps/.gitkeep

@@ -1,0 +1,22 @@
+# TEST_CONTOUR — the product: policy, checks, CLI, workspace, archive
+
+Add tests here when: you change `src/contour/`, including the policy model and its validation, the
+branch and commit checks, the scaffold, a CLI exit code, the detached workspace or the archive.
+
+This file is the only place product behavior is tested, and it runs the CLI in a subprocess where the
+exit code is the contract. A test that needs a repository builds one in a temporary directory and
+removes it afterwards; nothing here reads this checkout's own history, because a test that depends on
+the branch it runs in fails on the day it is needed.
+
+The three groups worth knowing:
+
+- **Model and validation** — defaults validate cleanly, an unknown key or a contradictory pair is an
+  error, and `work.dir` cannot escape with a relative path.
+- **Checks against Git** — branch naming, conventional commits, merge bodies and history ranges, each
+  in a throwaway repository with a real commit.
+- **Surfaces** — `check`, `show`, `work start/status/apply/discard`, `archive sync/status`, the skill
+  copies and the bundle. The exit codes live here too: 2 for a check that cannot run, 1 for a
+  violation, 3 for a write that needs `--confirm`.
+
+When a behavior changes, update the paragraph of `ARCHITECTURE.md` that describes it in the same
+change, and add or extend the case here rather than in a new script.

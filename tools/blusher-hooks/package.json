@@ -1,0 +1,20 @@
+{
+  "name": "@local/contour-blusher-hooks",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs Blusher's PostToolUse marker and Stop hook during DeepSeek Harness sessions.",
+  "files": [
+    "cordis.patch.yml",
+    "hooks.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-hooks-claude-code": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-hook-protocol": "0.2.2-rc.5"
+  }
+}

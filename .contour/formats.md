@@ -1,0 +1,66 @@
+# This repository's formats
+
+Worked examples for Contour itself: `main` is the trunk, `dev` is the long-lived branch agents work on,
+and a change lands as a pull request from `dev` into `main`. The shapes below are the ones
+`contour check` accepts here; `.contour/policy.toml` is still the authority.
+
+## Commit
+
+```
+feat: validated commit messages against the repository policy.
+
+Why: agents were inventing their own commit style per session, so history read
+differently depending on who wrote it.
+
+Verification: python3 scripts/check.py -> all checks passed; contour check ->
+no violations.
+```
+
+A subject may end in a period, and the summary may read as past tense; this repository's policy does
+not require the imperative mood. `Why` explains the problem, not the patch. `Verification` names the
+command and its outcome.
+
+## Merge commit
+
+```
+Merge PR #42 into main.
+
+What: lands the runbook, the gate and the policy model.
+```
+
+`merges.method = "merge"` and the subject follows `merges.message_subject` exactly: `{pr_number}` is the pull request's number, not the branch's, and the period is part of the template.
+`What` is the only required section here; add `Why now` only when the timing needs explaining.
+
+## Pull request
+
+```
+Title: feat: validated commit messages against the repository policy.
+
+### Summary
+Agents were inventing their own commit style per session, so history read
+differently depending on who wrote it.
+
+### Changes
+- Add the runbook, the gate and the policy model
+- Give `contour check` the long-lived branch list
+
+### Verification
+- `python3 scripts/check.py` -> all checks passed
+- `contour check --branch dev` -> no violations
+```
+
+The headings are this repository's `prs.body_sections`: Summary, Changes, Verification. The pull
+request comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent merges only the
+pull request the user names and asks for.
+
+## Branches
+
+```
+dev
+feat/contour-check
+fix/sync-duplicate-rebase
+chore/upgrade-pytest
+```
+
+`dev` is declared in `branch.long_lived` and is where agents work. Anything else follows
+`branch.naming`; a short-lived branch is still allowed for work that is not ready to share.

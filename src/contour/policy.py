@@ -1,0 +1,461 @@
+"""Policy model: defaults, loading, merging and validation.
+
+The policy file is TOML so the CLI needs nothing beyond the standard library
+and so a reader needs no schema documentation to see what a repository chose.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = 1
+POLICY_RELATIVE = Path(".contour") / "policy.toml"
+
+#: Sections a body may name, per context. A pull request cannot ask for
+#: ``why_now`` and a merge commit cannot ask for ``what`` from the PR list.
+COMMIT_SECTIONS = ("why", "what", "verification", "risk", "refs")
+MERGE_SECTIONS = ("what", "why_now", "risk", "refs")
+
+_SLUGISH = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+BRANCH_NAME = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
+
+DEFAULTS: dict[str, Any] = {
+    "contour": SCHEMA_VERSION,
+    "branch": {
+        "default": "main",
+        "side": "short-lived",
+        "long_lived": [],
+        "naming": "{type}/{slug}",
+        "types": ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"],
+    },
+    "commits": {
+        "language": "en",
+        "format": "conventional",
+        "subject_max": 72,
+        "body_required": ["why", "verification"],
+        "scopes": [],
+        "allow_direct_to_default": False,
+    },
+    "prs": {
+        "base": "default",
+        "title": "commit_subject",
+        "body_sections": ["why", "what", "verification", "risk"],
+    },
+    "merges": {
+        "method": "merge",
+        "where": "github",
+        "message_subject": "Merge branch '{source}' into {target}",
+        "message_body_required": ["what", "why_now"],
+        "agent_may_merge": "never",
+    },
+    "sync": {
+        "strategy": "merge",
+        "cadence": "before_pr",
+        "after_merge": "fast-forward",
+    },
+    "work": {
+        "mode": "in-repo",
+        "dir": ".contour/work",
+    },
+    "archive": {
+        "enabled": False,
+        "dir": "",
+        "events": ["commit"],
+    },
+}
+
+_SECTION_KEYS = {
+    "branch": ("default", "side", "long_lived", "naming", "types"),
+    "commits": (
+        "language",
+        "format",
+        "subject_max",
+        "body_required",
+        "scopes",
+        "allow_direct_to_default",
+    ),
+    "prs": ("base", "title", "body_sections"),
+    "merges": ("method", "where", "message_subject", "message_body_required", "agent_may_merge"),
+    "sync": ("strategy", "cadence", "after_merge"),
+    "work": ("mode", "dir"),
+    "archive": ("enabled", "dir", "events"),
+}
+
+
+@dataclass(frozen=True)
+class Violation:
+    """One policy or history finding."""
+
+    level: str  # one of "error" or "warning".
+    key: str
+    message: str
+
+    def render(self) -> str:
+        return f"{self.level}: {self.key}: {self.message}"
+
+
+def find_repo_root(start: Path | None = None) -> Path | None:
+    """Return the nearest ancestor of *start* containing ``.git``."""
+    current = (start or Path.cwd()).resolve()
+    if current.is_file():
+        current = current.parent
+    for candidate in (current, *current.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def policy_path(root: Path) -> Path:
+    return root / POLICY_RELATIVE
+
+
+def read_raw(root: Path) -> dict[str, Any] | None:
+    """Read the policy file, or ``None`` when the repository has no policy."""
+    path = policy_path(root)
+    if not path.is_file():
+        return None
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = copy.deepcopy(base)
+    for key, value in override.items():
+        current = merged.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            merged[key] = deep_merge(current, value)
+
+        else:
+            merged[key] = value
+    return merged
+
+
+def load(root: Path) -> dict[str, Any]:
+    """Return the effective policy: file values merged over defaults."""
+    raw = read_raw(root)
+    return deep_merge(DEFAULTS, raw or {})
+
+
+def _is_str_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def validate(policy: dict[str, Any]) -> list[Violation]:
+    """Return every structural and semantic problem in *policy*."""
+    found: list[Violation] = []
+
+    version = policy.get("contour")
+    if version != SCHEMA_VERSION:
+        found.append(
+            Violation(
+                "error",
+                "contour",
+                f"unsupported schema version {version!r}; this build reads "
+                f"version {SCHEMA_VERSION}",
+            )
+        )
+
+    for section, allowed in _SECTION_KEYS.items():
+        value = policy.get(section)
+        if not isinstance(value, dict):
+            found.append(Violation("error", section, "must be a table"))
+            continue
+        for key in value:
+            if key not in allowed:
+                found.append(
+                    Violation(
+                        "error",
+                        f"{section}.{key}",
+                        f'unknown key "{key}"; accepted keys: {", ".join(allowed)}',
+                    )
+                )
+
+    branch = policy.get("branch") or {}
+    side = branch.get("side")
+    if side not in ("short-lived", "long-lived"):
+        found.append(Violation("error", "branch.side", 'must be "short-lived" or "long-lived"'))
+
+    long_lived = branch.get("long_lived", [])
+
+    if not _is_str_list(long_lived):
+        found.append(Violation("error", "branch.long_lived", "must be a list of strings"))
+
+    else:
+        if side == "long-lived" and not long_lived:
+            found.append(
+                Violation(
+                    "error",
+                    "branch.long_lived",
+                    'must name the branches agents work on when side = "long-lived"',
+                )
+            )
+
+        if side == "short-lived" and long_lived:
+            found.append(
+                Violation(
+                    "error",
+                    "branch.long_lived",
+                    'only applies when side = "long-lived"',
+                )
+            )
+
+        for name in long_lived:
+            if not isinstance(name, str) or not BRANCH_NAME.match(name):
+                found.append(
+                    Violation("error", "branch.long_lived", f"{name!r} is not a branch name")
+                )
+
+            elif name == branch.get("default"):
+                found.append(
+                    Violation("error", "branch.long_lived", "must not repeat branch.default")
+                )
+
+        if len(set(long_lived)) != len(long_lived):
+            found.append(
+                Violation("error", "branch.long_lived", "must not repeat the same branch")
+            )
+
+    naming = branch.get("naming")
+    if not isinstance(naming, str):
+        found.append(Violation("error", "branch.naming", "must be a string"))
+
+    else:
+        placeholders = _placeholders(naming)
+        for required in ("type", "slug"):
+            if required not in placeholders:
+                found.append(Violation("error", "branch.naming", f'must contain "{{{required}}}"'))
+        for unknown in sorted(placeholders - {"type", "slug"}):
+            found.append(
+                Violation("error", "branch.naming", f'unknown placeholder "{{{unknown}}}"')
+            )
+
+    types = branch.get("types")
+    if not _is_str_list(types) or not types:
+        found.append(Violation("error", "branch.types", "must be a non-empty list of strings"))
+
+    elif any(not _SLUGISH.match(item) for item in types):
+        found.append(
+            Violation(
+                "error", "branch.types", "each type must be lowercase letters, digits or hyphens"
+            )
+        )
+
+    commits = policy.get("commits") or {}
+    if commits.get("format") not in ("conventional", "free"):
+        found.append(Violation("error", "commits.format", 'must be "conventional" or "free"'))
+
+    subject_max = commits.get("subject_max")
+    if not isinstance(subject_max, int) or not 20 <= subject_max <= 200:
+        found.append(
+            Violation("error", "commits.subject_max", "must be an integer between 20 and 200")
+        )
+
+    scopes = commits.get("scopes")
+    if scopes is not None and not _is_str_list(scopes):
+        found.append(Violation("error", "commits.scopes", "must be a list of strings"))
+
+    if not isinstance(commits.get("allow_direct_to_default"), bool):
+        found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))
+
+    prs = policy.get("prs") or {}
+    if prs.get("title") not in ("commit_subject", "free"):
+        found.append(Violation("error", "prs.title", 'must be "commit_subject" or "free"'))
+    if not isinstance(prs.get("base"), str):
+        found.append(Violation("error", "prs.base", 'must be "default" or a branch name'))
+
+    sections = prs.get("body_sections")
+
+    if sections is not None:
+        if not _is_str_list(sections):
+            found.append(Violation("error", "prs.body_sections", "must be a list of strings"))
+
+        else:
+            for section in sections:
+                if not _SLUGISH.match(section):
+                    found.append(
+                        Violation(
+                            "error",
+                            "prs.body_sections",
+                            f"{section!r} is not a label (lowercase letters, digits, hyphens)",
+                        )
+                    )
+
+            if len(set(sections)) != len(sections):
+                found.append(
+                    Violation("error", "prs.body_sections", "must not repeat a section")
+                )
+
+    merges = policy.get("merges") or {}
+    method = merges.get("method")
+    if method not in ("merge", "squash", "rebase"):
+        found.append(Violation("error", "merges.method", 'must be "merge", "squash" or "rebase"'))
+    if merges.get("where") not in ("github", "local"):
+        found.append(Violation("error", "merges.where", 'must be "github" or "local"'))
+    template = merges.get("message_subject")
+
+    if not isinstance(template, str):
+        found.append(Violation("error", "merges.message_subject", "must be a string"))
+
+    else:
+        placeholders = _placeholders(template)
+        unknown = placeholders - {"source", "target", "pr_number"}
+
+        if unknown:
+            names = ", ".join("{" + name + "}" for name in sorted(unknown))
+            found.append(
+                Violation(
+                    "error",
+                    "merges.message_subject",
+                    f"unknown placeholder {names}; accepted: {{source}}, {{target}}, {{pr_number}}",
+                )
+            )
+
+        if "target" not in placeholders:
+            found.append(
+                Violation("error", "merges.message_subject", 'must contain "{target}"')
+            )
+
+        if not placeholders & {"source", "pr_number"}:
+            found.append(
+                Violation(
+                    "error",
+                    "merges.message_subject",
+                    'must contain "{source}" or "{pr_number}"',
+                )
+            )
+
+    agent_may_merge = merges.get("agent_may_merge")
+    if not isinstance(agent_may_merge, bool) and agent_may_merge not in (
+        "never",
+        "on_request",
+        "always",
+    ):
+        found.append(
+            Violation(
+                "error",
+                "merges.agent_may_merge",
+                'must be "never", "on_request" or "always" (true/false still accepted)',
+            )
+        )
+
+    for values, key, allowed in (
+        (commits.get("body_required"), "commits.body_required", COMMIT_SECTIONS),
+        (merges.get("message_body_required"), "merges.message_body_required", MERGE_SECTIONS),
+    ):
+        if values is None:
+            continue
+        if not _is_str_list(values):
+            found.append(Violation("error", key, "must be a list of strings"))
+            continue
+        for value in values:
+            if value not in allowed:
+                found.append(
+                    Violation(
+                        "error",
+                        key,
+                        f'unknown section "{value}"; accepted: {", ".join(allowed)}',
+                    )
+                )
+
+    if (
+        method == "squash"
+        and isinstance(merges.get("message_subject"), str)
+        and merges["message_subject"].startswith("Merge ")
+    ):
+        found.append(
+            Violation(
+                "warning",
+                "merges.message_subject",
+                'a squash lands one commit per change, so a "Merge ..." subject '
+                "describes history that will not exist",
+            )
+        )
+
+    sync = policy.get("sync") or {}
+    if sync.get("strategy") not in ("merge", "rebase"):
+        found.append(Violation("error", "sync.strategy", 'must be "merge" or "rebase"'))
+    if sync.get("cadence") not in ("before_pr", "daily", "never"):
+        found.append(Violation("error", "sync.cadence", 'must be "before_pr", "daily" or "never"'))
+
+    if sync.get("after_merge") not in ("fast-forward", "none"):
+        found.append(
+            Violation(
+                "error",
+                "sync.after_merge",
+                'must be "fast-forward" or "none"',
+            )
+        )
+
+
+    work = policy.get("work") or {}
+
+    if work.get("mode") not in ("in-repo", "detached"):
+        found.append(Violation("error", "work.mode", 'must be "in-repo" or "detached"'))
+    directory = work.get("dir")
+    if not isinstance(directory, str) or not directory.strip("/"):
+        found.append(Violation("error", "work.dir", "must be a non-empty path"))
+
+    elif ".." in Path(directory).parts:
+        found.append(
+            Violation(
+                "error",
+                "work.dir",
+                "must be relative with no '..', or an absolute external directory",
+            )
+        )
+
+    archive = policy.get("archive") or {}
+    if not isinstance(archive.get("enabled"), bool):
+        found.append(Violation("error", "archive.enabled", "must be true or false"))
+
+    if archive.get("enabled") and not isinstance(archive.get("dir"), str):
+        found.append(Violation("error", "archive.dir", "must name a directory when enabled"))
+
+    elif archive.get("enabled") and not str(archive.get("dir")).strip():
+        found.append(Violation("error", "archive.dir", "must name a directory when enabled"))
+
+    events = archive.get("events")
+    if not _is_str_list(events) or not events:
+        found.append(Violation("error", "archive.events", "must be a non-empty list"))
+
+    else:
+        for event in events:
+            if event not in ("commit", "pr_open", "pr_merge"):
+                found.append(
+                    Violation(
+                        "error",
+                        "archive.events",
+                        f'unknown event "{event}"; accepted: commit, pr_open, pr_merge',
+                    )
+                )
+
+    if sync.get("strategy") == "rebase" and branch.get("side") == "long-lived":
+        found.append(
+            Violation(
+                "warning",
+                "sync.strategy",
+                "rebasing a long-lived branch rewrites commits other people may have "
+                "based work on; merge instead",
+            )
+        )
+
+    return found
+
+
+def _placeholders(template: str) -> set[str]:
+    found: set[str] = set()
+    cursor = 0
+    while True:
+        start = template.find("{", cursor)
+        if start == -1:
+            return found
+        end = template.find("}", start)
+        if end == -1:
+            return found
+        found.add(template[start + 1 : end])
+        cursor = end + 1

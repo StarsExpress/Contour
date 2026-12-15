@@ -1,0 +1,174 @@
+# Architecture
+
+> **Load when:** you are about to change `src/contour/`, `scripts/check.py` or `tools/gate/`, and you
+> want to know how the parts fit before you edit one of them.
+
+Contour records how a repository wants version control done. A policy file states the parameters, the
+product applies them to branch names, commit messages, history and pull requests, and a skill tells an
+agent how to follow the same parameters while it works. The product is a library and a CLI; it has no
+daemon, no network call and no dependency outside the standard library.
+
+## Boundaries
+
+Three artifacts ship or run, and they have different jobs. Keeping them apart is what lets the product
+stay independent of this repository's own house rules.
+
+```mermaid
+flowchart LR
+    subgraph shipped["Shipped in the wheel (src/contour)"]
+        product["policy model, checks,<br/>scaffold, work, archive, CLI"]
+        packageSkill["data/skill/ — generated copy"]
+    end
+    subgraph dev["Development only — never shipped"]
+        scripts["scripts/ — check, sync_skill, setup_*"]
+        tools["tools/ — gate, blusher-hooks"]
+        runbook["runbook/ — this documentation"]
+        tests["tests/ — unittest suite"]
+    end
+    canonical["skill/contour/ — the only editable skill text"] -->|"sync_skill.py"| packageSkill
+    canonical -->|"sync_skill.py"| bundleSkill["plugin/assets/skill/ — generated copy"]
+    canonical -->|"sync_skill.py"| repoSkill[".agents/skills/contour/ — generated copy"]
+    scripts -->|"builds and inspects"| shipped
+    tests -->|"imports"| product
+    tools -->|"runs scripts/check.py"| scripts
+```
+
+- **`src/contour/` is the product.** `pyproject.toml` packages it, and the wheel check asserts that the
+  skill files travel inside it.
+- **`scripts/`, `tools/`, `runbook/` and `tests/` are development tooling.** They may import the
+  product; the product never imports them, and the wheel check rejects `tools/` and `runbook/` by name.
+- **`skill/contour/` is canonical.** The package copy and the bundle copy are generated; editing them
+  is how a copy drifts.
+
+## The Policy Pipeline
+
+Every command that judges something starts the same way: find the repository root, read
+`.contour/policy.toml` from it, merge the file over the built-in defaults, validate the result, then
+apply it.
+
+```mermaid
+flowchart TD
+    start(["contour check / show / work / archive"]) --> find["policy.find_repo_root<br/>nearest ancestor with .git"]
+    find --> read["policy.read_raw<br/>TOML or a clear error"]
+    read --> merge["policy.deep_merge over DEFAULTS"]
+    merge --> validate["policy.validate<br/>unknown keys, types, contradictions"]
+    validate -->|"errors"| exitTwo["exit 2: cannot run"]
+    validate -->|"clean or warnings"| apply["checks: branch, commit, history"]
+    apply --> report["Violation list: error or warning"]
+    report --> exit["exit 0 clean, 1 violations"]
+```
+
+- **No file means defaults**, not a failure: `contour show` and `contour check` both work in a
+  repository that never adopted a policy. The skill says the same and mentions it once.
+- **Warnings are not errors.** `--strict` promotes them, and that is the documented tightening step.
+- **Exit codes are the contract**: 0 clean, 1 violations, 2 cannot run, 3 a write that needs
+  `--confirm`. A 2 or a 3 is never reported as clean.
+
+`checks.py` is where the policy meets Git: a branch name against `branch.naming` and its types, a
+commit message against `commits.format`, language and body sections, and a range of history against
+the same rules. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
+long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
+branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
+never rewrites history.
+
+## The Two Places an Agent Can Work
+
+`work.mode` selects the surface, and both modes read the same policy:
+
+- **`in-repo`** — the agent edits tracked files. Git sees every write.
+- **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
+  `apply --confirm` copies it back, skipping any file the human changed since the base commit. The
+  compare is by blob, and `start` adds the directory to `.git/info/exclude` so it cannot appear in
+  `git status`.
+
+`archive` is separate: a plain copy of the default branch, cleared and rewritten on `sync`, with
+guardrails that refuse a filesystem root, the home directory, a parent of it, or anything containing
+the repository.
+
+## The Skill Copies
+
+`skill/contour/` holds `SKILL.md` and `references/`. `scripts/sync_skill.py` mirrors it into
+`src/contour/data/skill/`, `plugin/assets/skill/` and `.agents/skills/contour/`, and `--check` fails
+when a copy differs. The cover page's frontmatter description is the one the bundle registers, and
+`scripts/check_plugin.mjs` asserts that the bundled body and that description match the canonical
+file. Four copies exist because a package install, a repository checkout, a DSH bundle and the
+repository's own skill discovery each read the skill from a different place.
+
+The worked examples have a repository-level override: `.contour/formats.md`, when it exists, is read
+instead of `references/formats.md`. It is the only skill-adjacent file that is not a generated copy —
+it states *this* repository's shapes, while the shipped reference stays generic.
+
+## The Check Pipeline
+
+`scripts/check.py` is this repository's definition of done. It runs the same steps in the same order
+locally and in CI, and it fails closed: a step that cannot run is a failure, not a skip.
+
+```mermaid
+flowchart LR
+    gate(["scripts/check.py"]) --> fast{"--fast?"}
+    fast -->|"yes"| subset["skill copies<br/>unit tests<br/>style"]
+    fast -->|"no"| full["skill copies<br/>unit tests<br/>style<br/>bundle smoke test<br/>wheel build"]
+    subset --> verdict["exit 0 only when every step passed"]
+    full --> verdict
+```
+
+| Step | Runs | Fails when |
+|---|---|---|
+| skill copies | `sync_skill.py --check` | a generated copy differs from `skill/contour/` |
+| unit tests | `unittest discover -s tests` | any test fails |
+| style | `blusher check .` | a finding, or Blusher cannot be imported |
+| bundle | `node scripts/check_plugin.mjs` | the bundle's skill body or description drifts (skipped without Node) |
+| wheel | `pip wheel` over a temporary copy of `pyproject.toml`, `src/` and the readme, then zip inspection | the skill is missing, or `tools/` or `runbook/` travelled |
+
+`--fast` is a strict subset: the first three steps, which is what a hook can afford mid-turn. It is
+never a different list, and `tests/test_gate.py` asserts the subset relation.
+
+## The Gate
+
+`tools/gate/` turns the pipeline into two hooks. It is not the product: no product command blocks an
+agent, and `contour check` is for CI and for humans. The gate exists so this repository's own code is
+checked while it is being written.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Clean
+    Clean --> Blocked: gate fails, new signature
+    Blocked --> Blocked: gate fails, another signature
+    Blocked --> Warned: gate fails, same signature
+    Warned --> Warned: gate fails, same signature
+    Blocked --> Capped: five blocks since a clean stop
+    Capped --> Warned: gate fails, any signature
+    Clean --> [*]
+    Blocked --> Clean: gate passes
+    Warned --> Clean: gate passes
+    Capped --> Clean: gate passes
+```
+
+- **`PostToolUse` (`write|edit`)** runs `gate.py --mark`, which runs `scripts/check.py --fast` and
+  posts a failure as `hookSpecificOutput.additionalContext`. It never blocks: the agent can still
+  finish the edit that fixes it. This is the feedback loop.
+- **`Stop`** runs `gate.py`, which runs the full pipeline. A new failure blocks the stop with the tail
+  of the output; the same failure only warns; five blocks without a clean stop is the cap, so a file
+  the agent cannot fix costs one warning instead of a trapped session. A clean stop deletes the state.
+  The warning is a `systemMessage`: Claude Code shows it, and DeepSeek Harness's bridge logs and
+  ignores it, so that host simply allows the Stop.
+- **The signature** is a hash of the failure lines -- step names, test ids, rule ids -- with line and
+  column numbers dropped, so moving a finding is not a new failure but fixing one and uncovering
+  another is.
+- **The state** lives in the system temp directory, keyed by repository and session. It never enters
+  the repository, so `git status` stays clean.
+- **The hook is bounded per repository.** The bundle is installed for a profile, so it also loads in
+  other repositories; `gate.py` acts only when the session directory sits inside a checkout with both
+  `.contour/policy.toml` and `scripts/check.py`, and it prints nothing anywhere else.
+
+The hook command comes from `hooks.json`, addressed through `${CLAUDE_PROJECT_DIR}`, so the tracked
+file carries no absolute path. The profile row that mounts the bridge does carry them, which is why
+`scripts/setup_gate.py` generates it and `.gitignore` keeps it out of the tree.
+
+## What Is Deliberately Not Here
+
+- **No network, no daemon, no database.** The product imports the standard library and `git`.
+- **No second style engine.** Blusher owns appearance; the product does not check Python style.
+- **No gate in `src/contour/`.** The product states rules where an agent reaches for them and leaves
+  enforcement to CI and to humans; the runbook's gate is about this repository's code, not about
+  anybody's Git habits.

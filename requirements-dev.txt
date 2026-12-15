@@ -1,0 +1,8 @@
+# Development tool, pinned by tag.
+#
+# A checker that moves under you cannot be reasoned about: a project that
+# silently picks up a new rule one day blocks on code it already shipped.
+blusher @ git+https://github.com/StarsExpress/Blusher@v0.4.0
+
+# The build backend, present so the wheel step needs no network and no writable checkout.
+setuptools>=68
