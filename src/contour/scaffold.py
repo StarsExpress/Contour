@@ -1,0 +1,214 @@
+"""Write a Contour policy and its consumer documents into a repository."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from .policy import DEFAULTS, deep_merge, policy_path
+
+SKILL_DIR = Path(".agents") / "skills" / "contour"
+PR_TEMPLATE = Path(".github") / "pull_request_template.md"
+AGENTS_FILE = Path("AGENTS.md")
+AGENTS_BEGIN = "<!-- contour:begin -->"
+AGENTS_END = "<!-- contour:end -->"
+
+SECTION_TITLES = {
+    "why": "Why",
+    "what": "What changed",
+    "verification": "Verification",
+    "risk": "Risk",
+    "refs": "References",
+    "why_now": "Why now",
+}
+
+SECTION_HINTS = {
+    "why": "The problem this solves, in the reader's terms. Not the patch.",
+    "what": "Two to four bullets of intent. Skip anything the diff already shows.",
+    "verification": "Commands run and their outcome. `none` is honest; invented results are not.",
+    "risk": "What could break, and how to undo this.",
+    "refs": "Issues, prior art, or related changes.",
+    "why_now": "Why this lands now rather than later.",
+}
+
+
+@dataclass(frozen=True)
+class Report:
+    action: str  # one of "created", "updated" or "skipped".
+    path: Path
+    detail: str = ""
+
+    def render(self) -> str:
+        suffix = f" ({self.detail})" if self.detail else ""
+        return f"{self.action}: {self.path}{suffix}"
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    raise TypeError(f"cannot render {value!r} as TOML")
+
+
+def render_policy(policy: dict[str, Any]) -> str:
+    """Render the effective policy as a commented TOML document."""
+    sections = [
+        ("branch", "The trunk is named by the repository, never assumed."),
+        ("commits", "Subject and body rules. Merge commits use the merge rules below."),
+        ("prs", "What a pull request states, and where it targets."),
+        ("merges", "How a change lands, and whether an agent may land it."),
+        ("sync", "How the trunk re-enters a long-lived side branch."),
+        ("work", "Where an agent writes files before a human reviews them."),
+        ("archive", "A plain copy of the default branch, refreshed at the moments you choose."),
+    ]
+    lines = [
+        "# Contour policy - how this repository wants version control done.",
+        "#",
+        "# Every key is optional: delete a line and the built-in default applies.",
+        "# `contour check` validates this file; the `contour` skill explains how to apply it.",
+        "",
+        f"contour = {policy['contour']}",
+        "",
+    ]
+    for name, blurb in sections:
+        lines.append(f"# {blurb}")
+        lines.append(f"[{name}]")
+        for key, value in policy[name].items():
+            lines.append(f"{key} = {_toml_value(value)}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def render_pr_template(policy: dict[str, Any]) -> str:
+    sections: Iterable[str] = policy["prs"]["body_sections"]
+    base = (
+        policy["branch"]["default"]
+        if policy["prs"]["base"] == "default"
+        else policy["prs"]["base"]
+    )
+    blocks = []
+    for section in sections:
+        title = SECTION_TITLES.get(section, section.title())
+        hint = SECTION_HINTS.get(section, "")
+        if hint:
+            blocks.append(f"## {title}\n\n<!-- {hint} -->\n")
+
+        else:
+            blocks.append(f"## {title}\n")
+    note = (
+        f"<!-- Contour: this template follows .contour/policy.toml. "
+        f"Title = the commit subject. Base = {base}. -->"
+    )
+    return note + "\n\n" + "\n".join(blocks)
+
+
+def agents_block() -> str:
+    return (
+        f"{AGENTS_BEGIN}\n"
+        "## Version control\n\n"
+        "This repository declares how commits, branches, pull requests and merges are done in\n"
+        "`.contour/policy.toml`, and `.agents/skills/contour/SKILL.md` explains how to apply it.\n"
+        "Read the policy before the first commit, before opening a pull request, "
+        "and before merging.\n"
+        "Do not substitute general defaults for the values it declares.\n"
+        f"{AGENTS_END}\n"
+    )
+
+
+def _skill_documents() -> Iterator[tuple[str, str]]:
+    """Yield (relative path, text) for every file of the shipped skill."""
+    root = files("contour") / "data" / "skill" / "contour"
+    yield from _walk(root, "")
+
+
+def _walk(node: Any, prefix: str) -> Iterator[tuple[str, str]]:
+    for child in sorted(node.iterdir(), key=lambda item: item.name):
+        relative = f"{prefix}{child.name}"
+        if child.is_dir():
+            yield from _walk(child, relative + "/")
+
+        elif child.name.endswith((".md", ".toml")):
+            yield relative, child.read_text(encoding="utf-8")
+
+
+def init(
+    root: Path,
+    *,
+    default_branch: str | None = None,
+    side: str | None = None,
+    long_lived: list[str] | None = None,
+    force: bool = False,
+    with_skill: bool = True,
+    dry_run: bool = False,
+) -> list[Report]:
+    """Create the policy, skill, pull-request template and AGENTS.md pointer."""
+    if side == "long-lived" and not long_lived:
+        raise ValueError("a long-lived side needs at least one long-lived branch name")
+
+    policy = deep_merge(DEFAULTS, {})
+    if default_branch:
+        policy["branch"]["default"] = default_branch
+    if side:
+        policy["branch"]["side"] = side
+    if long_lived:
+        policy["branch"]["long_lived"] = list(long_lived)
+
+    reports: list[Report] = []
+    policy_file = policy_path(root)
+    reports.append(
+        _write(
+            policy_file,
+            render_policy(policy),
+            force=force,
+            dry_run=dry_run,
+            detail="edit this file; it is the authority",
+        )
+    )
+
+    if with_skill:
+        for relative, text in _skill_documents():
+            reports.append(_write(root / SKILL_DIR / relative, text, force=force, dry_run=dry_run))
+
+    reports.append(
+        _write(
+            root / PR_TEMPLATE,
+            render_pr_template(policy),
+            force=False,
+            dry_run=dry_run,
+            detail="existing template kept" if (root / PR_TEMPLATE).exists() else "",
+        )
+    )
+
+    existing = (
+        (root / AGENTS_FILE).read_text(encoding="utf-8")
+        if (root / AGENTS_FILE).is_file()
+        else ""
+    )
+    if AGENTS_BEGIN in existing:
+        reports.append(Report("skipped", root / AGENTS_FILE, "Contour block already present"))
+
+    else:
+        separator = "" if not existing or existing.endswith("\n\n") else "\n\n"
+        text = existing + separator + agents_block()
+        reports.append(_write(root / AGENTS_FILE, text, force=True, dry_run=dry_run))
+
+    return reports
+
+
+def _write(path: Path, text: str, *, force: bool, dry_run: bool, detail: str = "") -> Report:
+    existed = path.exists()
+    if existed and not force:
+        return Report("skipped", path, detail or "already exists; use --force to overwrite")
+    if dry_run:
+        return Report("would update" if existed else "would create", path, detail)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return Report("updated" if existed else "created", path, detail)

@@ -1,0 +1,122 @@
+---
+name: contour
+description: Follow this repository's version-control conventions for commits, branches, pull requests and merges, declared in .contour/policy.toml. Use before the first commit of a session, before pushing, before opening or merging a pull request, and whenever the user asks how this project wants changes submitted.
+---
+
+# Contour
+
+Contour records how **this repository** wants version control done. The rules live in `.contour/policy.toml`; they belong to the project, not to you and not to your usual defaults. Read them instead of applying general best practice, and never carry values over from another repository or an earlier session.
+
+## Load the policy
+
+1. Find the repository root: the nearest ancestor directory containing `.git`.
+2. Read `<root>/.contour/policy.toml`.
+3. Read `<root>/.contour/formats.md` when it exists: it holds this repository's own worked examples and wins over `references/formats.md`. Read it before the first commit.
+4. If the policy is missing, use the defaults in the table below, keep working, and mention once that the repository has no Contour policy and that `contour init` creates one. Do not stop and do not block on it.
+
+Reading the file is one cheap call. Guessing is not cheaper: the values decide the shape of the branch, the commit, and the pull request you are about to create.
+
+## Decision points
+
+### Before changing files
+
+- `branch.default` is the trunk. Never commit to it directly unless `commits.allow_direct_to_default = true`.
+- `branch.side = "short-lived"` — create one branch for this unit of work using `branch.naming`; the branch ends when its pull request merges.
+- `branch.side = "long-lived"` — work on the shared branch named in `branch.long_lived` (for this repository, `dev`). Do not invent another long-lived branch, and do not cut a branch per change; a short-lived branch that follows `branch.naming` is still allowed for work that is not ready to share. Pull requests come from the long-lived branch into `branch.default`.
+- `{type}` must be one of `branch.types`. `{slug}` is lowercase, hyphenated, at most five words, and describes the change rather than the ticket number alone.
+- `work.mode = "detached"` — do not edit tracked files yet. Start the workspace with `contour work start` and work only inside `work.dir`; the rest of this page applies once the change is applied back.
+
+### In a detached workspace
+
+The repository keeps a shadow copy of the base commit in `work.dir` (`.contour/work` by default) with no `.git`. Everything you write there is invisible to Git, and a human gets to edit files before anything lands:
+
+1. `contour work start` — once per unit of work. It unpacks the base commit and keeps the directory out of `git status`. When `work.dir` is outside the session workspace the sandbox may refuse the write; the command then prints the exact `additionalWritableRoots` entry the user must add to their profile. Show that snippet and stop — do not silently pick a directory you are allowed to write, because the policy named this one for a reason.
+2. Edit files inside `work.dir` only. **Never run a Git command from inside it**; it has no repository of its own, and one from a parent would commit the wrong tree.
+3. `contour work status` — lists `added`, `modified`, `deleted` and any `conflict`. Show that output to the user verbatim; it is the review surface.
+4. Stop and wait. The user may edit files themselves at this point — in the workspace or in the repository — and that is the reason this mode exists.
+5. `contour work apply --confirm` — from the repository root, after the user agrees. Without `--confirm` it prints the plan and writes nothing, so an accidental call cannot land work.
+6. `contour work discard` — when the user rejects it. The repository is untouched by definition.
+
+`apply` never overwrites a file the user changed: it compares the repository's copy with the base commit, skips whatever moved, and reports each skip. When it reports conflicts, show them and ask — do not retry with a flag that forces them through, because that flag discards the user's edit.
+
+### Keeping a local archive
+
+`archive.enabled = true` asks for a plain copy of `branch.default` in `archive.dir`, refreshed at the moments named by `archive.events`:
+
+| Event | When to run `contour archive sync` |
+| --- | --- |
+| `commit` | Immediately after the commit exists. |
+| `pr_open` | Immediately after the pull request is opened. |
+| `pr_merge` | Immediately after the merge lands. |
+
+The command clears the directory and writes the branch over it, because being the current copy is the directory's whole job — so it must hold nothing but this archive.
+
+The archive always mirrors the default branch at its current commit. A commit on a side branch therefore produces the same content as the sync before it: that is the design, not a failure, and it is why the archive never drifts into "whatever the agent happened to have checked out".
+
+`contour archive status` reports missing, modified and extra files and exits `1` when the copy has drifted. Use it to answer "is the snapshot current?" without spending a sync.
+
+When a sync is refused, read the reason rather than retrying. A sandbox denial prints the profile snippet to hand to the user; a guardrail refusal means the configured directory is a filesystem root, a home directory, or something that contains the repository, and clearing it would destroy more than an archive.
+
+### Before committing
+
+- Subject: `<type>(<scope>): <summary>` — at most `commits.subject_max` characters.
+- Body: after one blank line, write the sections named by `commits.body_required`, labelled `Why:`, `What:`, `Verification:`, `Risk:`. `Verification` states what you ran and what it returned; `none` is an honest answer and invented results are never one.
+- Language: `commits.language` (`en`, `zh-Hant`, `mixed`, or whatever the policy names). Code identifiers, paths and error strings stay verbatim.
+- Merge commits are commits. They use `merges.message_subject` and `merges.message_body_required` and obey the same language and length rules.
+- If the `contour` CLI is installed, run `contour check --commit HEAD` instead of judging the message yourself; if it is not installed, apply the rules by hand and do not fabricate a passing check.
+
+### Before opening a pull request
+
+- Base branch: `prs.base`; `default` means `branch.default`.
+- Title: the commit subject you would use for the squashed or merged result.
+- Body sections: `prs.body_sections`. `What` is two to four bullets of intent, not a file-by-file recount of the diff — the diff already shows that.
+- Mark the pull request ready only when it is; if tests did not run or CI is red, put that in `Verification` instead of describing it as green.
+
+### Before merging
+
+- Method `merges.method`; where `merges.where`.
+- `merges.agent_may_merge` decides whether you perform the merge:
+  - `"never"` (or `false`) — stop at the pull request and say it is ready. Do not merge it, do not self-approve, and do not report it as merged.
+  - `"on_request"` — stop the same way, and merge only the pull request the user names (number or URL) and explicitly asks you to merge in this session. Never merge a different one, never merge unasked, and never treat "looks good" as an instruction.
+  - `"always"` (or `true`) — merge when the checks are green and the policy message is ready.
+- `merges.where = "local"` — merge locally with `git merge --no-ff <source>` and the policy message.
+- `merges.where = "github"` — `gh pr merge <n> --merge --subject "<subject>" --body "<body>"` keeps the message under policy control. When `merges.message_subject` contains `{pr_number}`, put the pull request's number there. The web button uses GitHub's own wording, which no file in this repository can govern; when the message matters, use the CLI.
+- `branch.side = "short-lived"` — delete the branch once merged (`gh pr merge --delete-branch`, or `git branch -d`), and remove any worktree created for it.
+- `sync.after_merge = "fast-forward"` (the default) — as soon as the merge lands, fast-forward the long-lived branch to the default branch's new HEAD: `git switch <long-lived>`, `git merge --ff-only origin/<default>`, `git push origin <long-lived>`. Never use a merge commit or a force push here; if `--ff-only` refuses, stop and report the divergence instead of resolving it yourself. `contour check --sync` reports a branch that still lags the default branch, so run it after the push. With `"none"`, leaving the branch behind is allowed.
+- `sync.strategy` and `sync.cadence` decide how `branch.default` comes into a long-lived branch. On `before_pr`, sync before requesting review so conflicts surface while the context is still fresh.
+
+## Rules that hold regardless of policy
+
+- Never force-push a branch other people may build on, and never rewrite history already on the default branch.
+- Never merge when `agent_may_merge` is `"never"` or `false`; under `"on_request"`, merge only the pull request the user named, and never claim a merge landed without checking.
+- Never invent verification results, reviewers, or authors.
+- When the policy contradicts the repository's actual practice — it says `main` but the repository uses `develop` — follow the repository, and tell the user the policy is stale so it can be fixed.
+
+## Defaults when no policy exists
+
+| Key | Default |
+| --- | --- |
+| `branch.default` | `main` |
+| `branch.side` | `short-lived` |
+| `branch.long_lived` | `[]` |
+| `branch.naming` | `{type}/{slug}` |
+| `commits.language` | `en` |
+| `commits.format` | `conventional` |
+| `commits.subject_max` | `72` |
+| `commits.body_required` | `["why", "verification"]` |
+| `commits.allow_direct_to_default` | `false` |
+| `prs.base` | `default` |
+| `prs.body_sections` | `["why", "what", "verification", "risk"]` |
+| `merges.method` | `merge` |
+| `merges.where` | `github` |
+| `merges.agent_may_merge` | `"never"` |
+| `sync.strategy` / `sync.cadence` | `merge` / `before_pr` |
+| `sync.after_merge` | `fast-forward` |
+| `work.mode` / `work.dir` | `in-repo` / `.contour/work` |
+| `archive.enabled` / `archive.events` | `false` / `["commit"]` |
+
+## Reference
+
+- `references/policy.md` — every field, its default, and what it constrains.
+- `references/policy.toml` — the same defaults as a copyable template, and exactly what `contour init` writes. Copy it and delete what this repository does not need; it is a starting point, never the authority.
+- `references/formats.md` — worked commit, merge-commit and pull-request examples, including non-English bodies. A repository's own `.contour/formats.md`, when present, takes precedence.

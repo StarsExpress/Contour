@@ -1,1 +1,205 @@
-# Contour
+# 🗺️Contour: Version Control Guide
+
+[![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/StarsExpress/Contour/releases)
+
+<!-- The version badge moves with src/contour/__init__.py's __version__. -->
+
+Contour is a standalone product: it imports nothing outside the standard library, shares no engine with
+another checker, and reads exactly one file — `.contour/policy.toml` — which belongs to the repository
+it runs in. How commits, branches, pull requests and merges are done is the repository's decision;
+Contour makes that decision readable, validatable, and available to the agents working there.
+
+> [!NOTE]
+> **Contour VS. "follow the team's habits"**
+>
+> A linter can check a message. It cannot say what this repository calls its trunk, whether work happens
+> on one branch per change or on a shared branch, which sections a pull request must carry, or whether
+> an agent may press Merge. Contour states those in one file and validates them:
+>
+> | Question | Where the answer lives |
+> |---|---|
+> | What is the trunk called? | `branch.default` |
+> | One branch per change, or a shared one? | `branch.side`, `branch.long_lived` |
+> | What must a commit body contain? | `commits.body_required` |
+> | Which sections must a pull request carry? | `prs.body_sections` |
+> | How does a change land, and may an agent land it? | `merges.method`, `merges.where`, `merges.agent_may_merge` |
+> | Must the side branch catch up after a merge? | `sync.after_merge` |
+>
+> The policy is TOML, every key is optional, and a missing key takes a documented default. The same
+> file is read by a human before opening a pull request, by `contour check` in CI, and by the `contour`
+> skill before an agent's first commit — so the three cannot disagree.
+
+A policy, and what `check` says about it:
+
+```toml
+[branch]
+default = "main"
+side = "long-lived"
+long_lived = ["dev"]
+naming = "{type}/{slug}"
+```
+
+```text
+$ contour check --branch "Feature/Thing"
+error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (type one of feat, fix, refactor, chore, docs, test, perf, build, ci; e.g. 'feat/contour-check')
+
+1 error(s), 0 warning(s)
+```
+
+## Install
+
+Two installments are supported, and nothing else.
+
+**As a Python package** — pinned to a tag, so the rules change only when you decide:
+
+```bash
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
+# or: pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
+```
+
+**As a DeepSeek Harness plugin** — the skill, globally. A repository copy written by `contour init`
+also works:
+
+```bash
+dsh plugin --profile web add ./plugin    # or install plugin/ from the Plugins page
+```
+
+> [!WARNING]
+> Do not `pip install contour` from PyPI: that name belongs to an unrelated project. The Git URL above
+> and the plugin are the only supported installs.
+
+> [!IMPORTANT]
+> The package is the checker, the CLI and the skill text `contour init` writes into a repository; the
+> bundle registers that skill globally. Install both when agents should find it without being told.
+
+## Use
+
+From a repository root:
+
+```bash
+contour init                      # Policy + skill + PR template + AGENTS.md pointer.
+contour check                     # Validate the policy file.
+contour check --branch feat/x     # Validate a branch name.
+contour check --current           # Current branch and HEAD commit.
+contour check --commit origin/main..HEAD --strict
+contour check --sync              # Long-lived branches can fast-forward to the trunk.
+contour show --json               # Effective policy, defaults resolved.
+```
+
+The command prints one line per finding, then a summary:
+
+```text
+error: commit.subject: 78 characters exceeds subject_max 72
+
+1 error(s), 0 warning(s)
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | clean |
+| 1 | violations |
+| 2 | the checks could not run: no repository, no readable policy, or a policy that cannot be used |
+| 3 | a write that needs `--confirm` was asked for without it |
+
+Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
+step; start without it and turn it on once the repository is clean.
+
+### Where an agent works
+
+`work.mode` chooses the surface:
+
+- **`in-repo`** (default) — the agent edits tracked files. Git sees every write.
+- **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
+  `contour work apply --confirm` copies it back, skipping any file the human changed since the base.
+  `contour work status` is the review surface, and `contour work discard` throws the copy away.
+
+### Keeping an archive
+
+`archive.enabled = true` asks for a plain copy of `branch.default` in `archive.dir`, refreshed on the
+events named by `archive.events` (`commit`, `pr_open`, `pr_merge`). `contour archive sync` clears the
+directory and writes the branch over it; `contour archive status` compares the copy with the branch and
+exits 1 on drift. A sync refuses to clear a filesystem root, a home directory or a parent of one, or a
+directory that contains the repository.
+
+## Configure
+
+Settings live in `.contour/policy.toml` at the repository root. Every key is optional; `contour show`
+prints the merged result, and `contour check` reports what is invalid — an unknown key is an error, not
+a silent default.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `branch.default` | `main` | The trunk branch name. Repositories name this differently; never assume it. |
+| `branch.side` | `short-lived` | One branch per change, deleted after merge; or `long-lived`, branches that persist. |
+| `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
+| `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
+| `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
+| `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
+| `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template; any lowercase label works. |
+| `merges.method` / `merges.where` | `merge` / `github` | How a change lands, and where. |
+| `merges.message_subject` | `Merge branch '{source}' into {target}` | Merge-commit subject template; `{source}`, `{target}`, `{pr_number}`. |
+| `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
+| `sync.after_merge` | `"fast-forward"` | After a merge, fast-forward the long-lived branch to the trunk's new head. |
+| `work.mode` | `in-repo` | `in-repo`, or `detached` with `work.dir`. |
+| `archive.enabled` | `false` | Mirror the trunk into `archive.dir`. |
+
+`contour init --side long-lived --long-lived dev` writes a policy with a long-lived branch; without
+`--long-lived` it exits 2 and writes nothing. `merges.message_subject` accepts `{pr_number}`, so
+`Merge PR #{pr_number} into {target}.` is a valid template as well as the branch form.
+
+The full field list, with every default, ships with the skill as `references/policy.md`; the same
+defaults as a copyable file ship as `references/policy.toml`.
+
+## The skill
+
+`contour init` writes `.agents/skills/contour/`, and the skill tells an agent to read this repository's
+`.contour/policy.toml` before the first commit, then `.contour/formats.md` when it exists — that file
+holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
+another repository or an earlier session.
+
+The two rules agents get wrong most often:
+
+- **`long-lived`** means work on the branch named in `branch.long_lived`; do not invent another one, and
+  do not cut a branch per change.
+- **`agent_may_merge = "on_request"`** means stop at the ready pull request. Merge only the pull request
+  the user names and explicitly asks for; never merge a different one, never merge unasked.
+
+## Development
+
+```bash
+python3 scripts/check.py  # Everything CI runs: skill copies, tests, style, bundle, wheel.
+python3 scripts/check.py --fast  # What the mid-turn hook runs.
+```
+
+Blusher guards this repository's appearance, pinned by tag in `requirements-dev.txt`. Workflow of this
+repository lives in `runbook/`; `AGENTS.md` is the entry point, and `runbook/INVARIANTS.md` is the rules
+a change must not break. CI runs the same script on Python 3.11, 3.12, 3.13 and 3.14.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
+| `skill/contour/` | Canonical skill text; three generated copies mirror it |
+| `plugin/` | DeepSeek Harness bundle that registers the skill globally |
+| `runbook/` | How this repository works, read on demand |
+| `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
+| `tests/` | Unit suite, one page per script in `runbook/tests/` |
+
+## Design notes
+
+- **One authority, two views.** The policy states parameters; the skill states procedure. Neither
+  restates the other, so changing a repository's convention never means rewriting a skill.
+- **The product is not a gate.** Blocking an agent mid-task teaches it nothing and strands work. The
+  rules are stated where an agent reaches for them, and `check` lets a human or CI hold the line after.
+  This repository gates its *own* code with `tools/gate/`; that gate never runs `contour check`.
+- **Fail soft without a policy, fail loud with a broken one.** No policy means documented defaults and a
+  single mention; a malformed policy means exit 2, because guessing is worse than stopping.
+- **No contradictory knobs.** Branch disposal follows `branch.side` rather than a separate
+  `delete_after_merge`, because two fields describing one fact eventually disagree.
+
+## License
+
+[MIT.](LICENSE)

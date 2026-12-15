@@ -1,0 +1,20 @@
+{
+  "name": "@local/contour-gate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs Contour's check gate after a write and on Stop during DeepSeek Harness sessions.",
+  "files": [
+    "cordis.patch.yml",
+    "hooks.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-hooks-claude-code": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-hook-protocol": "0.2.2-rc.5"
+  }
+}

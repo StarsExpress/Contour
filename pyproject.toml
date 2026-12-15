@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contour"
+version = "0.1.0"
+description = "Declare how a repository wants commits, branches, pull requests and merges done - and validate that agents and humans follow it."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Contour" }]
+keywords = ["git", "conventions", "agents", "conventional-commits", "pull-requests"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Environment :: Console",
+  "Topic :: Software Development :: Version Control :: Git",
+]
+dependencies = []
+
+[project.scripts]
+contour = "contour.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/StarsExpress/Contour"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+contour = ["data/skill/**/*.md", "data/skill/**/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.blusher]
+line-length = 100
+exclude = ["build", "dist", ".venv", ".idea"]

@@ -1,0 +1,344 @@
+"""Apply the policy to real branches and commit messages."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from .policy import Violation
+
+CONVENTIONAL = re.compile(
+    r"^(?P<type>[a-z][a-z0-9]*)(?:\((?P<scope>[^()\s]+)\))?!?: "
+    r"(?P<summary>.+)$"
+)
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+MERGE_PLACEHOLDERS = {"{source}": ".+", "{target}": ".+", "{pr_number}": r"\d+"}
+SECTION_LABEL = re.compile(
+    r"(?im)^[ \t]*(why now|why_now|why|what|verification|risk|refs)[ \t]*[:：]"
+)
+CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+MAX_SLUG_WORDS = 5
+
+
+def git(root: Path, *args: str) -> str:
+    """Run git in *root* and return stdout, raising a readable error otherwise."""
+    result = subprocess.run(
+        ["git", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        raise RuntimeError(detail[0] if detail else f"git {' '.join(args)} failed")
+    return result.stdout
+
+
+def current_branch(root: Path) -> str:
+    return git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+
+
+def commit_message(root: Path, rev: str = "HEAD") -> str:
+    return git(root, "log", "-1", "--format=%B", rev).rstrip("\n")
+
+
+def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
+    """Compile ``branch.naming`` into a regex that enforces ``branch.types``."""
+    naming: str = policy["branch"]["naming"]
+    types: list[str] = policy["branch"]["types"]
+    parts: list[str] = []
+    for chunk in re.split(r"(\{type\}|\{slug\})", naming):
+        if chunk == "{type}":
+            parts.append("(?:" + "|".join(re.escape(item) for item in types) + ")")
+
+        elif chunk == "{slug}":
+            parts.append(r"(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)")
+
+        else:
+            parts.append(re.escape(chunk))
+    return re.compile("^" + "".join(parts) + "$")
+
+
+def merge_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
+    template: str = policy["merges"]["message_subject"]
+    parts: list[str] = []
+
+    for chunk in re.split(r"(\{source\}|\{target\}|\{pr_number\})", template):
+        parts.append(MERGE_PLACEHOLDERS.get(chunk) or re.escape(chunk))
+
+    return re.compile("^" + "".join(parts) + "$")
+
+
+def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) -> list[Violation]:
+    """Validate a side-branch name, or reject standing on the trunk."""
+    branch = policy["branch"]
+    default = branch["default"]
+    if name == default:
+        if as_current and not policy["commits"]["allow_direct_to_default"]:
+            return [
+                Violation(
+                    "error",
+                    "branch",
+                    f"on the trunk branch {default!r}; the policy requires a side branch "
+                    "(commits.allow_direct_to_default = false)",
+                )
+            ]
+        return []
+
+    if name in branch.get("long_lived", []):
+        return []
+
+    found: list[Violation] = []
+    pattern = branch_pattern(policy)
+    match = pattern.match(name)
+    if not match:
+        example = (
+            branch["naming"].replace("{type}", branch["types"][0])
+            .replace("{slug}", "contour-check")
+        )
+        found.append(
+            Violation(
+                "error",
+                "branch",
+                f"{name!r} does not follow branch.naming {branch['naming']!r} "
+                f"(type one of {', '.join(branch['types'])}; e.g. {example!r})",
+            )
+        )
+        return found
+
+    slug = match.groupdict().get("slug")
+    if slug and len(slug.split("-")) > MAX_SLUG_WORDS:
+        found.append(
+            Violation(
+                "warning",
+                "branch",
+                f"slug {slug!r} has more than {MAX_SLUG_WORDS} words; keep it short",
+            )
+        )
+    if slug and any(part.isdigit() for part in slug.split("-")) and len(slug.split("-")) == 1:
+        found.append(
+            Violation(
+                "warning",
+                "branch",
+                f"slug {slug!r} is a number alone; a branch is read without the tracker",
+            )
+        )
+    return found
+
+
+def check_commit(message: str, policy: dict[str, Any]) -> list[Violation]:
+    """Validate one commit message, detecting merge commits by their subject."""
+    lines = message.strip("\n").splitlines()
+    if not lines or not lines[0].strip():
+        return [Violation("error", "commit", "empty commit message")]
+
+    subject = lines[0].strip()
+    body = "\n".join(lines[1:]).strip()
+    commits = policy["commits"]
+    merges = policy["merges"]
+    found: list[Violation] = []
+
+    if len(subject) > commits["subject_max"]:
+        found.append(
+            Violation(
+                "error",
+                "commit.subject",
+                f"{len(subject)} characters exceeds subject_max {commits['subject_max']}",
+            )
+        )
+
+    is_merge = subject.startswith("Merge ")
+    if is_merge:
+        if merges["method"] == "merge" and not merge_pattern(policy).match(subject):
+            found.append(
+                Violation(
+                    "warning",
+                    "commit.subject",
+                    "merge subject does not follow merges.message_subject "
+                    f"({merges['message_subject']!r}); GitHub's own wording is acceptable "
+                    'when merges.where = "github"',
+                )
+            )
+
+    elif commits["format"] == "conventional":
+        match = CONVENTIONAL.match(subject)
+        if not match:
+            found.append(
+                Violation(
+                    "error",
+                    "commit.subject",
+                    'expected "<type>(<scope>): <summary>" '
+                    '(commits.format = "conventional")',
+                )
+            )
+
+        else:
+            if match.group("type") not in policy["branch"]["types"]:
+                found.append(
+                    Violation(
+                        "error",
+                        "commit.subject",
+                        f"type {match.group('type')!r} is not in branch.types "
+                        f"({', '.join(policy['branch']['types'])})",
+                    )
+                )
+            scopes = commits["scopes"]
+            scope = match.group("scope")
+            if scopes and scope and scope not in scopes:
+                found.append(
+                    Violation(
+                        "error", "commit.subject", f"scope {scope!r} is not in commits.scopes"
+                    )
+                )
+
+    found.extend(
+        _check_body(
+            body,
+            merges["message_body_required"] if is_merge else commits["body_required"],
+            "merge" if is_merge else "commit",
+        )
+    )
+    found.extend(_check_language(subject, body, commits["language"]))
+    return found
+
+
+def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
+    if not required:
+        return []
+    if not body:
+        return [
+            Violation(
+                "error",
+                f"{where}.body",
+                f"missing body; required sections: {', '.join(label + ':' for label in required)}",
+            )
+        ]
+    present = {label.lower().replace(" ", "_") for label in SECTION_LABEL.findall(body)}
+    return [
+        Violation("error", f"{where}.body", f'missing required section "{label}:"')
+        for label in required
+        if label.lower() not in present
+    ]
+
+
+def _check_language(subject: str, body: str, language: str) -> list[Violation]:
+    if language != "en":
+        return []
+    text = subject + "\n" + body
+    if CJK.search(text):
+        return [
+            Violation(
+                "warning",
+                "commit.language",
+                'commits.language is "en" but the message contains CJK text; '
+                'set language = "zh-Hant" or "mixed" if that is intended',
+            )
+        ]
+    return []
+
+
+def _reference(root: Path, name: str) -> str | None:
+    """The ref to compare: the remote-tracking copy when present, else the local branch."""
+    for candidate in (f"origin/{name}", name):
+        try:
+            git(root, "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}")
+
+        except RuntimeError:
+            continue
+
+        return candidate
+
+    return None
+
+
+def _ahead_behind(root: Path, reference: str, base: str) -> tuple[int, int] | None:
+    """Commits only in *reference* and only in *base*, or None when git cannot compare them."""
+    try:
+        output = git(root, "rev-list", "--left-right", "--count", f"{reference}...{base}")
+
+    except RuntimeError:
+        return None
+
+    parts = output.split()
+
+    if len(parts) != 2:
+        return None
+
+    return int(parts[0]), int(parts[1])
+
+
+def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
+    """Long-lived branches that lag or diverge from the default branch, after a merge.
+
+    Enforced only when ``sync.after_merge = "fast-forward"``: the branch catches up the moment the
+    pull request merges, so a branch the default branch is strictly ahead of is a finding rather
+    than a normal state. A branch that is ahead is work in progress; a branch that is both ahead
+    and behind has diverged and needs a sync before the next pull request.
+    """
+    branch = policy["branch"]
+    sync = policy["sync"]
+
+    if sync.get("after_merge") != "fast-forward" or branch.get("side") != "long-lived":
+        return []
+
+    default_ref = _reference(root, branch["default"])
+
+    if default_ref is None:
+        return []
+
+    found: list[Violation] = []
+
+    for name in branch.get("long_lived", []):
+        reference = _reference(root, name)
+
+        if reference is None or reference == default_ref:
+            continue
+
+        counts = _ahead_behind(root, reference, default_ref)
+
+        if counts is None:
+            continue
+
+        ahead, behind = counts
+
+        if behind and ahead:
+            found.append(
+                Violation(
+                    "error",
+                    "sync",
+                    f"{name!r} and {branch['default']!r} diverged; sync before the next "
+                    "pull request",
+                )
+            )
+
+        elif behind:
+            found.append(
+                Violation(
+                    "error",
+                    "sync",
+                    f"{name!r} is {behind} commit(s) behind {branch['default']!r}; "
+                    "fast-forward it now",
+                )
+            )
+
+    return found
+
+
+def check_merge_message(message: str, policy: dict[str, Any]) -> list[Violation]:
+    """Validate a merge commit, which has its own required sections."""
+    lines = message.strip("\n").splitlines()
+    subject = lines[0].strip() if lines else ""
+    body = "\n".join(lines[1:]).strip()
+    found: list[Violation] = []
+    if not merge_pattern(policy).match(subject):
+        found.append(
+            Violation(
+                "warning",
+                "merge.subject",
+                f"does not follow {policy['merges']['message_subject']!r}",
+            )
+        )
+    found.extend(_check_body(body, policy["merges"]["message_body_required"], "merge"))
+    return found

@@ -1,0 +1,424 @@
+"""Command line entry point for Contour."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .archive import status as archive_status
+from .archive import sync as archive_sync
+from .checks import check_branch, check_commit, commit_message, current_branch, sync_state
+from .policy import Violation, find_repo_root, load, policy_path, read_raw, validate
+from .scaffold import init
+from .work import Change, Plan, WorkError, apply, discard, plan, start
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="contour",
+        description=(
+            "Declare how this repository wants commits, branches, pull requests "
+            "and merges done."
+        ),
+    )
+    parser.add_argument("--version", action="version", version=f"contour {__version__}")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        help="repository root (default: detected from the current directory)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scaffold = sub.add_parser(
+        "init", help="write the policy, skill, PR template and AGENTS.md pointer"
+    )
+    scaffold.add_argument("--default-branch", help="name of the trunk branch (default: main)")
+    scaffold.add_argument(
+        "--side", choices=("short-lived", "long-lived"), help="side-branch lifecycle"
+    )
+    scaffold.add_argument(
+        "--long-lived",
+        action="append",
+        metavar="NAME",
+        help="long-lived branch agents may work on (repeatable; required with --side long-lived)",
+    )
+    scaffold.add_argument("--force", action="store_true", help="overwrite files that already exist")
+
+    scaffold.add_argument(
+        "--no-skill", action="store_true", help="do not write .agents/skills/contour"
+    )
+    scaffold.add_argument(
+        "--dry-run", action="store_true", help="report what would change without writing"
+    )
+
+    check = sub.add_parser("check", help="validate the policy, a branch name or a commit message")
+    check.add_argument("--branch", help="branch name to validate")
+    check.add_argument("--commit", metavar="REV", help="commit revision whose message is validated")
+
+
+    check.add_argument(
+        "--current", action="store_true", help="validate the current branch and HEAD"
+    )
+    check.add_argument(
+        "--sync",
+        action="store_true",
+        help="check that long-lived branches can fast-forward to the default branch",
+    )
+    check.add_argument("--strict", action="store_true", help="treat warnings as failures")
+    check.add_argument("--json", action="store_true", help="machine-readable output")
+
+    show = sub.add_parser("show", help="print the effective policy")
+    show.add_argument("--json", action="store_true", help="print JSON instead of a summary")
+
+    work = sub.add_parser(
+        "work",
+        help="change files in a detached workspace before a human reviews them",
+    )
+    actions = work.add_subparsers(dest="work_command", required=True)
+
+    work_start = actions.add_parser("start", help="unpack the base commit into the workspace")
+    work_start.add_argument("--force", action="store_true", help="replace an existing workspace")
+
+    work_status = actions.add_parser("status", help="list what apply would do")
+    work_status.add_argument("--json", action="store_true")
+
+    work_apply = actions.add_parser("apply", help="copy the workspace back onto the repository")
+    work_apply.add_argument(
+        "--confirm",
+        action="store_true",
+        help="write; without it, print the plan and exit 3",
+    )
+    work_apply.add_argument(
+        "--mirror",
+        action="store_true",
+        help="also delete files the workspace does not carry",
+    )
+    work_apply.add_argument("--json", action="store_true")
+
+    actions.add_parser("discard", help="delete the workspace; the repository is untouched")
+
+    archive = sub.add_parser("archive", help="mirror the default branch into a local directory")
+    archive_actions = archive.add_subparsers(dest="archive_command", required=True)
+    archive_sync = archive_actions.add_parser(
+        "sync",
+        help="clear the directory, then copy the branch in",
+    )
+    archive_sync.add_argument("--dry-run", action="store_true", help="report what would change")
+    archive_actions.add_parser("status", help="compare the directory with the default branch")
+
+    return parser
+
+
+def _root(args: argparse.Namespace) -> Path | None:
+    if args.root:
+        return args.root.resolve()
+    found = find_repo_root()
+    if found is not None:
+        return found
+    # A policy in the current directory is authority enough, even outside git.
+    if policy_path(Path.cwd()).is_file():
+        return Path.cwd().resolve()
+    return None
+
+
+def _emit(
+    violations: list[Violation],
+    *,
+    strict: bool,
+    as_json: bool,
+    root: Path,
+    extra: dict | None = None,
+) -> int:
+    errors = [item for item in violations if item.level == "error"]
+    warnings = [item for item in violations if item.level == "warning"]
+    failed = bool(errors) or (strict and bool(warnings))
+
+    if as_json:
+        payload = {
+            "ok": not failed,
+            "root": str(root),
+            "errors": len(errors),
+            "warnings": len(warnings),
+            "violations": [item.__dict__ for item in violations],
+        }
+        if extra:
+            payload.update(extra)
+        print(json.dumps(payload, indent=2))
+
+    else:
+        for item in violations:
+            print(item.render())
+        if violations:
+            print(f"\n{len(errors)} error(s), {len(warnings)} warning(s)")
+
+        else:
+            print("no violations")
+
+    return 1 if failed else 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+
+    if args.side == "long-lived" and not args.long_lived:
+        print(
+            "contour: --side long-lived needs at least one --long-lived NAME",
+            file=sys.stderr,
+        )
+        return 2
+
+    reports = init(
+        root,
+        default_branch=args.default_branch,
+        side=args.side,
+        long_lived=args.long_lived,
+        force=args.force,
+        with_skill=not args.no_skill,
+        dry_run=args.dry_run,
+    )
+    for report in reports:
+        print(report.render())
+
+    created = sum(1 for report in reports if report.action in ("created", "would create"))
+    print(f"\n{created} file(s) created under {root}")
+    if not args.dry_run:
+        print("next: edit .contour/policy.toml, then run `contour check`")
+    return 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+    if read_raw(root) is None:
+        print(
+            f"contour: no policy at {policy_path(root)}; run `contour init` to create one",
+            file=sys.stderr,
+        )
+        return 2
+
+    policy = load(root)
+    violations = validate(policy)
+
+    branch = args.branch
+    rev = args.commit
+    if args.current:
+        if branch is None:
+            branch = current_branch(root)
+        if rev is None:
+            rev = "HEAD"
+
+    if branch:
+        violations.extend(check_branch(branch, policy))
+    if rev:
+        try:
+            message = commit_message(root, rev)
+
+        except RuntimeError as error:
+            print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
+            return 2
+        violations.extend(check_commit(message, policy))
+
+    if args.sync:
+        violations.extend(sync_state(root, policy))
+
+    return _emit(
+        violations,
+        strict=args.strict,
+        as_json=args.json,
+        root=root,
+        extra={"policy": str(policy_path(root))},
+    )
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+    raw = read_raw(root)
+    policy = load(root)
+    if args.json:
+        payload = {
+            "root": str(root),
+            "policy": str(policy_path(root)),
+            "declared": raw is not None,
+            "effective": policy,
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    print(f"root:   {root}")
+    print(
+        f"policy: {policy_path(root)}"
+        + ("" if raw is not None else " (missing; defaults applied)")
+    )
+    print()
+    for section, values in policy.items():
+        if isinstance(values, dict):
+            for key, value in values.items():
+                print(f"{section}.{key} = {value}")
+
+        else:
+            print(f"{section} = {values}")
+    return 0
+
+
+def _render_plan(current: Plan) -> None:
+    for change in current.changes:
+        label = "conflict" if change.blocked else change.kind
+        print(f"{label:<9} {change.path}")
+        if change.conflict:
+            print(f"          {change.conflict}")
+
+    writable = len(current.writable)
+    blocked = len(current.conflicts)
+    base = current.base_commit[:12]
+    print(f"\n{writable} change(s) to apply, {blocked} conflict(s), base {base}")
+
+
+def _plan_payload(current: Plan) -> dict:
+    return {
+        "base_commit": current.base_commit,
+        "changes": [
+            {"path": change.path, "kind": change.kind, "conflict": change.conflict}
+            for change in current.changes
+        ],
+        "conflicts": len(current.conflicts),
+    }
+
+
+def cmd_work(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+
+    policy = load(root)
+    try:
+        return _work_action(args, root, policy)
+
+    except WorkError as error:
+        print(f"contour: {error}", file=sys.stderr)
+        return 2
+
+
+def _start_workspace(args: argparse.Namespace, root: Path, policy: dict) -> int:
+    target = start(root, policy, force=args.force)
+    print(f"workspace ready: {target}")
+    print("work only inside it; it has no .git, so `contour work apply` is how files land")
+    return 0
+
+
+def _show_plan(current: Plan, *, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(_plan_payload(current), indent=2))
+        return
+    _render_plan(current)
+
+
+def _write_plan(current: Plan, root: Path, policy: dict, *, mirror: bool) -> None:
+    apply(root, policy, mirror=mirror)
+
+    for change in current.writable:
+        print(f"{change.kind:<9} {change.path}")
+    for change in current.conflicts:
+        print(f"skipped   {change.path}: {change.conflict}")
+
+    print(f"\n{len(current.writable)} applied, {len(current.conflicts)} skipped")
+
+
+def _work_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
+    if args.work_command == "start":
+        return _start_workspace(args, root, policy)
+
+    if args.work_command == "discard":
+        discard(root, policy)
+        print("workspace removed; the repository was not touched")
+        return 0
+
+    current = plan(root, policy)
+
+    if args.work_command == "status":
+        _show_plan(current, as_json=args.json)
+        return 0
+
+    if not args.confirm:
+        _show_plan(current, as_json=args.json)
+        print("nothing written; re-run with --confirm once the user approves")
+        return 3
+
+    _write_plan(current, root, policy, mirror=args.mirror)
+    return 1 if current.conflicts else 0
+
+
+def cmd_archive(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+
+    policy = load(root)
+    try:
+        return _archive_action(args, root, policy)
+
+    except WorkError as error:
+        print(f"contour: {error}", file=sys.stderr)
+        return 2
+
+
+def _archive_status(root: Path, policy: dict) -> int:
+    current = archive_status(root, policy)
+    print(f"archive: {current.target}")
+    print(f"mirrors: {current.branch} @ {current.commit[:12]}")
+
+    if current.clean:
+        print("in sync")
+        return 0
+
+    print(f"{current.missing} missing, {current.modified} modified, {current.extra} extra")
+    return 1
+
+
+def _archive_sync(args: argparse.Namespace, root: Path, policy: dict) -> int:
+    result = archive_sync(root, policy, dry_run=args.dry_run)
+    verb = "would clear" if args.dry_run else "cleared"
+    written = "would write" if args.dry_run else "wrote"
+
+    print(f"{verb} {result.removed} entr(ies) in {result.target}")
+    print(f"{written} {result.written} file(s) from {result.branch} @ {result.commit[:12]}")
+    return 0
+
+
+def _archive_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
+    if args.archive_command == "status":
+        return _archive_status(root, policy)
+    return _archive_sync(args, root, policy)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    handlers = {
+        "init": cmd_init,
+        "check": cmd_check,
+        "show": cmd_show,
+        "work": cmd_work,
+        "archive": cmd_archive,
+    }
+    try:
+        return handlers[args.command](args)
+
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

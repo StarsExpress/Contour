@@ -1,0 +1,87 @@
+# Contour policy reference
+
+The policy is `.contour/policy.toml` at the repository root, written in TOML so it needs no parser beyond the standard library and reads the same for humans, agents and CI. Every key is optional: a missing key takes its default. `contour show` prints the merged result and `contour check` reports what is invalid. `references/policy.toml` is the same defaults as a file you can copy; `contour init` writes exactly that template.
+
+## `contour`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `contour` | `1` | Schema version. A file with another version is rejected rather than guessed at. |
+
+## `[branch]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `default` | `"main"` | The trunk branch name. Repositories name this differently; never assume it. |
+| `side` | `"short-lived"` | `short-lived`: one branch per unit of work, deleted after its pull request merges. `long-lived`: side branches persist and are reused, and pull requests come from them repeatedly; `long_lived` then names them. |
+| `long_lived` | `[]` | The long-lived side branches agents may work on, by exact name (`["dev"]`). Required when `side = "long-lived"` and must stay empty otherwise; `contour check --branch <name>` accepts these names in addition to `naming`. |
+| `naming` | `"{type}/{slug}"` | Template for side-branch names. Must contain `{type}` and `{slug}`. |
+| `types` | `["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]` | Allowed `{type}` values, and therefore also allowed commit types. |
+
+`side` implies branch disposal: `short-lived` means the branch is deleted after merge, and a long-lived policy never asks for deletion. There is deliberately no separate `delete_after_merge` key — two fields describing one fact let a repository contradict itself.
+
+## `[commits]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `language` | `"en"` | Language of the subject and body. `en`, `zh-Hant`, `mixed` are conventional values; any string is accepted. |
+| `format` | `"conventional"` | `conventional` requires `<type>(<scope>): <summary>`; `free` requires only the subject length. |
+| `subject_max` | `72` | Maximum subject length in characters. |
+| `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
+| `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |
+| `allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
+
+## `[prs]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
+| `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have; `free`: the title follows no template. |
+| `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes an `##` heading; the pull-request body itself is not machine-checked. |
+
+## `[merges]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `method` | `"merge"` | `merge` keeps a merge commit, `squash` collapses the branch into one commit, `rebase` replays commits with no merge commit. |
+| `where` | `"github"` | `github`: merging happens through the pull request; `local`: merging happens with `git merge --no-ff` and a push. |
+| `message_subject` | `"Merge branch '{source}' into {target}"` | Subject template for merge commits. `{source}` and `{target}` match any text, `{pr_number}` matches digits; the template must contain `{target}` and one of `{source}` or `{pr_number}`. Only meaningful when `method = "merge"`. |
+| `message_body_required` | `["what", "why_now"]` | Sections a merge-commit body must contain. `why_now` is the "why merge this now" section, which is the only information a merge commit carries that the branch history does not. |
+| `agent_may_merge` | `"never"` | `"never"`: agent work stops at a ready pull request. `"on_request"`: it also stops, but may merge the pull request the user names and asks for. `"always"`: it merges when the checks are green. `true`/`false` are still read as `"always"`/`"never"`. |
+
+## `[sync]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `strategy` | `"merge"` | How `branch.default` enters a long-lived side branch: `merge` or `rebase`. |
+| `cadence` | `"before_pr"` | When to sync: `before_pr` (before requesting review), `daily`, or `never`. |
+| `after_merge` | `"fast-forward"` | `fast-forward`: the moment a pull request merges, fast-forward the long-lived branch to the default branch's new HEAD; `contour check --sync` reports a branch that still lags. `none` leaves the branch where it is. Ignored when `branch.side = "short-lived"`. |
+
+## `[work]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `mode` | `"in-repo"` | `in-repo`: the agent edits tracked files directly. `detached`: it edits a shadow copy in `dir`, and `contour work apply` copies the result back after a human has had a chance to edit first. |
+| `dir` | `".contour/work"` | Where the shadow copy lives: a path relative to the repository root, or an absolute directory outside it. A relative path may not use `..`; `work start` adds an inside-the-repository path to `.gitignore`. |
+
+An absolute `dir` outside the session workspace needs the sandbox's permission, which a policy file cannot grant itself: `contour work start` probes the directory and, when the write is denied, prints the `additionalWritableRoots` entry the human must add to their profile patch. Never work around that denial by choosing another directory.
+
+The shadow copy is unpacked from `HEAD` with no `.git`, so nothing in it is visible to Git until `contour work apply --confirm`. `apply` never overwrites a file whose repository copy has moved since the workspace started; it skips and reports it. `--mirror` additionally deletes repository files the workspace does not carry.
+
+## `[archive]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Whether the repository keeps a plain local copy of the default branch. |
+| `dir` | `""` | Where that copy lives. Required when `enabled` is true; may be relative to the repository or absolute. |
+| `events` | `["commit"]` | When to refresh it: any of `commit`, `pr_open`, `pr_merge`. At least one is required. |
+
+`contour archive sync` clears `dir` and unpacks `branch.default` into it, so `dir` must hold nothing else. The copy always mirrors the default branch at its current commit, which is why a commit on a side branch leaves it unchanged. `contour archive status` compares the directory with the branch and exits `1` on drift.
+
+A sync refuses to clear a filesystem root, the home directory, any directory containing it, and the repository itself. Those three guards exist because the wipe is otherwise unconditional by design.
+
+## Validation
+
+`contour check` fails on unknown keys, unknown enum values, a `naming` template missing a placeholder, a `{type}` outside `types`, a `work.dir` that escapes the repository, an enabled `archive` without a directory, an unknown `archive.events` entry, and out-of-range `subject_max`. It warns on contradictions: a `squash` method with a `Merge …` subject template, `sync.strategy = "rebase"` on a shared branch, or a `body_sections` entry that the pull-request template cannot render.
+
+`contour check --commit <rev>` and `contour check --branch <name>` apply the policy to real history, so a repository can gate CI on the same rules an agent reads.

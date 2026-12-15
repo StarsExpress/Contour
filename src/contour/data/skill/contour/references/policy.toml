@@ -1,0 +1,55 @@
+# Contour policy - how this repository wants version control done.
+#
+# Every key is optional: delete a line and the built-in default applies.
+# `contour check` validates this file; the `contour` skill explains how to apply it.
+
+contour = 1
+
+# The trunk is named by the repository, never assumed.
+[branch]
+default = "main"
+side = "short-lived"
+long_lived = []
+naming = "{type}/{slug}"
+types = ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]
+
+# Subject and body rules. Merge commits use the merge rules below.
+[commits]
+language = "en"
+format = "conventional"
+subject_max = 72
+body_required = ["why", "verification"]
+scopes = []
+allow_direct_to_default = false
+
+# What a pull request states, and where it targets.
+[prs]
+base = "default"
+title = "commit_subject"
+body_sections = ["why", "what", "verification", "risk"]
+
+# How a change lands, and whether an agent may land it.
+[merges]
+method = "merge"
+where = "github"
+message_subject = "Merge branch '{source}' into {target}"
+message_body_required = ["what", "why_now"]
+agent_may_merge = "never"
+
+# How the trunk re-enters a long-lived side branch.
+[sync]
+strategy = "merge"
+cadence = "before_pr"
+after_merge = "fast-forward"
+
+# Where an agent writes files before a human reviews them.
+[work]
+mode = "in-repo"
+dir = ".contour/work"
+
+# A plain copy of the default branch, refreshed at the moments you choose.
+[archive]
+enabled = false
+dir = ""
+events = ["commit"]
+
