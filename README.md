@@ -1,7 +1,7 @@
-# 🔀Contour: Version Control, Declared
+# 🗺️Contour: Version Control Guide
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.14-3776AB)](https://www.python.org)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
 [![Version](https://img.shields.io/badge/version-0.1.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -175,7 +175,7 @@ python3 scripts/check.py --fast  # What the mid-turn hook runs.
 
 Blusher guards this repository's appearance, pinned by tag in `requirements-dev.txt`. Workflow of this
 repository lives in `runbook/`; `AGENTS.md` is the entry point, and `runbook/INVARIANTS.md` is the rules
-a change must not break. CI runs the same script on Python 3.11, 3.12 and 3.14.
+a change must not break. CI runs the same script on Python 3.11, 3.12, 3.13 and 3.14.
 
 ## Layout
 

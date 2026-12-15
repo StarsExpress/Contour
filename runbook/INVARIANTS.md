@@ -18,7 +18,7 @@ Every task follows these, in this order.
   `discussions/`; nothing there is decided. A request the owner makes in conversation is a work order
   too; write it into `next_steps/` before implementing it.
 - **Done means the gate passes**, over the whole repository and never a single test script:
-  `python3 scripts/check.py`. CI runs the same script on Python 3.11, 3.12 and 3.14.
+  `python3 scripts/check.py`. CI runs the same script on Python 3.11, 3.12, 3.13 and 3.14.
 - **The product boundary is `src/contour/`**. `tools/`, `runbook/`, `scripts/` and `tests/` never ship.
   The gate is development tooling; the product is the policy model and the checks it applies.
 - **Tests**: add the test where `runbook/tests/INDEX.md` points. A new test script ships with its
