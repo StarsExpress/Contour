@@ -11,7 +11,7 @@ Contour records how **this repository** wants version control done. The rules li
 
 1. Find the repository root: the nearest ancestor directory containing `.git`.
 2. Read `<root>/.contour/policy.toml`.
-3. Read `<root>/.contour/formats.md` when it exists: it holds this repository's own worked examples and wins over `references/formats.md`. Read it before the first commit.
+3. Read `<root>/.contour/FORMATS.md` when it exists: it holds this repository's own worked examples and wins over `references/FORMATS.md`. Read it before the first commit.
 4. If the policy is missing, use the defaults in the table below, keep working, and mention once that the repository has no Contour policy and that `contour init` creates one. Do not stop and do not block on it.
 
 Reading the file is one cheap call. Guessing is not cheaper: the values decide the shape of the branch, the commit, and the pull request you are about to create.
@@ -117,6 +117,6 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 
 ## Reference
 
-- `references/policy.md` — every field, its default, and what it constrains.
+- `references/POLICY.md` — every field, its default, and what it constrains.
 - `references/policy.toml` — the same defaults as a copyable template, and exactly what `contour init` writes. Copy it and delete what this repository does not need; it is a starting point, never the authority.
-- `references/formats.md` — worked commit, merge-commit and pull-request examples, including non-English bodies. A repository's own `.contour/formats.md`, when present, takes precedence.
+- `references/FORMATS.md` — worked commit, merge-commit and pull-request examples, including non-English bodies. A repository's own `.contour/FORMATS.md`, when present, takes precedence.

@@ -42,7 +42,7 @@ if (declared !== candidate.description) {
   throw new Error(`description drifted from SKILL.md frontmatter:\n  bundle:     ${candidate.description}\n  frontmatter: ${declared}`)
 }
 
-const references = await readFile(new URL('../skill/contour/references/policy.md', import.meta.url), 'utf8')
+const references = await readFile(new URL('../skill/contour/references/POLICY.md', import.meta.url), 'utf8')
 if (!references.includes('short-lived') || !references.includes('`[branch]`')) {
   throw new Error('unexpected reference content')
 }

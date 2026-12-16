@@ -1,7 +1,7 @@
 # Worked examples
 
 The shapes below are what `contour check` accepts with the default policy. Replace the wording, not the
-structure, unless the policy says otherwise. A repository that keeps `.contour/formats.md` has its own
+structure, unless the policy says otherwise. A repository that keeps `.contour/FORMATS.md` has its own
 examples, and those win over this file.
 
 ## Commit, English (default)

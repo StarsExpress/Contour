@@ -166,13 +166,13 @@ a silent default.
 `--long-lived` it exits 2 and writes nothing. `merges.message_subject` accepts `{pr_number}`, so
 `Merge PR #{pr_number} into {target}.` is a valid template as well as the branch form.
 
-The full field list, with every default, ships with the skill as `references/policy.md`; the same
+The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`.
 
 ## The skill
 
 `contour init` writes `.agents/skills/contour/`, and the skill tells an agent to read this repository's
-`.contour/policy.toml` before the first commit, then `.contour/formats.md` when it exists — that file
+`.contour/policy.toml` before the first commit, then `.contour/FORMATS.md` when it exists — that file
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 
