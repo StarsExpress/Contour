@@ -22,7 +22,7 @@ Reading the file is one cheap call. Guessing is not cheaper: the values decide t
 
 - `branch.default` is the trunk. Never commit to it directly unless `commits.allow_direct_to_default = true`.
 - `branch.side = "short-lived"` — create one branch for this unit of work using `branch.naming`; the branch ends when its pull request merges.
-- `branch.side = "long-lived"` — work on the shared branch named in `branch.long_lived` (for this repository, `dev`). Do not invent another long-lived branch, and do not cut a branch per change; a short-lived branch that follows `branch.naming` is still allowed for work that is not ready to share. Pull requests come from the long-lived branch into `branch.default`.
+- `branch.side = "long-lived"` — work on a branch named in `branch.long_lived`, and never create another long-lived branch. With more than one listed, use the one the user names; if none is named, ask. Open a branch following `branch.naming` only when the user asks for a temporary one, and merge it back into the long-lived branch. Pull requests come from the long-lived branch into `branch.default`.
 - `{type}` must be one of `branch.types`. `{slug}` is lowercase, hyphenated, at most five words, and describes the change rather than the ticket number alone.
 - `work.mode = "detached"` — do not edit tracked files yet. Start the workspace with `contour work start` and work only inside `work.dir`; the rest of this page applies once the change is applied back.
 
