@@ -20,8 +20,8 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[1]
 SKILL_IN_WHEEL = (
     "contour/data/skill/contour/SKILL.md",
-    "contour/data/skill/contour/references/policy.md",
-    "contour/data/skill/contour/references/formats.md",
+    "contour/data/skill/contour/references/POLICY.md",
+    "contour/data/skill/contour/references/FORMATS.md",
     "contour/data/skill/contour/references/policy.toml",
 )
 DEV_ONLY_IN_WHEEL = ("tools/", "runbook/")

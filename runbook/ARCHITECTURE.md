@@ -101,8 +101,8 @@ when a copy differs. The cover page's frontmatter description is the one the bun
 file. Four copies exist because a package install, a repository checkout, a DSH bundle and the
 repository's own skill discovery each read the skill from a different place.
 
-The worked examples have a repository-level override: `.contour/formats.md`, when it exists, is read
-instead of `references/formats.md`. It is the only skill-adjacent file that is not a generated copy —
+The worked examples have a repository-level override: `.contour/FORMATS.md`, when it exists, is read
+instead of `references/FORMATS.md`. It is the only skill-adjacent file that is not a generated copy —
 it states *this* repository's shapes, while the shipped reference stays generic.
 
 ## The Check Pipeline

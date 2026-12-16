@@ -49,9 +49,10 @@ differently depending on who wrote it.
 - `contour check --branch dev` -> no violations
 ```
 
-The headings are this repository's `prs.body_sections`: Summary, Changes, Verification. The pull
-request comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent merges only the
-pull request the user names and asks for.
+The headings are this repository's `prs.body_sections`: Summary, Changes, Verification. `###` is
+this repository's own choice — the shipped template writes `##`, and a repository is free to edit its
+copy. The pull request comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent
+merges only the pull request the user names and asks for.
 
 ## Branches
 

@@ -334,7 +334,7 @@ class InitTest(unittest.TestCase):
 
             self.assertIn(".contour/policy.toml", created)
             self.assertIn(".agents/skills/contour/SKILL.md", created)
-            self.assertIn(".agents/skills/contour/references/formats.md", created)
+            self.assertIn(".agents/skills/contour/references/FORMATS.md", created)
             self.assertIn(".agents/skills/contour/references/policy.toml", created)
             self.assertIn(".github/pull_request_template.md", created)
             self.assertIn("AGENTS.md", created)
