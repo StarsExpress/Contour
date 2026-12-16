@@ -67,6 +67,7 @@ def work_dir(root: Path, policy: dict) -> Path:
 
     if configured.is_absolute():
         return configured
+
     return root / configured
 
 
@@ -77,6 +78,7 @@ def inside(root: Path, path: Path) -> bool:
 
     except ValueError:
         return False
+
     return True
 
 
@@ -121,6 +123,7 @@ def read_state(root: Path) -> dict | None:
 
     if not path.is_file():
         return None
+
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -129,6 +132,7 @@ def require_state(root: Path) -> dict:
 
     if state is None:
         raise WorkError("no detached workspace here; run `contour work start` first")
+
     return state
 
 
@@ -143,6 +147,7 @@ def git_bytes(root: Path, *args: str) -> bytes:
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", "replace").strip().splitlines()
         raise WorkError(detail[0] if detail else f"git {' '.join(args)} failed")
+
     return result.stdout
 
 
@@ -159,9 +164,11 @@ def head_tree(root: Path) -> dict[str, str]:
     for record in raw.split(b"\x00"):
         if not record:
             continue
+
         meta, _, name = record.partition(b"\t")
         _mode, _kind, sha = meta.split(b" ")
         tree[name.decode("utf-8", "replace")] = sha.decode()
+
     return tree
 
 
@@ -175,10 +182,13 @@ def tree_of(root: Path, base: Path) -> dict[str, str]:
     for path in sorted(base.rglob("*")):
         if not path.is_file() or path.is_symlink():
             continue
+
         relative = path.relative_to(base)
         if _ignored(relative):
             continue
+
         tree[relative.as_posix()] = blob_id(root, path)
+
     return tree
 
 
@@ -190,8 +200,10 @@ def work_tree(root: Path, policy: dict) -> dict[str, str]:
 def _ignored(relative: Path) -> bool:
     if relative.name.startswith(".") and relative.name != ".gitignore":
         return True
+
     if relative.suffix in IGNORED_SUFFIXES:
         return True
+
     return any(part in IGNORED_DIRECTORIES for part in relative.parts)
 
 
@@ -203,6 +215,7 @@ def repo_tree(root: Path, paths: Iterable[str]) -> dict[str, str]:
         candidate = root / name
         if candidate.is_file():
             tree[name] = blob_id(root, candidate)
+
     return tree
 
 
@@ -214,6 +227,7 @@ def untracked(root: Path) -> list[str]:
     for line in raw.splitlines():
         if line.startswith("?? "):
             found.append(line[3:].strip())
+
     return sorted(found)
 
 
@@ -231,7 +245,9 @@ def plan(root: Path, policy: dict) -> Plan:
 
         if kind is None:
             continue
+
         changes.append(Change(path=name, kind=kind, conflict=conflict))
+
     return Plan(changes=changes, base_commit=base)
 
 
@@ -247,25 +263,31 @@ def _classify(
 
     if in_head and in_work and head_sha == work_sha:
         return None, None
+
     if not in_head and not in_work:
         return None, None
 
     if not in_work:
         if not in_repo:
             return "deleted", "already gone from the repository"
+
         if repo_sha != head_sha:
             return "deleted", "changed in the repository since the workspace started"
+
         return "deleted", None
 
     if not in_head:
         if in_repo and repo_sha == work_sha:
             return None, None
+
         if in_repo:
             return "added", "the repository already holds a different file at this path"
+
         return "added", None
 
     if repo_sha is not None and repo_sha != head_sha:
         return "modified", "changed in the repository since the workspace started"
+
     return "modified", None
 
 
@@ -313,6 +335,7 @@ def _ensure_ignored(root: Path, policy: dict) -> None:
 
     if entry in text.splitlines():
         return
+
     separator = "" if not text or text.endswith("\n") else "\n"
     ignore.write_text(text + separator + entry + "\n", encoding="utf-8")
 
@@ -328,6 +351,7 @@ def apply(root: Path, policy: dict, *, mirror: bool = False) -> Plan:
         if change.kind == "deleted":
             target.unlink(missing_ok=True)
             continue
+
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
 
@@ -349,15 +373,19 @@ def _remove_untracked(root: Path, policy: dict, current: Plan) -> None:
     for name in untracked(root):
         if name in work or name in protected:
             continue
+
         if located and name.startswith(prefix):
             continue
+
         if name.startswith(state_prefix):
             continue
+
         candidate = root / name
 
         if candidate.is_dir():
             shutil.rmtree(candidate)
             continue
+
         candidate.unlink(missing_ok=True)
 
 
@@ -371,4 +399,5 @@ def discard(root: Path, policy: dict) -> None:
 
     if target.exists():
         shutil.rmtree(target)
+
     state_path(root).unlink(missing_ok=True)

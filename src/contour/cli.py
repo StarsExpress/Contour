@@ -145,12 +145,15 @@ def build_parser() -> argparse.ArgumentParser:
 def _root(args: argparse.Namespace) -> Path | None:
     if args.root:
         return args.root.resolve()
+
     found = find_repo_root()
     if found is not None:
         return found
+
     # A policy in the current directory is authority enough, even outside git.
     if policy_path(Path.cwd()).is_file():
         return Path.cwd().resolve()
+
     return None
 
 
@@ -229,6 +232,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(f"\n{created} file(s) created under {root}")
     if not args.dry_run:
         print("next: edit .contour/policy.toml, then run `contour check`")
+
     return 0
 
 
@@ -237,6 +241,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
+
     raw = read_raw(root)
 
     if raw is None:
@@ -327,14 +332,17 @@ def cmd_check(args: argparse.Namespace) -> int:
             violations.extend(
                 check_merge_message(text, policy, sync=is_sync_merge(subject, policy))
             )
+
     if args.current:
         if branch is None:
             branch = current_branch(root)
+
         if rev is None:
             rev = "HEAD"
 
     if branch:
         violations.extend(check_branch(branch, policy))
+
     if rev:
         if "..." in rev:
             print(
@@ -387,6 +395,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
+
     raw = read_raw(root)
     policy = load(root)
     if args.json:
@@ -412,6 +421,7 @@ def cmd_show(args: argparse.Namespace) -> int:
 
         else:
             print(f"{section} = {values}")
+
     return 0
 
 
@@ -465,6 +475,7 @@ def _show_plan(current: Plan, *, as_json: bool) -> None:
     if as_json:
         print(json.dumps(_plan_payload(current), indent=2))
         return
+
     _render_plan(current)
 
 
@@ -473,6 +484,7 @@ def _write_plan(current: Plan, root: Path, policy: dict, *, mirror: bool) -> Non
 
     for change in current.writable:
         print(f"{change.kind:<9} {change.path}")
+
     for change in current.conflicts:
         print(f"skipped   {change.path}: {change.conflict}")
 
@@ -544,6 +556,7 @@ def _archive_sync(args: argparse.Namespace, root: Path, policy: dict) -> int:
 def _archive_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
     if args.archive_command == "status":
         return _archive_status(root, policy)
+
     return _archive_sync(args, root, policy)
 
 

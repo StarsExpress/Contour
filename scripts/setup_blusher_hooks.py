@@ -34,6 +34,7 @@ def interpreter() -> Path:
             "  python3 -m venv .venv\n"
             "  .venv/bin/pip install -r requirements-dev.txt"
         )
+
     return candidate
 
 
@@ -48,6 +49,7 @@ def assert_blusher(python: Path) -> None:
 
     if probe.returncode != 0:
         raise SystemExit(f"{python} cannot import blusher: {probe.stderr.strip()}")
+
     print(f"blusher: {probe.stdout.strip()}")
 
 
@@ -110,6 +112,7 @@ def main() -> int:
 
     else:
         print("next: dsh plugin --profile web add ./tools/blusher-hooks")
+
     return 0
 
 
