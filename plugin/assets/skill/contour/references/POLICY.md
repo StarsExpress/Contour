@@ -37,7 +37,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
 | `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have; `free`: the title follows no template. |
-| `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes an `##` heading; the pull-request body itself is not machine-checked. |
+| `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes a heading; the same labels are the sections a squash body must carry. |
 
 ## `[merges]`
 
@@ -45,8 +45,8 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `method` | `"merge"` | `merge` keeps a merge commit, `squash` collapses the branch into one commit, `rebase` replays commits with no merge commit. |
 | `where` | `"github"` | `github`: merging happens through the pull request; `local`: merging happens with `git merge --no-ff` and a push. |
-| `message_subject` | `"Merge branch '{source}' into {target}"` | Subject template for merge commits. `{source}` and `{target}` match any text, `{pr_number}` matches digits; the template must contain `{target}` and one of `{source}` or `{pr_number}`. Only meaningful when `method = "merge"`. |
-| `message_body_required` | `["what", "why_now"]` | Sections a merge-commit body must contain. `why_now` is the "why merge this now" section, which is the only information a merge commit carries that the branch history does not. |
+| `message_subject` | `merge`: `"Merge branch '{source}' into {target}"`; `squash`: `"{title}"`; `rebase`: empty | Subject template for the landing message, with placeholders `{source}`, `{target}`, `{pr_number}` (digits) and `{title}`. An unknown token is an error, and a template needs at least one placeholder; `merge` also needs `{target}`. `{title}` is judged by the `commits` subject rules. |
+| `message_body_required` | `["what", "why_now"]` | Sections a merge-commit body must contain. `why_now` is the "why merge this now" section, which is the only information a merge commit carries that the branch history does not. A squash body is the pull-request body and follows `prs.body_sections` instead. |
 | `agent_may_merge` | `"never"` | `"never"`: agent work stops at a ready pull request. `"on_request"`: it also stops, but may merge the pull request the user names and asks for. `"always"`: it merges when the checks are green. `true`/`false` are still read as `"always"`/`"never"`. |
 
 ## `[sync]`

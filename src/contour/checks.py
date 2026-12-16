@@ -14,7 +14,13 @@ CONVENTIONAL = re.compile(
     r"(?P<summary>.+)$"
 )
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-MERGE_PLACEHOLDERS = {"{source}": ".+", "{target}": ".+", "{pr_number}": r"\d+"}
+MERGE_PLACEHOLDERS = {
+    "{source}": ".+",
+    "{target}": ".+",
+    "{pr_number}": r"\d+",
+    "{title}": ".+",
+}
+HEADING_LABEL = re.compile(r"(?im)^#{1,6}[ \t]*([A-Za-z][A-Za-z0-9 _-]*?)[ \t]*$")
 SECTION_LABEL = re.compile(
     r"(?im)^[ \t]*(why now|why_now|why|what|verification|risk|refs)[ \t]*[:：]"
 )
@@ -97,11 +103,21 @@ def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
 
 
 def merge_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
+    """Compile the merge subject; the first ``{title}`` is a capture group."""
     template: str = policy["merges"]["message_subject"]
     parts: list[str] = []
+    captured = False
 
-    for chunk in re.split(r"(\{source\}|\{target\}|\{pr_number\})", template):
-        parts.append(MERGE_PLACEHOLDERS.get(chunk) or re.escape(chunk))
+    for chunk in re.split(r"(\{source\}|\{target\}|\{pr_number\}|\{title\})", template):
+        if chunk == "{title}" and not captured:
+            parts.append("(?P<title>.+)")
+            captured = True
+
+        elif chunk in MERGE_PLACEHOLDERS:
+            parts.append(MERGE_PLACEHOLDERS[chunk])
+
+        else:
+            parts.append(re.escape(chunk))
 
     return re.compile("^" + "".join(parts) + "$")
 
@@ -163,20 +179,15 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     return found
 
 
-def looks_like_merge(subject: str, policy: dict[str, Any]) -> bool:
-    """Infer a merge from the text alone, for a message no commit exists for yet."""
-    return subject.startswith("Merge ") or bool(merge_pattern(policy).match(subject))
-
-
 def is_sync_merge(subject: str, policy: dict[str, Any]) -> bool:
     """A merge git generated to bring the default branch into another branch."""
     return subject.startswith(f"Merge branch '{policy['branch']['default']}' into ")
 
 
 def check_commit(
-    message: str, policy: dict[str, Any], *, is_merge: bool | None = None
+    message: str, policy: dict[str, Any], *, is_merge: bool = False
 ) -> list[Violation]:
-    """Validate one commit message; git confirms a merge when a revision exists."""
+    """Validate one commit message; the caller says whether it is a merge."""
     lines = message.strip("\n").splitlines()
 
     if not lines or not lines[0].strip():
@@ -185,7 +196,6 @@ def check_commit(
     subject = lines[0].strip()
     body = "\n".join(lines[1:]).strip()
     commits = policy["commits"]
-    merged = looks_like_merge(subject, policy) if is_merge is None else is_merge
     found: list[Violation] = []
 
     if len(subject) > commits["subject_max"]:
@@ -197,7 +207,7 @@ def check_commit(
             )
         )
 
-    if merged:
+    if is_merge:
         found.extend(check_merge_message(message, policy, sync=is_sync_merge(subject, policy)))
 
     else:
@@ -246,6 +256,32 @@ def _check_commit_subject(subject: str, policy: dict[str, Any]) -> list[Violatio
         )
 
     return found
+
+
+def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]:
+    """Required pull-request sections, written as a heading or as ``Label:``."""
+    if not labels:
+        return []
+
+    if not body:
+        return [
+            Violation(
+                "error",
+                f"{where}.body",
+                f"missing body; required sections: {', '.join(labels)}",
+            )
+        ]
+
+    present = {
+        label.strip().lower().replace(" ", "_") for label in HEADING_LABEL.findall(body)
+    }
+    present |= {label.lower().replace(" ", "_") for label in SECTION_LABEL.findall(body)}
+
+    return [
+        Violation("error", f"{where}.body", f'missing required section "{label}"')
+        for label in labels
+        if label.lower() not in present
+    ]
 
 
 def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
@@ -373,21 +409,38 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
 def check_merge_message(
     message: str, policy: dict[str, Any], *, sync: bool = False
 ) -> list[Violation]:
-    """Validate a merge commit: its subject template unless a sync merge, and its body."""
+    """Validate a merge message: the subject for its method, then the body that method owes."""
+    merges = policy["merges"]
+    method = merges["method"]
+
+    if method == "rebase":
+        return []
+
     lines = message.strip("\n").splitlines()
     subject = lines[0].strip() if lines else ""
     body = "\n".join(lines[1:]).strip()
-    merges = policy["merges"]
+    pattern = merge_pattern(policy)
     found: list[Violation] = []
 
-    if not sync and merges["method"] == "merge" and not merge_pattern(policy).match(subject):
-        found.append(
-            Violation(
-                "warning",
-                "merge.subject",
-                f"does not follow {merges['message_subject']!r}",
-            )
-        )
+    if not sync:
+        match = pattern.match(subject)
 
-    found.extend(_check_body(body, merges["message_body_required"], "merge"))
+        if not match:
+            found.append(
+                Violation(
+                    "warning",
+                    "merge.subject",
+                    f"does not follow {merges['message_subject']!r}",
+                )
+            )
+
+        elif "title" in pattern.groupindex:
+            found.extend(_check_commit_subject(match.group("title"), policy))
+
+    if method == "squash" and not sync:
+        found.extend(_check_sections(body, policy["prs"]["body_sections"], "squash"))
+
+    else:
+        found.extend(_check_body(body, merges["message_body_required"], "merge"))
+
     return found

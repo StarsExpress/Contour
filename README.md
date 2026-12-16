@@ -91,9 +91,13 @@ From a repository root:
 contour init                      # Policy + skill + PR template + AGENTS.md pointer.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
+
 contour check --current           # Current branch and HEAD commit.
-contour check --commit origin/main..HEAD --strict   # Every commit in the range, oldest first.
+# Every commit in the range, oldest first.
+contour check --commit origin/main..HEAD --strict
+
 contour check --sync              # Long-lived branches can fast-forward to the trunk.
+contour check --message draft.txt --as commit   # A message with no commit yet.
 contour show --json               # Effective policy, defaults resolved.
 ```
 
@@ -156,7 +160,7 @@ a silent default.
 | `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template; any lowercase label works. |
 | `merges.method` / `merges.where` | `merge` / `github` | How a change lands, and where. |
-| `merges.message_subject` | `Merge branch '{source}' into {target}` | Merge-commit subject template; `{source}`, `{target}`, `{pr_number}`. |
+| `merges.message_subject` | `Merge branch '{source}' into {target}` (squash: `{title}`) | Landing subject; `{source}`, `{target}`, `{pr_number}`, `{title}`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
 | `sync.after_merge` | `"fast-forward"` | After a merge, fast-forward the long-lived branch to the trunk's new head. |
 | `work.mode` | `in-repo` | `in-repo`, or `detached` with `work.dir`. |

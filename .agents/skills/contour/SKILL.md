@@ -63,7 +63,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 - Body: after one blank line, write the sections named by `commits.body_required`, labelled `Why:`, `What:`, `Verification:`, `Risk:`. `Verification` states what you ran and what it returned; `none` is an honest answer and invented results are never one.
 - Language: `commits.language` (`en`, `zh-Hant`, `mixed`, or whatever the policy names). Code identifiers, paths and error strings stay verbatim.
 - Merge commits are commits. They use `merges.message_subject` and `merges.message_body_required` and obey the same language and length rules.
-- If the `contour` CLI is installed, run `contour check --commit HEAD` instead of judging the message yourself; if it is not installed, apply the rules by hand and do not fabricate a passing check.
+- If the `contour` CLI is installed, run `contour check --commit HEAD` instead of judging the message yourself; for a draft that is not committed yet, write it to a file and run `contour check --message <file> --as commit`. If the CLI is not installed, apply the rules by hand and do not fabricate a passing check.
 
 ### Before opening a pull request
 
@@ -83,6 +83,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 - `merges.where = "github"` — `gh pr merge <n> --merge --subject "<subject>" --body "<body>"` keeps the message under policy control. When `merges.message_subject` contains `{pr_number}`, put the pull request's number there. The web button uses GitHub's own wording, which no file in this repository can govern; when the message matters, use the CLI.
 - `branch.side = "short-lived"` — delete the branch once merged (`gh pr merge --delete-branch`, or `git branch -d`), and remove any worktree created for it.
 - `sync.after_merge = "fast-forward"` (the default) — as soon as the merge lands, fast-forward the long-lived branch to the default branch's new HEAD: `git switch <long-lived>`, `git merge --ff-only origin/<default>`, `git push origin <long-lived>`. Never use a merge commit or a force push here; if `--ff-only` refuses, stop and report the divergence instead of resolving it yourself. `contour check --sync` reports a branch that still lags the default branch, so run it after the push. With `"none"`, leaving the branch behind is allowed.
+- Check the merge message before you use it: write it to a file and run `contour check --message <file> --as merge`, then pass the same text to `gh pr merge --subject --body` or `git merge -m`. Under `method = "squash"` the subject defaults to the pull-request title and the body is the pull-request body (`prs.body_sections`); under `merge` the body is `merges.message_body_required`; `rebase` writes no merge message, so there is nothing to check.
 - `sync.strategy` and `sync.cadence` decide how `branch.default` comes into a long-lived branch. On `before_pr`, sync before requesting review so conflicts surface while the context is still fresh.
 
 ## Rules that hold regardless of policy

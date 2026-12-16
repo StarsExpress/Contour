@@ -22,6 +22,12 @@ COMMIT_SECTIONS = ("why", "what", "verification", "risk", "refs")
 MERGE_SECTIONS = ("what", "why_now", "risk", "refs")
 
 _SLUGISH = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+MERGE_PLACEHOLDERS = ("source", "target", "pr_number", "title")
+DEFAULT_SUBJECTS = {
+    "merge": "Merge branch '{source}' into {target}",
+    "squash": "{title}",
+    "rebase": "",
+}
 BRANCH_NAME = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
 
 DEFAULTS: dict[str, Any] = {
@@ -138,10 +144,21 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return merged
 
 
+def default_subject(method: str) -> str:
+    """The merge subject a method gets when the file does not name one."""
+    return DEFAULT_SUBJECTS.get(method, DEFAULT_SUBJECTS["merge"])
+
+
 def load(root: Path) -> dict[str, Any]:
     """Return the effective policy: file values merged over defaults."""
     raw = read_raw(root)
-    return deep_merge(DEFAULTS, raw or {})
+    merged = deep_merge(DEFAULTS, raw or {})
+    declared = (raw or {}).get("merges") or {}
+
+    if "message_subject" not in declared:
+        merged["merges"]["message_subject"] = default_subject(merged["merges"]["method"])
+
+    return merged
 
 
 def _is_str_list(value: Any) -> bool:
@@ -306,29 +323,40 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
     else:
         placeholders = _placeholders(template)
-        unknown = placeholders - {"source", "target", "pr_number"}
+        unknown = placeholders - set(MERGE_PLACEHOLDERS)
 
-        if unknown:
+        if unknown and method != "rebase":
             names = ", ".join("{" + name + "}" for name in sorted(unknown))
             found.append(
                 Violation(
                     "error",
                     "merges.message_subject",
-                    f"unknown placeholder {names}; accepted: {{source}}, {{target}}, {{pr_number}}",
+                    f"unknown placeholder {names}; accepted: "
+                    + ", ".join("{" + name + "}" for name in MERGE_PLACEHOLDERS),
                 )
             )
 
-        if "target" not in placeholders:
-            found.append(
-                Violation("error", "merges.message_subject", 'must contain "{target}"')
-            )
+        if method == "merge":
+            if "target" not in placeholders:
+                found.append(
+                    Violation("error", "merges.message_subject", 'must contain "{target}"')
+                )
 
-        if not placeholders & {"source", "pr_number"}:
+            if not placeholders & {"source", "pr_number", "title"}:
+                found.append(
+                    Violation(
+                        "error",
+                        "merges.message_subject",
+                        'must contain "{source}", "{pr_number}" or "{title}"',
+                    )
+                )
+
+        elif method == "squash" and not placeholders:
             found.append(
                 Violation(
                     "error",
                     "merges.message_subject",
-                    'must contain "{source}" or "{pr_number}"',
+                    "must contain at least one placeholder",
                 )
             )
 

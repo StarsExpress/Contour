@@ -8,7 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from .policy import DEFAULTS, deep_merge, policy_path
+from .policy import DEFAULTS, deep_merge, default_subject, policy_path
 
 SKILL_DIR = Path(".agents") / "skills" / "contour"
 PR_TEMPLATE = Path(".github") / "pull_request_template.md"
@@ -82,6 +82,9 @@ def render_policy(policy: dict[str, Any]) -> str:
         lines.append(f"# {blurb}")
         lines.append(f"[{name}]")
         for key, value in policy[name].items():
+            if name == "merges" and key == "message_subject" and value == "":
+                continue
+
             lines.append(f"{key} = {_toml_value(value)}")
         lines.append("")
     return "\n".join(lines)
@@ -145,6 +148,7 @@ def init(
     default_branch: str | None = None,
     side: str | None = None,
     long_lived: list[str] | None = None,
+    method: str | None = None,
     force: bool = False,
     with_skill: bool = True,
     dry_run: bool = False,
@@ -160,6 +164,9 @@ def init(
         policy["branch"]["side"] = side
     if long_lived:
         policy["branch"]["long_lived"] = list(long_lived)
+    if method:
+        policy["merges"]["method"] = method
+        policy["merges"]["message_subject"] = default_subject(method)
 
     reports: list[Report] = []
     policy_file = policy_path(root)
