@@ -663,6 +663,100 @@ class DefaultsImmutabilityTest(unittest.TestCase):
         self.assertEqual(policy.DEFAULTS, before)
 
 
+class RangeCheckTest(unittest.TestCase):
+    """A range judges every commit it names, and nothing outside it."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "Test")
+        self.first = self.commit("feat: first")
+        self.bad = self.commit("not a conventional message")
+        self.third = self.commit("feat: third")
+
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            "[commits]\nbody_required = []\n", encoding="utf-8"
+        )
+
+    def git(self, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.root), *arguments],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    def commit(self, message: str) -> str:
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+        return self.git("rev-parse", "--short", "HEAD").strip()
+
+    def check(self, revision: str, *extra: str) -> tuple[int, str]:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "check", "--commit", revision, *extra])
+
+        return code, output.getvalue()
+
+    def test_a_bad_commit_inside_the_range_is_named(self) -> None:
+        code, output = self.check(f"{self.first}..HEAD")
+
+        self.assertEqual(code, 1)
+        self.assertIn(self.bad, output)
+        self.assertIn("commit.subject", output)
+
+    def test_a_bad_commit_outside_the_range_is_not_reported(self) -> None:
+        code, output = self.check(f"{self.bad}..HEAD")
+
+        self.assertEqual(code, 0)
+        self.assertIn("no violations", output)
+
+    def test_an_empty_range_is_clean(self) -> None:
+        code, output = self.check("HEAD..HEAD")
+
+        self.assertEqual(code, 0)
+        self.assertIn("no violations", output)
+
+    def test_a_triple_dot_is_rejected(self) -> None:
+        code, _ = self.check(f"{self.first}...HEAD")
+
+        self.assertEqual(code, 2)
+
+    def test_an_unreadable_base_exits_two(self) -> None:
+        code, _ = self.check("nope..HEAD")
+
+        self.assertEqual(code, 2)
+
+    def test_json_carries_the_commit(self) -> None:
+        _, output = self.check(f"{self.first}..HEAD", "--json")
+        payload = json.loads(output)
+
+        self.assertEqual(payload["violations"][0]["commit"], self.bad)
+
+    def test_a_single_revision_is_unchanged(self) -> None:
+        code, output = self.check(self.bad)
+
+        self.assertEqual(code, 1)
+        self.assertIn("commit.subject", output)
+
+    def test_range_commits_marks_the_merge(self) -> None:
+        self.git("switch", "-q", "-c", "feat/x")
+        self.commit("feat: work")
+        self.git("switch", "-q", "main")
+        self.git("merge", "--no-ff", "feat/x", "-m", "Merge branch 'feat/x' into main")
+
+        entries = checks.range_commits(self.root, f"{self.first}..HEAD")
+        merged = [entry for entry in entries if entry[2]]
+
+        self.assertEqual(len(merged), 1)
+
+
 class MergeDetectionCliTest(unittest.TestCase):
     """The CLI asks git before it guesses a merge from the text."""
 
