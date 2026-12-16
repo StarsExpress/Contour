@@ -16,7 +16,8 @@ The three groups worth knowing:
   in a throwaway repository with a real commit. Merge detection is here too: a real merge is read from
   its parent count, a sync merge skips the subject template, and a plain commit whose subject reads
   like a merge stays a commit. Ranges are here too: a bad commit inside `A..B` is named, the same
-  commit outside it is silent, an empty range is clean, and `A...B` exits 2.
+  commit outside it is silent, an empty range is clean, and `A...B` exits 2. A range also reports
+  its count, and a shallow clone with a missing base exits 2 with the `fetch-depth: 0` hint.
 - **Surfaces** — `check`, `show`, `work start/status/apply/discard`, `archive sync/status`, the skill
   copies and the bundle. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.

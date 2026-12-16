@@ -44,6 +44,17 @@ def commit_message(root: Path, rev: str = "HEAD") -> str:
     return git(root, "log", "-1", "--format=%B", rev).rstrip("\n")
 
 
+def is_shallow(root: Path) -> bool:
+    """Whether the repository is shallow, so an older base commit may be missing."""
+    try:
+        output = git(root, "rev-parse", "--is-shallow-repository")
+
+    except RuntimeError:
+        return False
+
+    return output.strip() == "true"
+
+
 def range_commits(root: Path, revision: str) -> list[tuple[str, str, bool]]:
     """Every commit *revision* names, oldest first, as (short hash, message, is a merge)."""
     output = git(root, "log", "--reverse", "--format=%h%x00%P%x00%B%x1e", revision)

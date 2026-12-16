@@ -674,14 +674,15 @@ class RangeCheckTest(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "user.name", "Test")
-        self.first = self.commit("feat: first")
-        self.bad = self.commit("not a conventional message")
-        self.third = self.commit("feat: third")
 
         (self.root / ".contour").mkdir()
         (self.root / ".contour" / "policy.toml").write_text(
             "[commits]\nbody_required = []\n", encoding="utf-8"
         )
+
+        self.first = self.commit("feat: first")
+        self.bad = self.commit("not a conventional message")
+        self.third = self.commit("feat: third")
 
     def git(self, *arguments: str) -> str:
         return subprocess.run(
@@ -692,58 +693,104 @@ class RangeCheckTest(unittest.TestCase):
         ).stdout
 
     def commit(self, message: str) -> str:
+        self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", message)
 
         return self.git("rev-parse", "--short", "HEAD").strip()
 
-    def check(self, revision: str, *extra: str) -> tuple[int, str]:
+    def check(self, revision: str, *extra: str) -> tuple[int, str, str]:
         output = io.StringIO()
+        errors = io.StringIO()
 
-        with contextlib.redirect_stdout(output):
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             code = cli.main(["--root", str(self.root), "check", "--commit", revision, *extra])
 
-        return code, output.getvalue()
+        return code, output.getvalue(), errors.getvalue()
 
     def test_a_bad_commit_inside_the_range_is_named(self) -> None:
-        code, output = self.check(f"{self.first}..HEAD")
+        code, output, _ = self.check(f"{self.first}..HEAD")
 
         self.assertEqual(code, 1)
         self.assertIn(self.bad, output)
         self.assertIn("commit.subject", output)
 
     def test_a_bad_commit_outside_the_range_is_not_reported(self) -> None:
-        code, output = self.check(f"{self.bad}..HEAD")
+        code, output, _ = self.check(f"{self.bad}..HEAD")
 
         self.assertEqual(code, 0)
         self.assertIn("no violations", output)
 
     def test_an_empty_range_is_clean(self) -> None:
-        code, output = self.check("HEAD..HEAD")
+        code, output, _ = self.check("HEAD..HEAD")
 
         self.assertEqual(code, 0)
+        self.assertIn("checked 0 commit(s)", output)
         self.assertIn("no violations", output)
 
+    def test_a_range_reports_its_count(self) -> None:
+        _, output, _ = self.check(f"{self.first}..HEAD")
+
+        self.assertIn("checked 2 commit(s)", output)
+
+    def test_a_single_revision_reports_one(self) -> None:
+        _, output, _ = self.check(self.bad)
+
+        self.assertIn("checked 1 commit(s)", output)
+
     def test_a_triple_dot_is_rejected(self) -> None:
-        code, _ = self.check(f"{self.first}...HEAD")
+        code, _, _ = self.check(f"{self.first}...HEAD")
 
         self.assertEqual(code, 2)
 
     def test_an_unreadable_base_exits_two(self) -> None:
-        code, _ = self.check("nope..HEAD")
+        code, _, _ = self.check("nope..HEAD")
 
         self.assertEqual(code, 2)
 
-    def test_json_carries_the_commit(self) -> None:
-        _, output = self.check(f"{self.first}..HEAD", "--json")
+    def test_json_carries_the_commit_and_the_count(self) -> None:
+        _, output, _ = self.check(f"{self.first}..HEAD", "--json")
         payload = json.loads(output)
 
         self.assertEqual(payload["violations"][0]["commit"], self.bad)
+        self.assertEqual(payload["checked"], 2)
+
+    def test_a_run_without_a_commit_has_no_count(self) -> None:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            cli.main(["--root", str(self.root), "check", "--branch", "feat/x", "--json"])
+
+        self.assertNotIn("checked", json.loads(output.getvalue()))
 
     def test_a_single_revision_is_unchanged(self) -> None:
-        code, output = self.check(self.bad)
+        code, output, _ = self.check(self.bad)
 
         self.assertEqual(code, 1)
         self.assertIn("commit.subject", output)
+
+    def test_a_shallow_clone_hints_at_the_fetch_depth(self) -> None:
+        clone = tempfile.TemporaryDirectory()
+        self.addCleanup(clone.cleanup)
+        shallow = Path(clone.name) / "shallow"
+        subprocess.run(
+            ["git", "clone", "--quiet", "--depth", "1", self.root.as_uri(), str(shallow)],
+            check=True,
+            capture_output=True,
+        )
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+            io.StringIO()
+        ) as errors:
+            code = cli.main(["--root", str(shallow), "check", "--commit", f"{self.first}..HEAD"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("fetch-depth: 0", errors.getvalue())
+
+    def test_a_full_clone_does_not_hint_at_the_fetch_depth(self) -> None:
+        code, _, errors = self.check("nope..HEAD")
+
+        self.assertEqual(code, 2)
+        self.assertNotIn("fetch-depth", errors)
 
     def test_range_commits_marks_the_merge(self) -> None:
         self.git("switch", "-q", "-c", "feat/x")
