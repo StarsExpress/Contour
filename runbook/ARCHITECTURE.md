@@ -71,7 +71,9 @@ no commit yet is guessed from the text, which is git's `Merge ` wording or the p
 A git-generated sync merge (`Merge branch '<default>' into ...`) skips the subject template but still
 owes `merges.message_body_required`. `contour check --commit A..B` judges every commit the range
 names, oldest first, and prints its short hash with each finding; nothing outside the range is read,
-so a repository that adopts Contour mid-life is never asked to rewrite history. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
+so a repository that adopts Contour mid-life is never asked to rewrite history. The run says how
+many commits it checked, and a shallow clone whose base is missing exits 2 with the
+`fetch-depth: 0` hint. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
 long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
 never rewrites history.

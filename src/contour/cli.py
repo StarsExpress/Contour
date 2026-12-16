@@ -16,6 +16,7 @@ from .checks import (
     check_commit,
     commit_message,
     current_branch,
+    is_shallow,
     merge_commit,
     range_commits,
     sync_state,
@@ -142,6 +143,7 @@ def _emit(
     as_json: bool,
     root: Path,
     extra: dict | None = None,
+    checked: int | None = None,
 ) -> int:
     errors = [item for item in violations if item.level == "error"]
     warnings = [item for item in violations if item.level == "warning"]
@@ -155,13 +157,21 @@ def _emit(
             "warnings": len(warnings),
             "violations": [item.__dict__ for item in violations],
         }
+        if checked is not None:
+            payload["checked"] = checked
+
         if extra:
             payload.update(extra)
+
         print(json.dumps(payload, indent=2))
 
     else:
         for item in violations:
             print(item.render())
+
+        if checked is not None:
+            print(f"checked {checked} commit(s)")
+
         if violations:
             print(f"\n{len(errors)} error(s), {len(warnings)} warning(s)")
 
@@ -220,6 +230,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     branch = args.branch
     rev = args.commit
+    checked: int | None = None
     if args.current:
         if branch is None:
             branch = current_branch(root)
@@ -238,16 +249,28 @@ def cmd_check(args: argparse.Namespace) -> int:
 
         try:
             if ".." in rev:
-                for short, message, merged in range_commits(root, rev):
+                entries = range_commits(root, rev)
+                checked = len(entries)
+
+                for short, message, merged in entries:
                     found = check_commit(message, policy, is_merge=merged)
                     violations.extend(replace(item, commit=short) for item in found)
 
             else:
                 message = commit_message(root, rev)
                 violations.extend(check_commit(message, policy, is_merge=merge_commit(root, rev)))
+                checked = 1
 
         except RuntimeError as error:
             print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
+
+            if is_shallow(root):
+                print(
+                    "contour: this clone is shallow, so the range base may be missing; "
+                    "in GitHub Actions set fetch-depth: 0 on actions/checkout",
+                    file=sys.stderr,
+                )
+
             return 2
 
     if args.sync:
@@ -259,6 +282,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         as_json=args.json,
         root=root,
         extra={"policy": str(policy_path(root))},
+        checked=checked,
     )
 
 
