@@ -36,8 +36,8 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
-| `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have; `free`: the title follows no template. |
-| `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes a heading; the same labels are the sections a squash body must carry. |
+| `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have and is judged by the `commits` rules; `free`: the title follows no template and only `add_period.pr_title` applies. |
+| `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes a heading; the same labels are the sections a pull request and a squash body must carry, and a section counts only when text (not just an HTML comment) follows its heading. |
 
 ## `[add_period]`
 
@@ -48,7 +48,7 @@ Each key is `"allow"` (default), `"forbid"` or `"require"`, and a check reports 
 | `commit_subject` | An ordinary commit subject. |
 | `merge_subject` | A merge or sync merge subject, on top of its template. |
 | `title` | The text `{title}` captured from a landing template. |
-| `pr_title` | Reserved for the pull-request title check; not read yet. |
+| `pr_title` | The pull-request title. |
 | `pr_paragraph` | Each prose paragraph of a squash body. |
 | `pr_quote` | Each block quote of a squash body. |
 | `pr_bullet` | Each list item of a squash body. |

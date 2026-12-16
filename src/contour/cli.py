@@ -15,6 +15,7 @@ from .checks import (
     check_branch,
     check_commit,
     check_merge_message,
+    check_pr_text,
     commit_message,
     current_branch,
     is_shallow,
@@ -89,8 +90,8 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--as",
         dest="kind",
-        choices=("commit", "merge"),
-        help="what --message holds: a commit message or a merge message",
+        choices=("commit", "merge", "pr"),
+        help="what --message holds: a commit message, a merge message or a pull request text",
     )
     check.add_argument(
         "--sync",
@@ -319,6 +320,12 @@ def cmd_check(args: argparse.Namespace) -> int:
 
         if args.kind == "commit":
             violations.extend(check_commit(text, policy, is_merge=False))
+
+        elif args.kind == "pr":
+            lines = text.strip("\n").splitlines()
+            title = lines[0].strip() if lines else ""
+            body = "\n".join(lines[1:]).strip()
+            violations.extend(check_pr_text(title, body, policy))
 
         elif policy["merges"]["method"] == "rebase":
             print(

@@ -725,6 +725,127 @@ class TemplateTest(unittest.TestCase):
             self.assertIsNotNone(checks.merge_pattern(merged), template)
 
 
+class PullRequestTextTest(unittest.TestCase):
+    """A pull request's title and body are checked before it opens."""
+
+    def policy_for(self, **periods: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "prs": {"body_sections": ["summary", "changes"]},
+                "add_period": periods,
+            },
+        )
+
+    def body(self) -> str:
+        return "### Summary\nDid it.\n\n### Changes\n- one.\n"
+
+    def test_a_filled_body_passes(self) -> None:
+        found = checks.check_pr_text("feat: added a thing.", self.body(), self.policy_for())
+
+        self.assertEqual(found, [])
+
+    def test_an_untouched_template_is_empty(self) -> None:
+        template = "### Summary\n\n### Changes\n"
+        found = checks.check_pr_text("feat: added a thing.", template, self.policy_for())
+
+        self.assertEqual({item.message for item in found}, {
+            'section "summary" is empty',
+            'section "changes" is empty',
+        })
+
+    def test_a_heading_with_only_a_comment_is_empty(self) -> None:
+        template = "### Summary\n<!-- what this solves -->\n\n### Changes\n- one.\n"
+        found = checks.check_pr_text("feat: added a thing.", template, self.policy_for())
+
+        self.assertTrue(any('"summary" is empty' in item.message for item in found))
+
+    def test_a_fenced_block_counts_as_text(self) -> None:
+        body = "### Summary\n```\ncontour check\n```\n\n### Changes\n- one.\n"
+
+        self.assertEqual(checks.check_pr_text("feat: added a thing.", body, self.policy_for()), [])
+
+    def test_a_missing_heading_is_named(self) -> None:
+        body = "### Summary\nDid it.\n"
+        found = checks.check_pr_text("feat: added a thing.", body, self.policy_for())
+
+        self.assertTrue(any('missing required section "changes"' in item.message for item in found))
+
+    def test_a_label_form_counts(self) -> None:
+        body = "Summary: Did it.\n\nChanges: - one.\n"
+
+        self.assertEqual(checks.check_pr_text("feat: added a thing.", body, self.policy_for()), [])
+
+    def test_a_commit_subject_title_follows_the_commits_rules(self) -> None:
+        found = checks.check_pr_text("added a thing.", self.body(), self.policy_for())
+
+        self.assertTrue(any(item.key == "prs.title" for item in found))
+
+    def test_a_free_title_only_follows_the_period_rule(self) -> None:
+        free = policy.deep_merge(
+            self.policy_for(pr_title="require"),
+            {"prs": {"title": "free", "body_sections": ["summary", "changes"]}},
+        )
+
+        self.assertEqual(checks.check_pr_text("a free title.", self.body(), free), [])
+        found = checks.check_pr_text("a free title", self.body(), free)
+        self.assertTrue(any(item.key == "prs.title" for item in found))
+
+    def test_a_body_follows_its_period_rules(self) -> None:
+        body = "### Summary\nDid it\n\n### Changes\n- one.\n"
+        found = checks.check_pr_text(
+            "feat: added a thing.",
+            body,
+            self.policy_for(pr_paragraph="require", pr_bullet="forbid"),
+        )
+
+        self.assertEqual({item.key for item in found}, {"prs.paragraph", "prs.bullet"})
+
+    def test_a_pr_text_is_not_gated_on_the_merge_method(self) -> None:
+        rebase = policy.deep_merge(
+            self.policy_for(), {"merges": {"method": "rebase"}}
+        )
+
+        self.assertEqual(checks.check_pr_text("feat: added a thing.", self.body(), rebase), [])
+
+
+class PullRequestCliTest(unittest.TestCase):
+    """`--as pr` reads the title from the first line and the body from the rest."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            '[prs]\nbody_sections = ["summary", "changes"]\n', encoding="utf-8"
+        )
+
+    def check(self, text: str) -> tuple[int, str]:
+        path = self.root / "pr.txt"
+        path.write_text(text, encoding="utf-8")
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(
+                ["--root", str(self.root), "check", "--message", str(path), "--as", "pr"]
+            )
+
+        return code, output.getvalue()
+
+    def test_a_filled_text_passes(self) -> None:
+        message = "feat: added a thing.\n\n### Summary\nDid it.\n\n### Changes\n- one.\n"
+        code, output = self.check(message)
+
+        self.assertEqual(code, 0, output)
+
+    def test_an_empty_template_exits_one(self) -> None:
+        code, output = self.check("feat: added a thing.\n\n### Summary\n\n### Changes\n")
+
+        self.assertEqual(code, 1)
+        self.assertIn("empty", output)
+
+
 class AddPeriodTest(unittest.TestCase):
     """`[add_period]` decides the punctuation of each kind of text."""
 
