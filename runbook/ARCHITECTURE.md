@@ -104,7 +104,8 @@ file. Four copies exist because a package install, a repository checkout, a DSH 
 repository's own skill discovery each read the skill from a different place.
 
 The worked examples have a repository-level override: `.contour/FORMATS.md`, when it exists, is read
-instead of `references/FORMATS.md`. It is the only skill-adjacent file that is not a generated copy —
+instead of `references/FORMATS.md`; a repository that predates the rename keeps `.contour/formats.md`,
+which the skill still reads and `contour check` warns about. It is the only skill-adjacent file that is not a generated copy —
 it states *this* repository's shapes, while the shipped reference stays generic.
 
 ## The Check Pipeline

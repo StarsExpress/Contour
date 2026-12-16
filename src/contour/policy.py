@@ -144,6 +144,70 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
     return merged
 
 
+def parse_template(template: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """Read a subject template into (kind, value) tokens and error messages.
+
+    A doubled brace is the brace itself; ``{name}`` is a placeholder when the name is one of
+    ``MERGE_PLACEHOLDERS``. Any other ``{...}`` and a brace that is neither doubled nor a
+    placeholder is an error. Parsing continues after an error so matching still has a usable
+    pattern.
+    """
+    tokens: list[tuple[str, str]] = []
+    errors: list[str] = []
+    literal: list[str] = []
+    index = 0
+
+    while index < len(template):
+        character = template[index]
+
+        if template.startswith("{{", index):
+            literal.append("{")
+            index += 2
+
+        elif template.startswith("}}", index):
+            literal.append("}")
+            index += 2
+
+        elif character == "{":
+            end = template.find("}", index + 1)
+
+            if end == -1:
+                errors.append("a '{' outside a placeholder must be written '{{'")
+                literal.append("{")
+                index += 1
+                continue
+
+            name = template[index + 1 : end]
+
+            if name not in MERGE_PLACEHOLDERS:
+                accepted = ", ".join("{" + known + "}" for known in MERGE_PLACEHOLDERS)
+                errors.append(f"unknown placeholder {{{name}}}; accepted: {accepted}")
+                literal.append(template[index : end + 1])
+                index = end + 1
+                continue
+
+            if literal:
+                tokens.append(("text", "".join(literal)))
+                literal.clear()
+
+            tokens.append(("placeholder", name))
+            index = end + 1
+
+        elif character == "}":
+            errors.append("a '}' outside a placeholder must be written '}}'")
+            literal.append("}")
+            index += 1
+
+        else:
+            literal.append(character)
+            index += 1
+
+    if literal:
+        tokens.append(("text", "".join(literal)))
+
+    return tokens, errors
+
+
 def default_subject(method: str) -> str:
     """The merge subject a method gets when the file does not name one."""
     return DEFAULT_SUBJECTS.get(method, DEFAULT_SUBJECTS["merge"])
@@ -322,21 +386,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "merges.message_subject", "must be a string"))
 
     else:
-        placeholders = _placeholders(template)
-        unknown = placeholders - set(MERGE_PLACEHOLDERS)
+        tokens, template_errors = parse_template(template)
 
-        if unknown and method != "rebase":
-            names = ", ".join("{" + name + "}" for name in sorted(unknown))
-            found.append(
-                Violation(
-                    "error",
-                    "merges.message_subject",
-                    f"unknown placeholder {names}; accepted: "
-                    + ", ".join("{" + name + "}" for name in MERGE_PLACEHOLDERS),
-                )
-            )
+        if method != "rebase":
+            for message in template_errors:
+                found.append(Violation("error", "merges.message_subject", message))
 
-        if method == "merge":
+        placeholders = {value for kind, value in tokens if kind == "placeholder"}
+
+        if not template_errors and method == "merge":
             if "target" not in placeholders:
                 found.append(
                     Violation("error", "merges.message_subject", 'must contain "{target}"')
@@ -351,7 +409,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                     )
                 )
 
-        elif method == "squash" and not placeholders:
+        elif not template_errors and method == "squash" and not placeholders:
             found.append(
                 Violation(
                     "error",

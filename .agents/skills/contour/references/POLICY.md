@@ -45,7 +45,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `method` | `"merge"` | `merge` keeps a merge commit, `squash` collapses the branch into one commit, `rebase` replays commits with no merge commit. |
 | `where` | `"github"` | `github`: merging happens through the pull request; `local`: merging happens with `git merge --no-ff` and a push. |
-| `message_subject` | `merge`: `"Merge branch '{source}' into {target}"`; `squash`: `"{title}"`; `rebase`: empty | Subject template for the landing message, with placeholders `{source}`, `{target}`, `{pr_number}` (digits) and `{title}`. An unknown token is an error, and a template needs at least one placeholder; `merge` also needs `{target}`. `{title}` is judged by the `commits` subject rules. |
+| `message_subject` | `merge`: `"Merge branch '{source}' into {target}"`; `squash`: `"{title}"`; `rebase`: empty | Subject template for the landing message, with placeholders `{source}`, `{target}`, `{pr_number}` (digits) and `{title}`. An unknown token is an error, and a template needs at least one placeholder; `merge` also needs `{target}`. `{title}` is judged by the `commits` subject rules. A literal brace is written `{{` or `}}`; a single unmatched brace is an error. |
 | `message_body_required` | `["what", "why_now"]` | Sections a merge-commit body must contain. `why_now` is the "why merge this now" section, which is the only information a merge commit carries that the branch history does not. A squash body is the pull-request body and follows `prs.body_sections` instead. |
 | `agent_may_merge` | `"never"` | `"never"`: agent work stops at a ready pull request. `"on_request"`: it also stops, but may merge the pull request the user names and asks for. `"always"`: it merges when the checks are green. `true`/`false` are still read as `"always"`/`"never"`. |
 
@@ -82,6 +82,6 @@ A sync refuses to clear a filesystem root, the home directory, any directory con
 
 ## Validation
 
-`contour check` fails on unknown keys, unknown enum values, a `naming` template missing a placeholder, a `{type}` outside `types`, a `work.dir` that escapes the repository, an enabled `archive` without a directory, an unknown `archive.events` entry, and out-of-range `subject_max`. It warns on contradictions: a `squash` method with a `Merge …` subject template, `sync.strategy = "rebase"` on a shared branch, or a `body_sections` entry that the pull-request template cannot render.
+`contour check` fails on unknown keys, unknown enum values, a `naming` template missing a placeholder, a `{type}` outside `types`, a `work.dir` that escapes the repository, an enabled `archive` without a directory, an unknown `archive.events` entry, and out-of-range `subject_max`. It warns on contradictions: a `squash` method with a `Merge …` subject template, `sync.strategy = "rebase"` on a shared branch, a `body_sections` entry that the pull-request template cannot render, a squash policy that sets `merges.message_body_required`, or a rebase policy that sets `merges.message_subject`.
 
 `contour check --commit <rev>` and `contour check --branch <name>` apply the policy to real history, so a repository can gate CI on the same rules an agent reads.
