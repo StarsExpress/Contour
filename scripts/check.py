@@ -52,6 +52,7 @@ def _run(
     if result.returncode != 0:
         print(f"-- {label} failed (exit {result.returncode})")
         return False
+
     return True
 
 
@@ -79,6 +80,7 @@ def check_style() -> bool:
     if not blusher_importable():
         print("\n== style\nmissing: blusher (python3 -m pip install -r requirements-dev.txt)")
         return False
+
     return _run("style", [_python(), "-m", "blusher", "check", "."])
 
 
@@ -88,6 +90,7 @@ def check_bundle() -> bool:
     if node is None:
         print("\n== bundle\nskipped: node is not installed")
         return True
+
     return _run("bundle", [node, "scripts/check_plugin.mjs"])
 
 

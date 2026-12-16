@@ -41,12 +41,12 @@ Agents were inventing their own commit style per session, so history read
 differently depending on who wrote it.
 
 ### Changes
-- Add the runbook, the gate and the policy model
-- Give `contour check` the long-lived branch list
+- Add the runbook, the gate and the policy model.
+- Give `contour check` the long-lived branch list.
 
 ### Verification
-- `python3 scripts/check.py` -> all checks passed
-- `contour check --branch dev` -> no violations
+- `python3 scripts/check.py` -> all checks passed.
+- `contour check --branch dev` -> no violations.
 ```
 
 The headings are this repository's `prs.body_sections`: Summary, Changes, Verification. `###` is

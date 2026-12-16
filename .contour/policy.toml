@@ -36,6 +36,12 @@ message_subject = "Merged PR #{pr_number} into {target}."
 message_body_required = ["what"]
 agent_may_merge = "on_request"
 
+# Whether a text ends with a period: allow, forbid or require.
+[add_period]
+commit_subject = "require"
+pr_paragraph = "require"
+pr_bullet = "require"
+
 # How the trunk re-enters a long-lived side branch.
 [sync]
 strategy = "merge"

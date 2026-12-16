@@ -104,7 +104,9 @@ def clear(target: Path) -> int:
 
         else:
             shutil.rmtree(entry)
+
         removed += 1
+
     return removed
 
 
@@ -156,7 +158,9 @@ def _branch_tree(root: Path, branch: str) -> dict[str, str]:
     for record in raw.split(b"\x00"):
         if not record:
             continue
+
         meta, _, name = record.partition(b"\t")
         _mode, _kind, sha = meta.split(b" ")
         tree[name.decode("utf-8", "replace")] = sha.decode()
+
     return tree

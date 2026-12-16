@@ -23,6 +23,16 @@ MERGE_SECTIONS = ("what", "why_now", "risk", "refs")
 
 _SLUGISH = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 MERGE_PLACEHOLDERS = ("source", "target", "pr_number", "title")
+ADD_PERIOD_KEYS = (
+    "commit_subject",
+    "merge_subject",
+    "title",
+    "pr_title",
+    "pr_paragraph",
+    "pr_quote",
+    "pr_bullet",
+)
+PERIOD_VALUES = ("allow", "forbid", "require")
 DEFAULT_SUBJECTS = {
     "merge": "Merge branch '{source}' into {target}",
     "squash": "{title}",
@@ -59,6 +69,15 @@ DEFAULTS: dict[str, Any] = {
         "message_body_required": ["what", "why_now"],
         "agent_may_merge": "never",
     },
+    "add_period": {
+        "commit_subject": "allow",
+        "merge_subject": "allow",
+        "title": "allow",
+        "pr_title": "allow",
+        "pr_paragraph": "allow",
+        "pr_quote": "allow",
+        "pr_bullet": "allow",
+    },
     "sync": {
         "strategy": "merge",
         "cadence": "before_pr",
@@ -87,6 +106,7 @@ _SECTION_KEYS = {
     ),
     "prs": ("base", "title", "body_sections"),
     "merges": ("method", "where", "message_subject", "message_body_required", "agent_may_merge"),
+    "add_period": ADD_PERIOD_KEYS,
     "sync": ("strategy", "cadence", "after_merge"),
     "work": ("mode", "dir"),
     "archive": ("enabled", "dir", "events"),
@@ -113,9 +133,11 @@ def find_repo_root(start: Path | None = None) -> Path | None:
     current = (start or Path.cwd()).resolve()
     if current.is_file():
         current = current.parent
+
     for candidate in (current, *current.parents):
         if (candidate / ".git").exists():
             return candidate
+
     return None
 
 
@@ -128,6 +150,7 @@ def read_raw(root: Path) -> dict[str, Any] | None:
     path = policy_path(root)
     if not path.is_file():
         return None
+
     with path.open("rb") as handle:
         return tomllib.load(handle)
 
@@ -141,6 +164,7 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
 
         else:
             merged[key] = value
+
     return merged
 
 
@@ -249,6 +273,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         if not isinstance(value, dict):
             found.append(Violation("error", section, "must be a table"))
             continue
+
         for key in value:
             if key not in allowed:
                 found.append(
@@ -313,6 +338,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         for required in ("type", "slug"):
             if required not in placeholders:
                 found.append(Violation("error", "branch.naming", f'must contain "{{{required}}}"'))
+
         for unknown in sorted(placeholders - {"type", "slug"}):
             found.append(
                 Violation("error", "branch.naming", f'unknown placeholder "{{{unknown}}}"')
@@ -349,6 +375,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     prs = policy.get("prs") or {}
     if prs.get("title") not in ("commit_subject", "free"):
         found.append(Violation("error", "prs.title", 'must be "commit_subject" or "free"'))
+
     if not isinstance(prs.get("base"), str):
         found.append(Violation("error", "prs.base", 'must be "default" or a branch name'))
 
@@ -374,12 +401,26 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                     Violation("error", "prs.body_sections", "must not repeat a section")
                 )
 
+    periods = policy.get("add_period") or {}
+
+    for key, value in periods.items():
+        if value not in PERIOD_VALUES:
+            found.append(
+                Violation(
+                    "error",
+                    f"add_period.{key}",
+                    'must be "allow", "forbid" or "require"',
+                )
+            )
+
     merges = policy.get("merges") or {}
     method = merges.get("method")
     if method not in ("merge", "squash", "rebase"):
         found.append(Violation("error", "merges.method", 'must be "merge", "squash" or "rebase"'))
+
     if merges.get("where") not in ("github", "local"):
         found.append(Violation("error", "merges.where", 'must be "github" or "local"'))
+
     template = merges.get("message_subject")
 
     if not isinstance(template, str):
@@ -438,9 +479,11 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     ):
         if values is None:
             continue
+
         if not _is_str_list(values):
             found.append(Violation("error", key, "must be a list of strings"))
             continue
+
         for value in values:
             if value not in allowed:
                 found.append(
@@ -468,6 +511,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     sync = policy.get("sync") or {}
     if sync.get("strategy") not in ("merge", "rebase"):
         found.append(Violation("error", "sync.strategy", 'must be "merge" or "rebase"'))
+
     if sync.get("cadence") not in ("before_pr", "daily", "never"):
         found.append(Violation("error", "sync.cadence", 'must be "before_pr", "daily" or "never"'))
 
@@ -485,6 +529,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
     if work.get("mode") not in ("in-repo", "detached"):
         found.append(Violation("error", "work.mode", 'must be "in-repo" or "detached"'))
+
     directory = work.get("dir")
     if not isinstance(directory, str) or not directory.strip("/"):
         found.append(Violation("error", "work.dir", "must be a non-empty path"))
@@ -543,8 +588,10 @@ def _placeholders(template: str) -> set[str]:
         start = template.find("{", cursor)
         if start == -1:
             return found
+
         end = template.find("}", start)
         if end == -1:
             return found
+
         found.add(template[start + 1 : end])
         cursor = end + 1

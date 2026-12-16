@@ -31,6 +31,7 @@ def stale(target: Path) -> list[str]:
     problems: list[str] = []
     if not target.is_dir():
         return [f"{target.relative_to(ROOT)} is missing"]
+
     source_files = files_under(SOURCE)
     target_files = files_under(target)
     for relative in source_files:
@@ -39,15 +40,18 @@ def stale(target: Path) -> list[str]:
 
         elif not filecmp.cmp(SOURCE / relative, target / relative, shallow=False):
             problems.append(f"{relative}: differs in {target.relative_to(ROOT)}")
+
     for relative in target_files:
         if relative not in source_files:
             problems.append(f"{relative}: extra file in {target.relative_to(ROOT)}")
+
     return problems
 
 
 def sync(target: Path) -> None:
     if target.exists():
         shutil.rmtree(target)
+
     shutil.copytree(SOURCE, target)
 
 
@@ -59,10 +63,13 @@ def main(argv: list[str]) -> int:
         if check:
             for problem in problems:
                 print(f"drift: {problem}")
+
             failed = failed or bool(problems)
             continue
+
         sync(target)
         print(f"synced: {target.relative_to(ROOT)}")
+
     if check:
         print(
             "skill copies are in sync"
@@ -70,6 +77,7 @@ def main(argv: list[str]) -> int:
             else "skill copies are stale; run scripts/sync_skill.py"
         )
         return 1 if failed else 0
+
     return 0
 
 

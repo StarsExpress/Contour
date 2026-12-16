@@ -725,6 +725,117 @@ class TemplateTest(unittest.TestCase):
             self.assertIsNotNone(checks.merge_pattern(merged), template)
 
 
+class AddPeriodTest(unittest.TestCase):
+    """`[add_period]` decides the punctuation of each kind of text."""
+
+    def policy_for(self, **rules: str) -> dict:
+        return policy.deep_merge(policy.DEFAULTS, {"add_period": rules})
+
+    def message(self, subject: str) -> str:
+        return f"{subject}\n\nWhy: x.\nVerification: y.\n"
+
+    def problems(self, found: list) -> list:
+        return [item for item in found if item.level == "error"]
+
+    def squash_with(self, **rules: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "prs": {"body_sections": []},
+                "add_period": dict(rules),
+            },
+        )
+
+    def test_commit_subject_require_rejects_a_missing_period(self) -> None:
+        found = checks.check_commit(
+            self.message("feat: added a thing"), self.policy_for(commit_subject="require")
+        )
+
+        self.assertTrue(any(item.key == "commit.subject" for item in self.problems(found)))
+
+    def test_commit_subject_require_accepts_a_period(self) -> None:
+        found = checks.check_commit(
+            self.message("feat: added a thing."), self.policy_for(commit_subject="require")
+        )
+
+        self.assertEqual(found, [])
+
+    def test_commit_subject_forbid_rejects_a_period(self) -> None:
+        found = checks.check_commit(
+            self.message("feat: added a thing."), self.policy_for(commit_subject="forbid")
+        )
+
+        self.assertTrue(any(item.key == "commit.subject" for item in self.problems(found)))
+
+    def test_commit_subject_allow_accepts_both(self) -> None:
+        for subject in ("feat: added a thing", "feat: added a thing."):
+            found = checks.check_commit(self.message(subject), self.policy_for())
+
+            self.assertEqual(found, [])
+
+    def test_a_free_subject_still_obeys_the_period_rule(self) -> None:
+        found = checks.check_commit(
+            self.message("a free subject"),
+            policy.deep_merge(
+                policy.DEFAULTS,
+                {"commits": {"format": "free"}, "add_period": {"commit_subject": "require"}},
+            ),
+        )
+
+        self.assertTrue(any("period" in item.message for item in self.problems(found)))
+
+    def test_merge_subject_follows_its_rule(self) -> None:
+        merged = self.policy_for(merge_subject="forbid")
+        message = "Merge branch 'feat/x' into main.\n\nWhat: x.\nWhy now: y.\n"
+        found = checks.check_merge_message(message, merged)
+
+        self.assertTrue(any(item.key == "merge.subject" for item in self.problems(found)))
+
+    def test_title_follows_its_rule(self) -> None:
+        squash = self.squash_with(title="require")
+        found = checks.check_merge_message("feat: added a thing\n", squash)
+
+        self.assertTrue(any(item.key == "commit.subject" for item in self.problems(found)))
+        self.assertEqual(checks.check_merge_message("feat: added a thing.\n", squash), [])
+
+    def test_a_paragraph_quote_and_bullet_follow_their_rules(self) -> None:
+        squash = self.squash_with(pr_paragraph="require", pr_quote="require", pr_bullet="forbid")
+        message = (
+            "feat: added a thing.\n\n"
+            "A paragraph without a period\n\n"
+            "- a bullet with a period.\n\n"
+            "> a quote without a period\n"
+        )
+        found = checks.check_merge_message(message, squash)
+        keys = {item.key for item in self.problems(found)}
+
+        self.assertEqual(keys, {"prs.paragraph", "prs.bullet", "prs.quote"})
+
+    def test_headings_and_code_are_skipped(self) -> None:
+        squash = self.squash_with(pr_paragraph="require", pr_bullet="require")
+        message = (
+            "feat: added a thing.\n\n"
+            "### Summary without a period\n\n"
+            "```\ncode without a period\n```\n"
+        )
+
+        self.assertEqual(checks.check_merge_message(message, squash), [])
+
+    def test_pr_title_is_accepted_and_not_read(self) -> None:
+        periods = self.policy_for(pr_title="require")
+        found = checks.check_commit(self.message("feat: added a thing"), periods)
+
+        self.assertEqual(found, [])
+
+    def test_an_unknown_value_is_an_error(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"add_period": {"commit_subject": "always"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+
 class FormatsCompatTest(unittest.TestCase):
     """The old `.contour/formats.md` name still works, with a warning."""
 
