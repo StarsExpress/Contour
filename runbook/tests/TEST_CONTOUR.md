@@ -13,7 +13,9 @@ The three groups worth knowing:
 - **Model and validation** — defaults validate cleanly, an unknown key or a contradictory pair is an
   error, and `work.dir` cannot escape with a relative path.
 - **Checks against Git** — branch naming, conventional commits, merge bodies and history ranges, each
-  in a throwaway repository with a real commit.
+  in a throwaway repository with a real commit. Merge detection is here too: a real merge is read from
+  its parent count, a sync merge skips the subject template, and a plain commit whose subject reads
+  like a merge stays a commit.
 - **Surfaces** — `check`, `show`, `work start/status/apply/discard`, `archive sync/status`, the skill
   copies and the bundle. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.

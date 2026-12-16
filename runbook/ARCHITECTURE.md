@@ -66,7 +66,10 @@ flowchart TD
 
 `checks.py` is where the policy meets Git: a branch name against `branch.naming` and its types, a
 commit message against `commits.format`, language and body sections, and a range of history against
-the same rules. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
+the same rules. A commit is a merge when git reports more than one parent for it; only a message with
+no commit yet is guessed from the text, which is git's `Merge ` wording or the policy's own template.
+A git-generated sync merge (`Merge branch '<default>' into ...`) skips the subject template but still
+owes `merges.message_body_required`. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
 long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
 never rewrites history.

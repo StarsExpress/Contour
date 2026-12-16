@@ -263,6 +263,43 @@ class CommitTest(unittest.TestCase):
         )
         self.assertTrue(errors(policy.validate(broken)))
 
+    def test_a_merge_template_may_avoid_the_merge_prefix(self) -> None:
+        with_pr = policy.deep_merge(
+            self.policy,
+            {"merges": {"message_subject": "Merged PR #{pr_number} into {target}."}},
+        )
+        message = "Merged PR #42 into main.\n\nWhat: x.\nWhy now: y.\n"
+
+        self.assertEqual(checks.check_commit(message, with_pr, is_merge=True), [])
+
+    def test_a_template_without_git_still_recognizes_its_merge(self) -> None:
+        with_pr = policy.deep_merge(
+            self.policy,
+            {"merges": {"message_subject": "Merged PR #{pr_number} into {target}."}},
+        )
+        message = "Merged PR #42 into main.\n\nWhat: x.\nWhy now: y.\n"
+
+        self.assertEqual(checks.check_commit(message, with_pr), [])
+
+    def test_a_single_parent_commit_that_reads_like_a_merge_stays_a_commit(self) -> None:
+        message = "Merge branch 'main' into feat/x\n\nWhy: x.\nVerification: y.\n"
+        violations = checks.check_commit(message, self.policy, is_merge=False)
+
+        self.assertTrue(
+            any(item.key == "commit.subject" and item.level == "error" for item in violations)
+        )
+
+    def test_a_sync_merge_skips_the_subject_template(self) -> None:
+        message = "Merge branch 'main' into dev\n\nWhat: x.\nWhy now: y.\n"
+
+        self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
+
+    def test_a_sync_merge_still_owes_its_body(self) -> None:
+        message = "Merge branch 'main' into dev\n"
+        violations = checks.check_commit(message, self.policy, is_merge=True)
+
+        self.assertTrue(any(item.key == "merge.body" for item in violations))
+
     def test_past_tense_is_accepted(self) -> None:
         message = VALID_COMMIT.replace("validate commit messages", "validated commit messages", 1)
         self.assertEqual(checks.check_commit(message, self.policy), [])
@@ -624,6 +661,58 @@ class DefaultsImmutabilityTest(unittest.TestCase):
         loaded["branch"]["default"] = "changed"
 
         self.assertEqual(policy.DEFAULTS, before)
+
+
+class MergeDetectionCliTest(unittest.TestCase):
+    """The CLI asks git before it guesses a merge from the text."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "Test")
+        (self.root / "a.txt").write_text("a", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: initial")
+
+        self.git("switch", "-q", "-c", "feat/x")
+        (self.root / "b.txt").write_text("b", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: work")
+        self.git("switch", "-q", "main")
+        self.git(
+            "merge",
+            "--no-ff",
+            "feat/x",
+            "-m",
+            "Merged PR #7 into main.",
+            "-m",
+            "What: lands the work.",
+        )
+
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            '[merges]\nmessage_subject = "Merged PR #{pr_number} into {target}."\n'
+            'message_body_required = ["what"]\n',
+            encoding="utf-8",
+        )
+
+    def git(self, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.root), *arguments],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    def test_the_cli_reads_the_parent_count(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "check", "--commit", "HEAD"])
+
+        self.assertEqual(code, 0)
 
 
 class SyncStateTest(unittest.TestCase):
