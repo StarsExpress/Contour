@@ -49,12 +49,16 @@ class Report:
 def _toml_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
+
     if isinstance(value, int):
         return str(value)
+
     if isinstance(value, str):
         return json.dumps(value)
+
     if isinstance(value, list):
         return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+
     raise TypeError(f"cannot render {value!r} as TOML")
 
 
@@ -64,6 +68,7 @@ def render_policy(policy: dict[str, Any]) -> str:
         ("branch", "The trunk is named by the repository, never assumed."),
         ("commits", "Subject and body rules. Merge commits use the merge rules below."),
         ("prs", "What a pull request states, and where it targets."),
+        ("add_period", "Whether a text ends with a period: allow, forbid or require."),
         ("merges", "How a change lands, and whether an agent may land it."),
         ("sync", "How the trunk re-enters a long-lived side branch."),
         ("work", "Where an agent writes files before a human reviews them."),
@@ -93,7 +98,9 @@ def render_policy(policy: dict[str, Any]) -> str:
                 continue
 
             lines.append(f"{key} = {_toml_value(value)}")
+
         lines.append("")
+
     return "\n".join(lines)
 
 
@@ -113,6 +120,7 @@ def render_pr_template(policy: dict[str, Any]) -> str:
 
         else:
             blocks.append(f"## {title}\n")
+
     note = (
         f"<!-- Contour: this template follows .contour/policy.toml. "
         f"Title = the commit subject. Base = {base}. -->"
@@ -167,10 +175,13 @@ def init(
     policy = deep_merge(DEFAULTS, {})
     if default_branch:
         policy["branch"]["default"] = default_branch
+
     if side:
         policy["branch"]["side"] = side
+
     if long_lived:
         policy["branch"]["long_lived"] = list(long_lived)
+
     if method:
         policy["merges"]["method"] = method
         policy["merges"]["message_subject"] = default_subject(method)
@@ -221,8 +232,10 @@ def _write(path: Path, text: str, *, force: bool, dry_run: bool, detail: str = "
     existed = path.exists()
     if existed and not force:
         return Report("skipped", path, detail or "already exists; use --force to overwrite")
+
     if dry_run:
         return Report("would update" if existed else "would create", path, detail)
+
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return Report("updated" if existed else "created", path, detail)

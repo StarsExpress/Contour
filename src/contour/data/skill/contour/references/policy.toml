@@ -28,6 +28,16 @@ base = "default"
 title = "commit_subject"
 body_sections = ["why", "what", "verification", "risk"]
 
+# Whether a text ends with a period: allow, forbid or require.
+[add_period]
+commit_subject = "allow"
+merge_subject = "allow"
+title = "allow"
+pr_title = "allow"
+pr_paragraph = "allow"
+pr_quote = "allow"
+pr_bullet = "allow"
+
 # How a change lands, and whether an agent may land it.
 [merges]
 method = "merge"

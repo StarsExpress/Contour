@@ -21,6 +21,10 @@ PLACEHOLDER_PATTERNS = {
     "title": ".+",
 }
 HEADING_LABEL = re.compile(r"(?im)^#{1,6}[ \t]*([A-Za-z][A-Za-z0-9 _-]*?)[ \t]*$")
+HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
+FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
+BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
+QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
 SECTION_LABEL = re.compile(
     r"(?im)^[ \t]*(why now|why_now|why|what|verification|risk|refs)[ \t]*[:：]"
 )
@@ -39,6 +43,7 @@ def git(root: Path, *args: str) -> str:
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip().splitlines()
         raise RuntimeError(detail[0] if detail else f"git {' '.join(args)} failed")
+
     return result.stdout
 
 
@@ -99,6 +104,7 @@ def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
 
         else:
             parts.append(re.escape(chunk))
+
     return re.compile("^" + "".join(parts) + "$")
 
 
@@ -137,6 +143,7 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
                     "(commits.allow_direct_to_default = false)",
                 )
             ]
+
         return []
 
     if name in branch.get("long_lived", []):
@@ -169,6 +176,7 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
                 f"slug {slug!r} has more than {MAX_SLUG_WORDS} words; keep it short",
             )
         )
+
     if slug and any(part.isdigit() for part in slug.split("-")) and len(slug.split("-")) == 1:
         found.append(
             Violation(
@@ -177,6 +185,7 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
                 f"slug {slug!r} is a number alone; a branch is read without the tracker",
             )
         )
+
     return found
 
 
@@ -219,10 +228,19 @@ def check_commit(
     return found
 
 
-def _check_commit_subject(subject: str, policy: dict[str, Any]) -> list[Violation]:
-    """The conventional-subject rules, for a commit that is not a merge."""
+def _check_commit_subject(
+    subject: str, policy: dict[str, Any], *, period_key: str = "commit_subject"
+) -> list[Violation]:
+    """The commit-subject rules, for a commit that is not a merge."""
     commits = policy["commits"]
     found: list[Violation] = []
+    period = policy["add_period"][period_key]
+
+    if period == "forbid" and subject.endswith("."):
+        found.append(Violation("error", "commit.subject", "must not end with a period"))
+
+    elif period == "require" and not subject.endswith("."):
+        found.append(Violation("error", "commit.subject", "must end with a period"))
 
     if commits["format"] != "conventional":
         return found
@@ -259,6 +277,83 @@ def _check_commit_subject(subject: str, policy: dict[str, Any]) -> list[Violatio
     return found
 
 
+def _period_violations(text: str, rule: str, key: str) -> list[Violation]:
+    """One period rule for one piece of text; empty text never violates."""
+    stripped = text.strip()
+
+    if not stripped or rule == "allow":
+        return []
+
+    ends_with_period = stripped.endswith(".")
+
+    if rule == "forbid" and ends_with_period:
+        return [Violation("error", key, "must not end with a period")]
+
+    if rule == "require" and not ends_with_period:
+        return [Violation("error", key, "must end with a period")]
+
+    return []
+
+
+def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
+    """The period rules for a body's prose; headings and fenced code are skipped."""
+    found: list[Violation] = []
+    paragraph: list[str] = []
+    quote: list[str] = []
+    fenced = False
+
+    def flush_paragraph() -> None:
+        if paragraph:
+            key = "prs.paragraph"
+            found.extend(_period_violations(paragraph[-1], periods["pr_paragraph"], key))
+            paragraph.clear()
+
+    def flush_quote() -> None:
+        if quote:
+            found.extend(_period_violations(quote[-1], periods["pr_quote"], "prs.quote"))
+            quote.clear()
+
+    for line in body.splitlines():
+        stripped = line.strip()
+
+        if FENCE_LINE.match(line):
+            flush_paragraph()
+            flush_quote()
+            fenced = not fenced
+            continue
+
+        if fenced:
+            continue
+
+        if not stripped or HEADING_LINE.match(line):
+            flush_paragraph()
+            flush_quote()
+            continue
+
+        bullet = BULLET_LINE.match(line)
+
+        if bullet:
+            flush_paragraph()
+            flush_quote()
+            found.extend(_period_violations(bullet.group(1), periods["pr_bullet"], "prs.bullet"))
+            continue
+
+        quoted = QUOTE_LINE.match(line)
+
+        if quoted:
+            flush_paragraph()
+            quote.append(quoted.group(1))
+            continue
+
+        flush_quote()
+        paragraph.append(stripped)
+
+    flush_paragraph()
+    flush_quote()
+
+    return found
+
+
 def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]:
     """Required pull-request sections, written as a heading or as ``Label:``."""
     if not labels:
@@ -288,6 +383,7 @@ def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]
 def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
     if not required:
         return []
+
     if not body:
         return [
             Violation(
@@ -296,6 +392,7 @@ def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
                 f"missing body; required sections: {', '.join(label + ':' for label in required)}",
             )
         ]
+
     present = {label.lower().replace(" ", "_") for label in SECTION_LABEL.findall(body)}
     return [
         Violation("error", f"{where}.body", f'missing required section "{label}:"')
@@ -307,6 +404,7 @@ def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
 def _check_language(subject: str, body: str, language: str) -> list[Violation]:
     if language != "en":
         return []
+
     text = subject + "\n" + body
     if CJK.search(text):
         return [
@@ -317,6 +415,7 @@ def _check_language(subject: str, body: str, language: str) -> list[Violation]:
                 'set language = "zh-Hant" or "mixed" if that is intended',
             )
         ]
+
     return []
 
 
@@ -436,10 +535,17 @@ def check_merge_message(
             )
 
         elif "title" in pattern.groupindex:
-            found.extend(_check_commit_subject(match.group("title"), policy))
+            title = match.group("title")
+            found.extend(_check_commit_subject(title, policy, period_key="title"))
+
+    periods = policy["add_period"]
+
+    if method == "merge" or sync:
+        found.extend(_period_violations(subject, periods["merge_subject"], "merge.subject"))
 
     if method == "squash" and not sync:
         found.extend(_check_sections(body, policy["prs"]["body_sections"], "squash"))
+        found.extend(_body_period(body, periods))
 
     else:
         found.extend(_check_body(body, merges["message_body_required"], "merge"))

@@ -59,7 +59,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 
 ### Before committing
 
-- Subject: `<type>(<scope>): <summary>` — at most `commits.subject_max` characters.
+- Subject: `<type>(<scope>): <summary>` — at most `commits.subject_max` characters. `add_period.commit_subject` decides whether it ends with a period: `allow`, `forbid` or `require`.
 - Body: after one blank line, write the sections named by `commits.body_required`, labelled `Why:`, `What:`, `Verification:`, `Risk:`. `Verification` states what you ran and what it returned; `none` is an honest answer and invented results are never one.
 - Language: `commits.language` (`en`, `zh-Hant`, `mixed`, or whatever the policy names). Code identifiers, paths and error strings stay verbatim.
 - Merge commits are commits. They use `merges.message_subject` and `merges.message_body_required` and obey the same language and length rules.

@@ -39,6 +39,39 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have; `free`: the title follows no template. |
 | `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order. Any lowercase label works and becomes a heading; the same labels are the sections a squash body must carry. |
 
+## `[add_period]`
+
+Each key is `"allow"` (default), `"forbid"` or `"require"`, and a check reports an error, not a warning.
+
+| Key | Judges |
+| --- | --- |
+| `commit_subject` | An ordinary commit subject. |
+| `merge_subject` | A merge or sync merge subject, on top of its template. |
+| `title` | The text `{title}` captured from a landing template. |
+| `pr_title` | Reserved for the pull-request title check; not read yet. |
+| `pr_paragraph` | Each prose paragraph of a squash body. |
+| `pr_quote` | Each block quote of a squash body. |
+| `pr_bullet` | Each list item of a squash body. |
+
+Headings and fenced code inside a squash body are never judged.
+
+A key that is absent takes `"allow"`. `merge_subject` is applied in addition to
+`merges.message_subject`: a template that already ends in a period and a `"forbid"` rule here will
+disagree, so change both together.
+
+```toml
+# Prose ends with a period; bullets do not.
+[add_period]
+commit_subject = "require"
+title = "require"
+pr_paragraph = "require"
+pr_quote = "allow"
+pr_bullet = "forbid"
+merge_subject = "allow"
+pr_title = "allow"
+```
+
+
 ## `[merges]`
 
 | Key | Default | Meaning |
