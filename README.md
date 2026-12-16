@@ -170,7 +170,8 @@ a silent default.
 `--long-lived` it exits 2 and writes nothing. `merges.message_subject` accepts `{pr_number}`, so
 `Merge PR #{pr_number} into {target}.` is a valid template as well as the branch form.
 
-The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
+A literal brace in `merges.message_subject` is written `{{` or `}}`; a single unmatched brace is an
+error. The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`.
 
 ## The skill

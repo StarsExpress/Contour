@@ -7,18 +7,18 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .policy import Violation
+from .policy import Violation, parse_template
 
 CONVENTIONAL = re.compile(
     r"^(?P<type>[a-z][a-z0-9]*)(?:\((?P<scope>[^()\s]+)\))?!?: "
     r"(?P<summary>.+)$"
 )
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-MERGE_PLACEHOLDERS = {
-    "{source}": ".+",
-    "{target}": ".+",
-    "{pr_number}": r"\d+",
-    "{title}": ".+",
+PLACEHOLDER_PATTERNS = {
+    "source": ".+",
+    "target": ".+",
+    "pr_number": r"\d+",
+    "title": ".+",
 }
 HEADING_LABEL = re.compile(r"(?im)^#{1,6}[ \t]*([A-Za-z][A-Za-z0-9 _-]*?)[ \t]*$")
 SECTION_LABEL = re.compile(
@@ -105,19 +105,20 @@ def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
 def merge_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
     """Compile the merge subject; the first ``{title}`` is a capture group."""
     template: str = policy["merges"]["message_subject"]
+    tokens, _ = parse_template(template)
     parts: list[str] = []
     captured = False
 
-    for chunk in re.split(r"(\{source\}|\{target\}|\{pr_number\}|\{title\})", template):
-        if chunk == "{title}" and not captured:
+    for kind, value in tokens:
+        if kind == "text":
+            parts.append(re.escape(value))
+
+        elif value == "title" and not captured:
             parts.append("(?P<title>.+)")
             captured = True
 
-        elif chunk in MERGE_PLACEHOLDERS:
-            parts.append(MERGE_PLACEHOLDERS[chunk])
-
         else:
-            parts.append(re.escape(chunk))
+            parts.append(PLACEHOLDER_PATTERNS[value])
 
     return re.compile("^" + "".join(parts) + "$")
 

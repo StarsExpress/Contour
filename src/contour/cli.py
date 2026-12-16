@@ -249,6 +249,28 @@ def cmd_check(args: argparse.Namespace) -> int:
     policy = load(root)
     violations = validate(policy)
     declared = (raw or {}).get("merges") or {}
+    contoured = root / ".contour"
+
+    if contoured.is_dir():
+        entries = {entry.name for entry in contoured.iterdir()}
+
+        if "formats.md" in entries:
+            detail = (
+                "FORMATS.md and formats.md both exist; merge them and remove the old one"
+                if "FORMATS.md" in entries
+                else "the file is now FORMATS.md; rename it (on a case-insensitive "
+                "filesystem, git mv through a temporary name)"
+            )
+            violations.append(Violation("warning", ".contour/formats.md", detail))
+
+    if policy["merges"]["method"] == "squash" and "message_body_required" in declared:
+        violations.append(
+            Violation(
+                "warning",
+                "merges.message_body_required",
+                'does not shape the squash body, which follows prs.body_sections',
+            )
+        )
 
     if policy["merges"]["method"] == "rebase" and "message_subject" in declared:
         violations.append(

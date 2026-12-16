@@ -85,6 +85,13 @@ def render_policy(policy: dict[str, Any]) -> str:
             if name == "merges" and key == "message_subject" and value == "":
                 continue
 
+            if (
+                name == "merges"
+                and key == "message_body_required"
+                and policy["merges"]["method"] == "squash"
+            ):
+                continue
+
             lines.append(f"{key} = {_toml_value(value)}")
         lines.append("")
     return "\n".join(lines)

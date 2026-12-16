@@ -678,6 +678,114 @@ class DefaultsImmutabilityTest(unittest.TestCase):
         self.assertEqual(policy.DEFAULTS, before)
 
 
+class TemplateTest(unittest.TestCase):
+    """A literal brace is written doubled, and both readers share the tokenizer."""
+
+    def squash(self, template: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {"merges": {"method": "squash", "message_subject": template}},
+        )
+
+    def test_a_doubled_brace_is_literal(self) -> None:
+        self.assertEqual(policy.validate(self.squash("Land {{wip}} {title}")), [])
+
+    def test_a_doubled_brace_template_matches(self) -> None:
+        pattern = checks.merge_pattern(self.squash("Land {{wip}} {title}"))
+        match = pattern.match("Land {wip} feat: added x")
+
+        self.assertIsNotNone(match)
+        self.assertEqual(match.group("title"), "feat: added x")
+
+    def test_a_stray_open_brace_is_an_error(self) -> None:
+        messages = errors(policy.validate(self.squash("Land {title")))
+
+        self.assertTrue(any("{{" in message for message in messages))
+
+    def test_a_stray_close_brace_is_an_error(self) -> None:
+        messages = errors(policy.validate(self.squash("Land title}")))
+
+        self.assertTrue(any("}}" in message for message in messages))
+
+    def test_only_doubled_braces_still_needs_a_placeholder(self) -> None:
+        self.assertTrue(errors(policy.validate(self.squash("{{wip}}"))))
+
+    def test_a_validated_template_always_compiles(self) -> None:
+        templates = (
+            "Merge branch '{source}' into {target}",
+            "Merged PR #{pr_number} into {target}.",
+            "Land {title} into {target}",
+        )
+
+        for template in templates:
+            merged = policy.deep_merge(
+                policy.DEFAULTS, {"merges": {"message_subject": template}}
+            )
+            self.assertEqual(policy.validate(merged), [], template)
+            self.assertIsNotNone(checks.merge_pattern(merged), template)
+
+
+class FormatsCompatTest(unittest.TestCase):
+    """The old `.contour/formats.md` name still works, with a warning."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            '[branch]\ndefault = "main"\n', encoding="utf-8"
+        )
+
+    def check(self, *extra: str) -> tuple[int, str]:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "check", *extra])
+
+        return code, output.getvalue()
+
+    def case_insensitive(self) -> bool:
+        probe = self.root / "CaseProbe"
+        probe.write_text("x", encoding="utf-8")
+
+        try:
+            return (self.root / "caseprobe").exists()
+
+        finally:
+            probe.unlink()
+
+    def test_the_old_name_is_a_warning(self) -> None:
+        (self.root / ".contour" / "formats.md").write_text("examples", encoding="utf-8")
+        code, output = self.check()
+
+        self.assertEqual(code, 0)
+        self.assertIn(".contour/formats.md", output)
+
+    def test_strict_promotes_the_warning(self) -> None:
+        (self.root / ".contour" / "formats.md").write_text("examples", encoding="utf-8")
+        code, _ = self.check("--strict")
+
+        self.assertEqual(code, 1)
+
+    def test_the_new_name_is_silent(self) -> None:
+        (self.root / ".contour" / "FORMATS.md").write_text("examples", encoding="utf-8")
+        code, output = self.check()
+
+        self.assertEqual(code, 0)
+        self.assertNotIn("formats.md", output)
+
+    def test_both_names_ask_to_remove_the_old_one(self) -> None:
+        if self.case_insensitive():
+            self.skipTest("this filesystem cannot hold both names")
+
+        (self.root / ".contour" / "formats.md").write_text("old", encoding="utf-8")
+        (self.root / ".contour" / "FORMATS.md").write_text("new", encoding="utf-8")
+        _, output = self.check()
+
+        self.assertIn("remove the old one", output)
+
+
 class LandingMessageTest(unittest.TestCase):
     """A message is judged by the kind the caller names, before a commit exists."""
 
@@ -781,6 +889,43 @@ class LandingMessageTest(unittest.TestCase):
 
         self.assertEqual(code, 2)
         self.assertIn("rebase", errors)
+
+    def test_a_squash_policy_warns_about_the_body_key(self) -> None:
+        self.write_policy(
+            '[merges]\nmethod = "squash"\nmessage_body_required = ["what"]\n'
+        )
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "check", "--strict"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("merges.message_body_required", output.getvalue())
+
+    def test_a_merge_policy_does_not_warn_about_the_body_key(self) -> None:
+        self.write_policy(
+            '[merges]\nmethod = "merge"\nmessage_body_required = ["what"]\n'
+        )
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "check"])
+
+        self.assertEqual(code, 0)
+        self.assertNotIn("merges.message_body_required", output.getvalue())
+
+    def test_a_squash_init_does_not_warn(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="squash")
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["--root", str(root), "check"])
+
+        self.assertEqual(code, 0)
+        self.assertNotIn("merges.message_body_required", output.getvalue())
 
     def test_a_rebase_policy_warns_about_the_subject(self) -> None:
         self.write_policy(
