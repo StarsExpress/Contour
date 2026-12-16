@@ -94,9 +94,12 @@ class Violation:
     level: str  # one of "error" or "warning".
     key: str
     message: str
+    commit: str | None = None
 
     def render(self) -> str:
-        return f"{self.level}: {self.key}: {self.message}"
+        prefix = f"{self.commit}: " if self.commit else ""
+
+        return f"{prefix}{self.level}: {self.key}: {self.message}"
 
 
 def find_repo_root(start: Path | None = None) -> Path | None:

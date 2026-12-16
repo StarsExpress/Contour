@@ -44,6 +44,23 @@ def commit_message(root: Path, rev: str = "HEAD") -> str:
     return git(root, "log", "-1", "--format=%B", rev).rstrip("\n")
 
 
+def range_commits(root: Path, revision: str) -> list[tuple[str, str, bool]]:
+    """Every commit *revision* names, oldest first, as (short hash, message, is a merge)."""
+    output = git(root, "log", "--reverse", "--format=%h%x00%P%x00%B%x1e", revision)
+    entries: list[tuple[str, str, bool]] = []
+
+    for record in output.split("\x1e"):
+        record = record.strip("\n")
+
+        if not record:
+            continue
+
+        short, parents, message = record.split("\x00", 2)
+        entries.append((short, message.rstrip("\n"), len(parents.split()) > 1))
+
+    return entries
+
+
 def merge_commit(root: Path, rev: str = "HEAD") -> bool:
     """Whether git reports more than one parent for the commit *rev* names."""
     parts = git(root, "rev-list", "--parents", "-n", "1", rev).split()

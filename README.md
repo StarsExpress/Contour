@@ -6,17 +6,24 @@
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
-Contour is a standalone product: it imports nothing outside the standard library, shares no engine with
-another checker, and reads exactly one file — `.contour/policy.toml` — which belongs to the repository
-it runs in. How commits, branches, pull requests and merges are done is the repository's decision;
-Contour makes that decision readable, validatable, and available to the agents working there.
+Decide your project's version control styles:
+
+1. Side branches: how they behave after merging a pull request?
+   - Short-lived — auto deletes.
+   - Long-lived — auto fast-forward to target branch HEAD.
+
+2. Summary & description: how to write commits and pull requests.
+
+3. Merge habit: merge commits, squash & merge, rebase: all covered.
+
+Contour enforces your decisions to agents working inside your project.
 
 > [!NOTE]
-> **Contour VS. "follow the team's habits"**
+> **The need for Contour**
 >
-> A linter can check a message. It cannot say what this repository calls its trunk, whether work happens
+> A linter can check a message. It can't say what this repository calls its trunk, whether work happens
 > on one branch per change or on a shared branch, which sections a pull request must carry, or whether
-> an agent may press Merge. Contour states those in one file and validates them:
+> an agent may press Merge. Contour states these in one file and validates them:
 >
 > | Question | Where the answer lives |
 > |---|---|
@@ -52,23 +59,22 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 Two installments are supported, and nothing else.
 
-**As a Python package** — pinned to a tag, so the rules change only when you decide:
+**As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
 
 ```bash
 uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
-# or: pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
+
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
 ```
+> [!WARNING]
+> Do not `pip install contour` from PyPI: that name belongs to an unrelated project.
 
 **As a DeepSeek Harness plugin** — the skill, globally. A repository copy written by `contour init`
 also works:
 
 ```bash
-dsh plugin --profile web add ./plugin    # or install plugin/ from the Plugins page
+dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 ```
-
-> [!WARNING]
-> Do not `pip install contour` from PyPI: that name belongs to an unrelated project. The Git URL above
-> and the plugin are the only supported installs.
 
 > [!IMPORTANT]
 > The package is the checker, the CLI and the skill text `contour init` writes into a repository; the
@@ -169,13 +175,12 @@ The two rules agents get wrong most often:
 ## Development
 
 ```bash
-python3 scripts/check.py  # Everything CI runs: skill copies, tests, style, bundle, wheel.
-python3 scripts/check.py --fast  # What the mid-turn hook runs.
+python3 scripts/check.py          # Everything CI runs.
+python3 scripts/check.py --fast   # What the mid-turn hook runs.
 ```
 
-Blusher guards this repository's appearance, pinned by tag in `requirements-dev.txt`. Workflow of this
-repository lives in `runbook/`; `AGENTS.md` is the entry point, and `runbook/INVARIANTS.md` is the rules
-a change must not break. CI runs the same script on Python 3.11, 3.12, 3.13 and 3.14.
+How this repository is organized, the commands worth running, and the rules a change must not break
+live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 
 ## Layout
 

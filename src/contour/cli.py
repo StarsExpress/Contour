@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from .checks import (
     commit_message,
     current_branch,
     merge_commit,
+    range_commits,
     sync_state,
 )
 from .policy import Violation, find_repo_root, load, policy_path, read_raw, validate
@@ -63,7 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check", help="validate the policy, a branch name or a commit message")
     check.add_argument("--branch", help="branch name to validate")
-    check.add_argument("--commit", metavar="REV", help="commit revision whose message is validated")
+    check.add_argument(
+        "--commit", metavar="REV", help="commit or range (A..B) whose messages are validated"
+    )
 
 
     check.add_argument(
@@ -225,14 +229,26 @@ def cmd_check(args: argparse.Namespace) -> int:
     if branch:
         violations.extend(check_branch(branch, policy))
     if rev:
+        if "..." in rev:
+            print(
+                "contour: --commit takes A..B, not A...B; pass merge-base(A,B)..B explicitly",
+                file=sys.stderr,
+            )
+            return 2
+
         try:
-            message = commit_message(root, rev)
-            merged = merge_commit(root, rev)
+            if ".." in rev:
+                for short, message, merged in range_commits(root, rev):
+                    found = check_commit(message, policy, is_merge=merged)
+                    violations.extend(replace(item, commit=short) for item in found)
+
+            else:
+                message = commit_message(root, rev)
+                violations.extend(check_commit(message, policy, is_merge=merge_commit(root, rev)))
 
         except RuntimeError as error:
             print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
             return 2
-        violations.extend(check_commit(message, policy, is_merge=merged))
 
     if args.sync:
         violations.extend(sync_state(root, policy))
