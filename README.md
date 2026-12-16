@@ -8,15 +8,16 @@
 
 Decide your project's version control styles:
 
-1. Side branches: how they behave after merging a pull request?
-   - Short-lived — auto deletes.
-   - Long-lived — auto fast-forward to target branch HEAD.
+1. Side branches: what happens to them after a pull request merges.
+   - Short-lived — agents delete them.
+   - Long-lived — agents fast-forward them to the target branch's HEAD.
 
 2. Summary & description: how to write commits and pull requests.
 
-3. Merge habit: merge commits, squash & merge, rebase: all covered.
+3. Merge habit: merge commit, squash & merge, or rebase.
 
-Contour enforces your decisions to agents working inside your project.
+Contour states these decisions where agents read them, and `contour check` reports where a branch, a
+commit or the policy departs from them. It never blocks an agent.
 
 > [!NOTE]
 > **The need for Contour**
@@ -57,15 +58,17 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 ## Install
 
-Two installments are supported, and nothing else.
+Two installs are supported, and nothing else.
 
 **As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
 
 ```bash
+# With uv:
 uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
-
+# Or with pip:
 pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.1.0"
 ```
+
 > [!WARNING]
 > Do not `pip install contour` from PyPI: that name belongs to an unrelated project.
 
@@ -89,10 +92,13 @@ contour init                      # Policy + skill + PR template + AGENTS.md poi
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
 contour check --current           # Current branch and HEAD commit.
-contour check --commit origin/main..HEAD --strict
+contour check --commit origin/main..HEAD --strict   # Every commit in the range, oldest first.
 contour check --sync              # Long-lived branches can fast-forward to the trunk.
 contour show --json               # Effective policy, defaults resolved.
 ```
+
+In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base
+is missing and the command exits 2.
 
 The command prints one line per finding, then a summary:
 
@@ -101,6 +107,9 @@ error: commit.subject: 78 characters exceeds subject_max 72
 
 1 error(s), 0 warning(s)
 ```
+
+For a range, every finding starts with the short hash of the commit it belongs to
+(`a1b2c3d: error: ...`), and a `checked N commit(s)` line follows the findings.
 
 | Exit code | Meaning |
 |---|---|
@@ -120,6 +129,7 @@ step; start without it and turn it on once the repository is clean.
 - **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
   `contour work apply --confirm` copies it back, skipping any file the human changed since the base.
   `contour work status` is the review surface, and `contour work discard` throws the copy away.
+  `contour work start` appends `work.dir` to the repository's `.gitignore`.
 
 ### Keeping an archive
 
@@ -127,7 +137,8 @@ step; start without it and turn it on once the repository is clean.
 events named by `archive.events` (`commit`, `pr_open`, `pr_merge`). `contour archive sync` clears the
 directory and writes the branch over it; `contour archive status` compares the copy with the branch and
 exits 1 on drift. A sync refuses to clear a filesystem root, a home directory or a parent of one, or a
-directory that contains the repository.
+directory that contains the repository. Any other directory you name is cleared, so point
+`archive.dir` at one that holds only the archive.
 
 ## Configure
 
@@ -167,8 +178,9 @@ another repository or an earlier session.
 
 The two rules agents get wrong most often:
 
-- **`long-lived`** means work on the branch named in `branch.long_lived`; do not invent another one, and
-  do not cut a branch per change.
+- **`long-lived`** means work on a branch named in `branch.long_lived` (the one the user names, when
+  several are listed); do not invent another long-lived branch. A branch following `branch.naming` is
+  opened only when the user asks for a temporary one.
 - **`agent_may_merge = "on_request"`** means stop at the ready pull request. Merge only the pull request
   the user names and explicitly asks for; never merge a different one, never merge unasked.
 
