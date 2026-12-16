@@ -73,7 +73,9 @@ owes `merges.message_body_required`. `contour check --commit A..B` judges every 
 names, oldest first, and prints its short hash with each finding; nothing outside the range is read,
 so a repository that adopts Contour mid-life is never asked to rewrite history. The run says how
 many commits it checked, and a shallow clone whose base is missing exits 2 with the
-`fetch-depth: 0` hint. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
+`fetch-depth: 0` hint. `contour check --message FILE --as commit|merge` judges a message that has no
+commit yet; a merge subject defaults per method (`merge` the branch template, `squash` `{title}`,
+`rebase` none), and a squash body is the pull-request body. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
 long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
 never rewrites history.

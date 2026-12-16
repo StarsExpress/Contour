@@ -14,6 +14,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -206,10 +207,11 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(checks.check_commit(VALID_COMMIT, self.policy), [])
 
     def test_valid_merge_commit_uses_merge_sections(self) -> None:
-        self.assertEqual(checks.check_commit(VALID_MERGE, self.policy), [])
+        self.assertEqual(checks.check_commit(VALID_MERGE, self.policy, is_merge=True), [])
 
     def test_merge_commit_still_needs_its_body(self) -> None:
-        self.assertTrue(errors(checks.check_commit("Merge branch 'feat/x' into main", self.policy)))
+        message = "Merge branch 'feat/x' into main"
+        self.assertTrue(errors(checks.check_commit(message, self.policy, is_merge=True)))
 
     def test_missing_body_is_an_error(self) -> None:
         self.assertTrue(errors(checks.check_commit("feat(contour): add a checker", self.policy)))
@@ -251,6 +253,19 @@ class CommitTest(unittest.TestCase):
         )
         self.assertTrue(errors(policy.validate(broken)))
 
+    def test_a_title_placeholder_is_accepted(self) -> None:
+        with_title = policy.deep_merge(
+            policy.DEFAULTS, {"merges": {"message_subject": "Land {title} into {target}"}}
+        )
+        self.assertEqual(policy.validate(with_title), [])
+
+    def test_a_squash_subject_needs_a_placeholder(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {"merges": {"method": "squash", "message_subject": "Release"}},
+        )
+        self.assertTrue(errors(policy.validate(broken)))
+
     def test_a_merge_subject_needs_a_target(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS, {"merges": {"message_subject": "Merge {source}"}}
@@ -272,14 +287,14 @@ class CommitTest(unittest.TestCase):
 
         self.assertEqual(checks.check_commit(message, with_pr, is_merge=True), [])
 
-    def test_a_template_without_git_still_recognizes_its_merge(self) -> None:
+    def test_a_merge_message_is_not_guessed_without_a_kind(self) -> None:
         with_pr = policy.deep_merge(
             self.policy,
             {"merges": {"message_subject": "Merged PR #{pr_number} into {target}."}},
         )
         message = "Merged PR #42 into main.\n\nWhat: x.\nWhy now: y.\n"
 
-        self.assertEqual(checks.check_commit(message, with_pr), [])
+        self.assertTrue(errors(checks.check_commit(message, with_pr)))
 
     def test_a_single_parent_commit_that_reads_like_a_merge_stays_a_commit(self) -> None:
         message = "Merge branch 'main' into feat/x\n\nWhy: x.\nVerification: y.\n"
@@ -661,6 +676,155 @@ class DefaultsImmutabilityTest(unittest.TestCase):
         loaded["branch"]["default"] = "changed"
 
         self.assertEqual(policy.DEFAULTS, before)
+
+
+class LandingMessageTest(unittest.TestCase):
+    """A message is judged by the kind the caller names, before a commit exists."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.email", "test@example.com")
+        self.git("config", "user.name", "Test")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: initial")
+        (self.root / ".contour").mkdir()
+        self.write_policy(
+            '[merges]\nmethod = "squash"\n\n'
+            '[prs]\nbody_sections = ["summary", "changes", "verification"]\n'
+        )
+
+    def git(self, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.root), *arguments],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    def write_policy(self, text: str) -> None:
+        (self.root / ".contour" / "policy.toml").write_text(text, encoding="utf-8")
+
+    def check(self, message: str, *extra: str) -> tuple[int, str, str]:
+        path = self.root / "message.txt"
+        path.write_text(message, encoding="utf-8")
+        output = io.StringIO()
+        errors = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "check", "--message", str(path), *extra]
+            )
+
+        return code, output.getvalue(), errors.getvalue()
+
+    def squash_message(self) -> str:
+        return (
+            "feat: added the checker\n\n"
+            "### Summary\nDid it.\n\n"
+            "### Changes\n- one\n\n"
+            "### Verification\n- tests\n"
+        )
+
+    def test_a_squash_message_passes(self) -> None:
+        code, output, _ = self.check(self.squash_message(), "--as", "merge")
+
+        self.assertEqual(code, 0, output)
+
+    def test_a_squash_message_rejects_a_bad_title(self) -> None:
+        message = self.squash_message().replace("feat: added the checker", "added the checker")
+        code, output, _ = self.check(message, "--as", "merge")
+
+        self.assertEqual(code, 1)
+        self.assertIn("commit.subject", output)
+
+    def test_a_squash_message_needs_its_sections(self) -> None:
+        message = "feat: added the checker\n\n### Summary\nDone.\n"
+        code, output, _ = self.check(message, "--as", "merge")
+
+        self.assertEqual(code, 1)
+        self.assertIn("squash.body", output)
+
+    def test_a_commit_draft_uses_the_commit_rules(self) -> None:
+        message = "feat: added a thing\n\nWhy: because.\nVerification: tests.\n"
+        code, output, _ = self.check(message, "--as", "commit")
+
+        self.assertEqual(code, 0, output)
+
+    def test_a_kind_is_required(self) -> None:
+        code, _, errors = self.check("feat: added a thing\n")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--as", errors)
+
+    def test_a_message_cannot_combine_with_a_commit(self) -> None:
+        code, _, _ = self.check("feat: added a thing\n", "--as", "commit", "--commit", "HEAD")
+
+        self.assertEqual(code, 2)
+
+    def test_stdin_is_read(self) -> None:
+        with mock.patch.object(sys, "stdin", io.StringIO(self.squash_message())):
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output):
+                code = cli.main(
+                    ["--root", str(self.root), "check", "--message", "-", "--as", "merge"]
+                )
+
+        self.assertEqual(code, 0, output.getvalue())
+
+    def test_a_rebase_message_exits_two(self) -> None:
+        self.write_policy('[merges]\nmethod = "rebase"\n')
+        code, _, errors = self.check(self.squash_message(), "--as", "merge")
+
+        self.assertEqual(code, 2)
+        self.assertIn("rebase", errors)
+
+    def test_a_rebase_policy_warns_about_the_subject(self) -> None:
+        self.write_policy(
+            '[merges]\nmethod = "rebase"\nmessage_subject = "Land {title}"\n'
+        )
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "check"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("merges.message_subject", output.getvalue())
+
+    def test_the_subject_default_follows_the_method(self) -> None:
+        self.assertEqual(policy.load(self.root)["merges"]["message_subject"], "{title}")
+
+        self.write_policy('[merges]\nmethod = "rebase"\n')
+        self.assertEqual(policy.load(self.root)["merges"]["message_subject"], "")
+
+    def test_a_rebase_init_omits_the_subject(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="rebase")
+            text = (root / ".contour" / "policy.toml").read_text(encoding="utf-8")
+            loaded = policy.load(root)
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["--root", str(root), "check"])
+
+        self.assertNotIn("message_subject", text)
+        self.assertEqual(policy.validate(loaded), [])
+        self.assertEqual(code, 0)
+        self.assertNotIn("merges.message_subject", output.getvalue())
+
+    def test_init_writes_the_method_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="squash")
+            text = (root / ".contour" / "policy.toml").read_text(encoding="utf-8")
+
+        self.assertIn('message_subject = "{title}"', text)
 
 
 class RangeCheckTest(unittest.TestCase):

@@ -14,9 +14,11 @@ from .archive import sync as archive_sync
 from .checks import (
     check_branch,
     check_commit,
+    check_merge_message,
     commit_message,
     current_branch,
     is_shallow,
+    is_sync_merge,
     merge_commit,
     range_commits,
     sync_state,
@@ -55,6 +57,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME",
         help="long-lived branch agents may work on (repeatable; required with --side long-lived)",
     )
+    scaffold.add_argument(
+        "--method",
+        choices=("merge", "squash", "rebase"),
+        help="how a change lands (default: merge)",
+    )
     scaffold.add_argument("--force", action="store_true", help="overwrite files that already exist")
 
     scaffold.add_argument(
@@ -73,6 +80,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     check.add_argument(
         "--current", action="store_true", help="validate the current branch and HEAD"
+    )
+    check.add_argument(
+        "--message",
+        metavar="FILE",
+        help="message text to check before it exists; '-' reads stdin",
+    )
+    check.add_argument(
+        "--as",
+        dest="kind",
+        choices=("commit", "merge"),
+        help="what --message holds: a commit message or a merge message",
     )
     check.add_argument(
         "--sync",
@@ -199,6 +217,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         default_branch=args.default_branch,
         side=args.side,
         long_lived=args.long_lived,
+        method=args.method,
         force=args.force,
         with_skill=not args.no_skill,
         dry_run=args.dry_run,
@@ -218,7 +237,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
-    if read_raw(root) is None:
+    raw = read_raw(root)
+
+    if raw is None:
         print(
             f"contour: no policy at {policy_path(root)}; run `contour init` to create one",
             file=sys.stderr,
@@ -227,10 +248,63 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     policy = load(root)
     violations = validate(policy)
+    declared = (raw or {}).get("merges") or {}
+
+    if policy["merges"]["method"] == "rebase" and "message_subject" in declared:
+        violations.append(
+            Violation(
+                "warning",
+                "merges.message_subject",
+                'merges.message_subject has no effect under method = "rebase"',
+            )
+        )
 
     branch = args.branch
     rev = args.commit
     checked: int | None = None
+
+    if args.kind and not args.message:
+        print("contour: --as needs --message", file=sys.stderr)
+        return 2
+
+    if args.message:
+        if args.branch or args.commit or args.current:
+            print(
+                "contour: --message combines with none of --branch, --commit, --current",
+                file=sys.stderr,
+            )
+            return 2
+
+        if not args.kind:
+            print("contour: --message needs --as commit or --as merge", file=sys.stderr)
+            return 2
+
+        try:
+            text = (
+                sys.stdin.read()
+                if args.message == "-"
+                else Path(args.message).read_text(encoding="utf-8")
+            )
+
+        except OSError as error:
+            print(f"contour: cannot read {args.message}: {error}", file=sys.stderr)
+            return 2
+
+        if args.kind == "commit":
+            violations.extend(check_commit(text, policy, is_merge=False))
+
+        elif policy["merges"]["method"] == "rebase":
+            print(
+                'contour: merges.method is "rebase"; there is no merge message',
+                file=sys.stderr,
+            )
+            return 2
+
+        else:
+            subject = text.strip("\n").splitlines()[0].strip() if text.strip() else ""
+            violations.extend(
+                check_merge_message(text, policy, sync=is_sync_merge(subject, policy))
+            )
     if args.current:
         if branch is None:
             branch = current_branch(root)
