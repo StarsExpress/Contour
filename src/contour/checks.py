@@ -44,6 +44,13 @@ def commit_message(root: Path, rev: str = "HEAD") -> str:
     return git(root, "log", "-1", "--format=%B", rev).rstrip("\n")
 
 
+def merge_commit(root: Path, rev: str = "HEAD") -> bool:
+    """Whether git reports more than one parent for the commit *rev* names."""
+    parts = git(root, "rev-list", "--parents", "-n", "1", rev).split()
+
+    return len(parts) > 2
+
+
 def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
     """Compile ``branch.naming`` into a regex that enforces ``branch.types``."""
     naming: str = policy["branch"]["naming"]
@@ -128,16 +135,29 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     return found
 
 
-def check_commit(message: str, policy: dict[str, Any]) -> list[Violation]:
-    """Validate one commit message, detecting merge commits by their subject."""
+def looks_like_merge(subject: str, policy: dict[str, Any]) -> bool:
+    """Infer a merge from the text alone, for a message no commit exists for yet."""
+    return subject.startswith("Merge ") or bool(merge_pattern(policy).match(subject))
+
+
+def is_sync_merge(subject: str, policy: dict[str, Any]) -> bool:
+    """A merge git generated to bring the default branch into another branch."""
+    return subject.startswith(f"Merge branch '{policy['branch']['default']}' into ")
+
+
+def check_commit(
+    message: str, policy: dict[str, Any], *, is_merge: bool | None = None
+) -> list[Violation]:
+    """Validate one commit message; git confirms a merge when a revision exists."""
     lines = message.strip("\n").splitlines()
+
     if not lines or not lines[0].strip():
         return [Violation("error", "commit", "empty commit message")]
 
     subject = lines[0].strip()
     body = "\n".join(lines[1:]).strip()
     commits = policy["commits"]
-    merges = policy["merges"]
+    merged = looks_like_merge(subject, policy) if is_merge is None else is_merge
     found: list[Violation] = []
 
     if len(subject) > commits["subject_max"]:
@@ -149,58 +169,54 @@ def check_commit(message: str, policy: dict[str, Any]) -> list[Violation]:
             )
         )
 
-    is_merge = subject.startswith("Merge ")
-    if is_merge:
-        if merges["method"] == "merge" and not merge_pattern(policy).match(subject):
-            found.append(
-                Violation(
-                    "warning",
-                    "commit.subject",
-                    "merge subject does not follow merges.message_subject "
-                    f"({merges['message_subject']!r}); GitHub's own wording is acceptable "
-                    'when merges.where = "github"',
-                )
-            )
+    if merged:
+        found.extend(check_merge_message(message, policy, sync=is_sync_merge(subject, policy)))
 
-    elif commits["format"] == "conventional":
-        match = CONVENTIONAL.match(subject)
-        if not match:
-            found.append(
-                Violation(
-                    "error",
-                    "commit.subject",
-                    'expected "<type>(<scope>): <summary>" '
-                    '(commits.format = "conventional")',
-                )
-            )
+    else:
+        found.extend(_check_commit_subject(subject, policy))
+        found.extend(_check_body(body, commits["body_required"], "commit"))
 
-        else:
-            if match.group("type") not in policy["branch"]["types"]:
-                found.append(
-                    Violation(
-                        "error",
-                        "commit.subject",
-                        f"type {match.group('type')!r} is not in branch.types "
-                        f"({', '.join(policy['branch']['types'])})",
-                    )
-                )
-            scopes = commits["scopes"]
-            scope = match.group("scope")
-            if scopes and scope and scope not in scopes:
-                found.append(
-                    Violation(
-                        "error", "commit.subject", f"scope {scope!r} is not in commits.scopes"
-                    )
-                )
-
-    found.extend(
-        _check_body(
-            body,
-            merges["message_body_required"] if is_merge else commits["body_required"],
-            "merge" if is_merge else "commit",
-        )
-    )
     found.extend(_check_language(subject, body, commits["language"]))
+    return found
+
+
+def _check_commit_subject(subject: str, policy: dict[str, Any]) -> list[Violation]:
+    """The conventional-subject rules, for a commit that is not a merge."""
+    commits = policy["commits"]
+    found: list[Violation] = []
+
+    if commits["format"] != "conventional":
+        return found
+
+    match = CONVENTIONAL.match(subject)
+
+    if not match:
+        return [
+            Violation(
+                "error",
+                "commit.subject",
+                'expected "<type>(<scope>): <summary>" (commits.format = "conventional")',
+            )
+        ]
+
+    if match.group("type") not in policy["branch"]["types"]:
+        found.append(
+            Violation(
+                "error",
+                "commit.subject",
+                f"type {match.group('type')!r} is not in branch.types "
+                f"({', '.join(policy['branch']['types'])})",
+            )
+        )
+
+    scopes = commits["scopes"]
+    scope = match.group("scope")
+
+    if scopes and scope and scope not in scopes:
+        found.append(
+            Violation("error", "commit.subject", f"scope {scope!r} is not in commits.scopes")
+        )
+
     return found
 
 
@@ -326,19 +342,24 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
     return found
 
 
-def check_merge_message(message: str, policy: dict[str, Any]) -> list[Violation]:
-    """Validate a merge commit, which has its own required sections."""
+def check_merge_message(
+    message: str, policy: dict[str, Any], *, sync: bool = False
+) -> list[Violation]:
+    """Validate a merge commit: its subject template unless a sync merge, and its body."""
     lines = message.strip("\n").splitlines()
     subject = lines[0].strip() if lines else ""
     body = "\n".join(lines[1:]).strip()
+    merges = policy["merges"]
     found: list[Violation] = []
-    if not merge_pattern(policy).match(subject):
+
+    if not sync and merges["method"] == "merge" and not merge_pattern(policy).match(subject):
         found.append(
             Violation(
                 "warning",
                 "merge.subject",
-                f"does not follow {policy['merges']['message_subject']!r}",
+                f"does not follow {merges['message_subject']!r}",
             )
         )
-    found.extend(_check_body(body, policy["merges"]["message_body_required"], "merge"))
+
+    found.extend(_check_body(body, merges["message_body_required"], "merge"))
     return found

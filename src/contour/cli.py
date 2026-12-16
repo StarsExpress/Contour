@@ -10,7 +10,14 @@ from pathlib import Path
 from . import __version__
 from .archive import status as archive_status
 from .archive import sync as archive_sync
-from .checks import check_branch, check_commit, commit_message, current_branch, sync_state
+from .checks import (
+    check_branch,
+    check_commit,
+    commit_message,
+    current_branch,
+    merge_commit,
+    sync_state,
+)
 from .policy import Violation, find_repo_root, load, policy_path, read_raw, validate
 from .scaffold import init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
@@ -220,11 +227,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     if rev:
         try:
             message = commit_message(root, rev)
+            merged = merge_commit(root, rev)
 
         except RuntimeError as error:
             print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
             return 2
-        violations.extend(check_commit(message, policy))
+        violations.extend(check_commit(message, policy, is_merge=merged))
 
     if args.sync:
         violations.extend(sync_state(root, policy))
