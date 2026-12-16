@@ -25,6 +25,8 @@ HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
 FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
 BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
+HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
+LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
 SECTION_LABEL = re.compile(
     r"(?im)^[ \t]*(why now|why_now|why|what|verification|risk|refs)[ \t]*[:：]"
 )
@@ -229,7 +231,11 @@ def check_commit(
 
 
 def _check_commit_subject(
-    subject: str, policy: dict[str, Any], *, period_key: str = "commit_subject"
+    subject: str,
+    policy: dict[str, Any],
+    *,
+    period_key: str = "commit_subject",
+    key: str = "commit.subject",
 ) -> list[Violation]:
     """The commit-subject rules, for a commit that is not a merge."""
     commits = policy["commits"]
@@ -237,10 +243,10 @@ def _check_commit_subject(
     period = policy["add_period"][period_key]
 
     if period == "forbid" and subject.endswith("."):
-        found.append(Violation("error", "commit.subject", "must not end with a period"))
+        found.append(Violation("error", key, "must not end with a period"))
 
     elif period == "require" and not subject.endswith("."):
-        found.append(Violation("error", "commit.subject", "must end with a period"))
+        found.append(Violation("error", key, "must end with a period"))
 
     if commits["format"] != "conventional":
         return found
@@ -251,7 +257,7 @@ def _check_commit_subject(
         return [
             Violation(
                 "error",
-                "commit.subject",
+                key,
                 'expected "<type>(<scope>): <summary>" (commits.format = "conventional")',
             )
         ]
@@ -260,7 +266,7 @@ def _check_commit_subject(
         found.append(
             Violation(
                 "error",
-                "commit.subject",
+                key,
                 f"type {match.group('type')!r} is not in branch.types "
                 f"({', '.join(policy['branch']['types'])})",
             )
@@ -270,9 +276,7 @@ def _check_commit_subject(
     scope = match.group("scope")
 
     if scopes and scope and scope not in scopes:
-        found.append(
-            Violation("error", "commit.subject", f"scope {scope!r} is not in commits.scopes")
-        )
+        found.append(Violation("error", key, f"scope {scope!r} is not in commits.scopes"))
 
     return found
 
@@ -301,6 +305,7 @@ def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
     paragraph: list[str] = []
     quote: list[str] = []
     fenced = False
+    commented = False
 
     def flush_paragraph() -> None:
         if paragraph:
@@ -315,6 +320,18 @@ def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
 
     for line in body.splitlines():
         stripped = line.strip()
+
+        if commented:
+            if "-->" in stripped:
+                commented = False
+
+            continue
+
+        if stripped.startswith("<!--"):
+            if "-->" not in stripped:
+                commented = True
+
+            continue
 
         if FENCE_LINE.match(line):
             flush_paragraph()
@@ -354,8 +371,75 @@ def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
     return found
 
 
+def _normalize_label(label: str) -> str:
+    """A section name in the form the policy uses."""
+    return label.strip().lower().replace(" ", "_")
+
+
+def _section_contents(body: str, labels: list[str]) -> dict[str, list[str]]:
+    """The lines under each section the body opens, keyed the way the policy writes it."""
+    wanted = {_normalize_label(label) for label in labels}
+    contents: dict[str, list[str]] = {}
+    current: str | None = None
+
+    for line in body.splitlines():
+        heading = HEADING_HEAD.match(line)
+
+        if heading:
+            key = _normalize_label(heading.group("name"))
+            current = key if key in wanted else None
+
+            if current is not None:
+                contents.setdefault(current, [])
+
+            continue
+
+        label = LABEL_HEAD.match(line)
+
+        if label:
+            key = _normalize_label(label.group("name"))
+
+            if key in wanted:
+                current = key
+                contents.setdefault(key, []).append(label.group("rest"))
+
+                continue
+
+        if current is not None:
+            contents[current].append(line)
+
+    return contents
+
+
+def _has_text(lines: list[str]) -> bool:
+    """Whether a section holds something a reader can see, past blanks and HTML comments."""
+    in_comment = False
+
+    for line in lines:
+        text = line.strip()
+
+        if not text:
+            continue
+
+        if in_comment:
+            if "-->" in text:
+                in_comment = False
+
+            continue
+
+        if text.startswith("<!--"):
+            if "-->" not in text:
+                in_comment = True
+
+            continue
+
+        return True
+
+    return False
+
+
 def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]:
-    """Required pull-request sections, written as a heading or as ``Label:``."""
+    """Required pull-request sections, each written as a heading or ``Label:`` and holding text."""
     if not labels:
         return []
 
@@ -368,16 +452,21 @@ def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]
             )
         ]
 
-    present = {
-        label.strip().lower().replace(" ", "_") for label in HEADING_LABEL.findall(body)
-    }
-    present |= {label.lower().replace(" ", "_") for label in SECTION_LABEL.findall(body)}
+    contents = _section_contents(body, labels)
+    found: list[Violation] = []
 
-    return [
-        Violation("error", f"{where}.body", f'missing required section "{label}"')
-        for label in labels
-        if label.lower() not in present
-    ]
+    for label in labels:
+        key = _normalize_label(label)
+
+        if key not in contents:
+            found.append(
+                Violation("error", f"{where}.body", f'missing required section "{label}"')
+            )
+
+        elif not _has_text(contents[key]):
+            found.append(Violation("error", f"{where}.body", f'section "{label}" is empty'))
+
+    return found
 
 
 def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
@@ -502,6 +591,27 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
                     "fast-forward it now",
                 )
             )
+
+    return found
+
+
+def check_pr_text(title: str, body: str, policy: dict[str, Any]) -> list[Violation]:
+    """Validate a pull request title and body before it opens."""
+    prs = policy["prs"]
+    periods = policy["add_period"]
+    found: list[Violation] = []
+
+    if not title.strip():
+        found.append(Violation("error", "prs.title", "the pull request needs a title"))
+
+    elif prs["title"] == "commit_subject":
+        found.extend(_check_commit_subject(title, policy, period_key="pr_title", key="prs.title"))
+
+    else:
+        found.extend(_period_violations(title, periods["pr_title"], "prs.title"))
+
+    found.extend(_check_sections(body, prs["body_sections"], "prs"))
+    found.extend(_body_period(body, periods))
 
     return found
 
