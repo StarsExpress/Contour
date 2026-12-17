@@ -470,6 +470,45 @@ class InitTest(unittest.TestCase):
         self.assertIn("## Changes", rendered)
 
 
+class UnbornHeadTest(unittest.TestCase):
+    """A repository with no commit has nothing to check, not a traceback."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+        subprocess.run(["git", "-C", str(self.root), "init", "-q", "-b", "main"], check=True)
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            'contour = 1\n[branch]\nside = "none"\n\n[commits]\n'
+            "allow_direct_to_default = true\nallow_pr_to_default = false\n",
+            encoding="utf-8",
+        )
+
+    def run_check(self, *extra: str) -> tuple[int, str, str]:
+        output = io.StringIO()
+        errors = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "check", *extra])
+
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_current_is_clean_without_a_commit(self) -> None:
+        code, output, errors = self.run_check("--current")
+
+        self.assertEqual(code, 0)
+        self.assertIn("checked 0 commit(s)", output)
+        self.assertNotIn("Traceback", errors)
+
+    def test_an_explicit_head_is_still_an_error(self) -> None:
+        code, _, errors = self.run_check("--commit", "HEAD")
+
+        self.assertEqual(code, 2)
+        self.assertIn("cannot read HEAD", errors)
+        self.assertNotIn("Traceback", errors)
+
+
 class PolicyRefTest(unittest.TestCase):
     """A check in CI reads the policy from the base commit, not the branch."""
 
