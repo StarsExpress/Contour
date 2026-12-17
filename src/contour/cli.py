@@ -310,25 +310,21 @@ def cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_check(args: argparse.Namespace) -> int:
-    root = _root(args)
-    if root is None:
-        print("contour: not inside a git repository; pass --root", file=sys.stderr)
-        return 2
-
+def _check_policy(root: Path, args: argparse.Namespace) -> tuple[dict, dict | None] | None:
+    """Load the policy for a check, printing what makes it unusable."""
     try:
         policy, raw = _load(root, args.policy_ref)
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
-        return 2
+        return None
 
     if raw is None and args.policy_ref is None:
         print(
             f"contour: no policy at {policy_path(root)}; run `contour init` to create one",
             file=sys.stderr,
         )
-        return 2
+        return None
 
     if raw is None:
         print(
@@ -336,19 +332,14 @@ def cmd_check(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    findings = validate(policy)
-    errors = [item for item in findings if item.level == "error"]
+    return policy, raw
 
-    if errors:
-        for item in findings:
-            print(item.render())
 
-        print(f"\n{len(errors)} error(s), {len(findings) - len(errors)} warning(s)")
-        return 2
-
-    violations = findings
+def _policy_warnings(root: Path, policy: dict, raw: dict | None) -> list[Violation]:
+    """Warnings about the file itself, before any commit is judged."""
     declared = (raw or {}).get("merges") or {}
     contoured = root / ".contour"
+    found: list[Violation] = []
 
     if contoured.is_dir():
         entries = {entry.name for entry in contoured.iterdir()}
@@ -360,19 +351,19 @@ def cmd_check(args: argparse.Namespace) -> int:
                 else "the file is now FORMATS.md; rename it (on a case-insensitive "
                 "filesystem, git mv through a temporary name)"
             )
-            violations.append(Violation("warning", ".contour/formats.md", detail))
+            found.append(Violation("warning", ".contour/formats.md", detail))
 
     if policy["merges"]["method"] == "squash" and "message_body_required" in declared:
-        violations.append(
+        found.append(
             Violation(
                 "warning",
                 "merges.message_body_required",
-                'does not shape the squash body, which follows prs.body_sections',
+                "does not shape the squash body, which follows prs.body_sections",
             )
         )
 
     if policy["merges"]["method"] == "rebase" and "message_subject" in declared:
-        violations.append(
+        found.append(
             Violation(
                 "warning",
                 "merges.message_subject",
@@ -380,58 +371,130 @@ def cmd_check(args: argparse.Namespace) -> int:
             )
         )
 
-    branch = args.branch
-    rev = args.commit
-    checked: int | None = None
+    return found
+
+
+def _message_findings(args: argparse.Namespace, policy: dict) -> tuple[list[Violation], int | None]:
+    """Judge a message that has no commit yet; an exit code means it cannot be read."""
+    if args.branch or args.commit or args.current:
+        print(
+            "contour: --message combines with none of --branch, --commit, --current",
+            file=sys.stderr,
+        )
+        return [], 2
+
+    if not args.kind:
+        print("contour: --message needs --as commit, merge or pr", file=sys.stderr)
+        return [], 2
+
+    try:
+        text = (
+            sys.stdin.read()
+            if args.message == "-"
+            else Path(args.message).read_text(encoding="utf-8")
+        )
+
+    except OSError as error:
+        print(f"contour: cannot read {args.message}: {error}", file=sys.stderr)
+        return [], 2
+
+    if args.kind == "commit":
+        return check_commit(text, policy, is_merge=False), None
+
+    if args.kind == "pr":
+        lines = text.strip("\n").splitlines()
+        title = lines[0].strip() if lines else ""
+        body = "\n".join(lines[1:]).strip()
+
+        return check_pr_text(title, body, policy), None
+
+    if policy["merges"]["method"] == "rebase":
+        print('contour: merges.method is "rebase"; there is no merge message', file=sys.stderr)
+        return [], 2
+
+    subject = text.strip("\n").splitlines()[0].strip() if text.strip() else ""
+
+    return check_merge_message(text, policy, sync=is_sync_merge(subject, policy)), None
+
+
+def _revision_findings(
+    root: Path, policy: dict, rev: str
+) -> tuple[list[Violation], int | None, int | None]:
+    """Judge one commit or a range; an exit code means the revision cannot be read."""
+    if "..." in rev:
+        print(
+            "contour: --commit takes A..B, not A...B; pass merge-base(A,B)..B explicitly",
+            file=sys.stderr,
+        )
+        return [], 2, None
+
+    try:
+        if ".." in rev:
+            entries = range_commits(root, rev)
+            found: list[Violation] = []
+
+            for short, message, merged in entries:
+                hits = check_commit(message, policy, is_merge=merged)
+                found.extend(replace(item, commit=short) for item in hits)
+
+            return found, None, len(entries)
+
+        message = commit_message(root, rev)
+        found = check_commit(message, policy, is_merge=merge_commit(root, rev))
+
+        return found, None, 1
+
+    except RuntimeError as error:
+        print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
+
+        if is_shallow(root):
+            print(
+                "contour: this clone is shallow, so the range base may be missing; "
+                "in GitHub Actions set fetch-depth: 0 on actions/checkout",
+                file=sys.stderr,
+            )
+
+        return [], 2, None
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+
+    loaded = _check_policy(root, args)
+    if loaded is None:
+        return 2
+
+    policy, raw = loaded
+    findings = validate(policy)
+    errors = [item for item in findings if item.level == "error"]
+
+    if errors:
+        for item in findings:
+            print(item.render())
+
+        print(f"\n{len(errors)} error(s), {len(findings) - len(errors)} warning(s)")
+        return 2
+
+    violations = findings + _policy_warnings(root, policy, raw)
 
     if args.kind and not args.message:
         print("contour: --as needs --message", file=sys.stderr)
         return 2
 
     if args.message:
-        if args.branch or args.commit or args.current:
-            print(
-                "contour: --message combines with none of --branch, --commit, --current",
-                file=sys.stderr,
-            )
-            return 2
+        found, code = _message_findings(args, policy)
 
-        if not args.kind:
-            print("contour: --message needs --as commit, merge or pr", file=sys.stderr)
-            return 2
+        if code is not None:
+            return code
 
-        try:
-            text = (
-                sys.stdin.read()
-                if args.message == "-"
-                else Path(args.message).read_text(encoding="utf-8")
-            )
+        violations.extend(found)
 
-        except OSError as error:
-            print(f"contour: cannot read {args.message}: {error}", file=sys.stderr)
-            return 2
-
-        if args.kind == "commit":
-            violations.extend(check_commit(text, policy, is_merge=False))
-
-        elif args.kind == "pr":
-            lines = text.strip("\n").splitlines()
-            title = lines[0].strip() if lines else ""
-            body = "\n".join(lines[1:]).strip()
-            violations.extend(check_pr_text(title, body, policy))
-
-        elif policy["merges"]["method"] == "rebase":
-            print(
-                'contour: merges.method is "rebase"; there is no merge message',
-                file=sys.stderr,
-            )
-            return 2
-
-        else:
-            subject = text.strip("\n").splitlines()[0].strip() if text.strip() else ""
-            violations.extend(
-                check_merge_message(text, policy, sync=is_sync_merge(subject, policy))
-            )
+    branch = args.branch
+    rev = args.commit
+    checked: int | None = None
 
     if args.current:
         if branch is None:
@@ -444,38 +507,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         violations.extend(check_branch(branch, policy))
 
     if rev:
-        if "..." in rev:
-            print(
-                "contour: --commit takes A..B, not A...B; pass merge-base(A,B)..B explicitly",
-                file=sys.stderr,
-            )
-            return 2
+        found, code, checked = _revision_findings(root, policy, rev)
 
-        try:
-            if ".." in rev:
-                entries = range_commits(root, rev)
-                checked = len(entries)
+        if code is not None:
+            return code
 
-                for short, message, merged in entries:
-                    found = check_commit(message, policy, is_merge=merged)
-                    violations.extend(replace(item, commit=short) for item in found)
-
-            else:
-                message = commit_message(root, rev)
-                violations.extend(check_commit(message, policy, is_merge=merge_commit(root, rev)))
-                checked = 1
-
-        except RuntimeError as error:
-            print(f"contour: cannot read {rev}: {error}", file=sys.stderr)
-
-            if is_shallow(root):
-                print(
-                    "contour: this clone is shallow, so the range base may be missing; "
-                    "in GitHub Actions set fetch-depth: 0 on actions/checkout",
-                    file=sys.stderr,
-                )
-
-            return 2
+        violations.extend(found)
 
     if args.sync:
         violations.extend(sync_state(root, policy))
