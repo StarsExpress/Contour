@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/StarsExpress/Contour/releases)
+[![Version](https://img.shields.io/badge/version-0.7.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -72,9 +72,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.6.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.7.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.6.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.7.0"
 ```
 
 > [!WARNING]
@@ -140,6 +140,30 @@ For a range, every finding starts with the short hash of the commit it belongs t
 Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
 step; start without it and turn it on once the repository is clean.
 
+### How a change lands
+
+Two switches in `[commits]` decide which paths may put a change on the trunk:
+
+| `allow_direct_to_default` | `allow_pr_to_default` | Who may land |
+|---|---|---|
+| `false` (default) | `true` (default) | pull requests only; a side branch must exist |
+| `true` | `true` | both direct commits and pull requests |
+| `true` | `false` | direct commits only; a trunk-only repository |
+| `false` | `false` | neither, which `contour check` rejects |
+
+```toml
+# Commit straight to main and never open a pull request for it.
+[branch]
+side = "none"
+
+[commits]
+allow_direct_to_default = true
+allow_pr_to_default = false
+```
+
+`contour init --direct` only flips `allow_direct_to_default`; the side and pull-request settings stay
+as given. Run `contour check --current` on the trunk to confirm the policy agrees with where you are.
+
 ### In CI
 
 A pull-request job can judge only what the pull request adds, and read the policy from the base commit
@@ -199,12 +223,13 @@ a silent default.
 | Key | Default | Meaning |
 |---|---|---|
 | `branch.default` | `main` | The trunk branch name. Repositories name this differently; never assume it. |
-| `branch.side` | `short-lived` | One branch per change, deleted after merge; or `long-lived`, branches that persist. |
+| `branch.side` | `short-lived` | One branch per change, deleted after merge; `long-lived` for branches that persist; `none` for a trunk-only repository. |
 | `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
 | `add_period.commit_subject` | `"allow"` | `allow`, `forbid` or `require`; the same table covers `merge_subject`, `title`, `pr_paragraph`, `pr_quote` and `pr_bullet`. |
 | `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
+| `commits.allow_pr_to_default` | `true` | Whether pull requests may target the trunk; at least one of the two must be true. |
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template; any lowercase label works. |
 | `merges.method` / `merges.where` | `merge` / `github` | How a change lands, and where. |
 | `merges.message_subject` | `Merge branch '{source}' into {target}` (squash: `{title}`) | Landing subject; `{source}`, `{target}`, `{pr_number}`, `{title}`. |
@@ -214,7 +239,8 @@ a silent default.
 | `archive.enabled` | `false` | Mirror the trunk into `archive.dir`. |
 
 `contour init --side long-lived --long-lived dev` writes a policy with a long-lived branch; without
-`--long-lived` it exits 2 and writes nothing. `merges.message_subject` accepts `{pr_number}`, so
+`--long-lived` it exits 2 and writes nothing. `contour init --direct` only sets
+`allow_direct_to_default = true` and leaves the side and pull-request settings alone. `merges.message_subject` accepts `{pr_number}`, so
 `Merge PR #{pr_number} into {target}.` is a valid template as well as the branch form.
 
 A literal brace in `merges.message_subject` is written `{{` or `}}`; a single unmatched brace is an
