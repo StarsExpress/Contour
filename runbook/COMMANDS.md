@@ -32,7 +32,7 @@ PYTHONPATH=src python3 -m contour init --side long-lived --long-lived dev
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 
-`init` writes the policy (skipped when it exists), the skill at `.agents/skills/contour/`, the
+`init` writes the policy (skipped when it exists), the skill at `.agents/skill/contour/`, the
 pull-request template and the `AGENTS.md` block. `--side long-lived` needs at least one `--long-lived`
 name; without it the command exits 2 and writes nothing.
 

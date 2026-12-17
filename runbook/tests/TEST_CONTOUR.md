@@ -15,7 +15,9 @@ The three groups worth knowing:
 - **Checks against Git** — branch naming, conventional commits, merge bodies and history ranges, each
   in a throwaway repository with a real commit. Merge detection is here too: a real merge is read from
   its parent count, a sync merge skips the subject template, and a plain commit whose subject reads
-  like a merge stays a commit. The pull-request text is here too: a filled body passes, an
+  like a merge stays a commit. The detached workspace is here too: a tracked dotfile survives, a
+  commit after `start` is not a change, an unmarked directory is refused, and `--mirror` names
+  what it removes. The pull-request text is here too: a filled body passes, an
   untouched template is empty, and a comment is not text. Ranges are here too: a bad commit inside `A..B` is named, the same
   commit outside it is silent, an empty range is clean, and `A...B` exits 2. The old
   `.contour/formats.md` name is a warning, and the new one is silent. A range also reports

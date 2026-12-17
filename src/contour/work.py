@@ -23,7 +23,8 @@ from typing import Iterable
 
 from .checks import git
 
-STATE_FILE = Path(".contour") / "work-state.json"
+STATE_NAME = "contour-work.json"
+MARKER = ".contour-managed"
 IGNORED_SUFFIXES = (".pyc", ".pyo")
 IGNORED_DIRECTORIES = {"__pycache__", ".pytest_cache", ".ruff_cache", "node_modules"}
 
@@ -37,7 +38,7 @@ class Change:
     """One path whose work-tree content differs from the base commit."""
 
     path: str
-    kind: str  # one of added, modified or deleted.
+    kind: str  # one of added, modified, deleted or removed.
     conflict: str | None = None
 
     @property
@@ -114,8 +115,51 @@ def _denied(target: Path, error: OSError) -> str:
     )
 
 
+def git_directory(root: Path) -> Path:
+    """The repository's git directory; a linked worktree gives an absolute path."""
+    raw = git(root, "rev-parse", "--git-dir").strip()
+    path = Path(raw)
+
+    return path if path.is_absolute() else (root / path)
+
+
 def state_path(root: Path) -> Path:
-    return root / STATE_FILE
+    """The workspace record, kept in the git directory so it is never committed."""
+    return git_directory(root) / STATE_NAME
+
+
+def mark(target: Path) -> None:
+    """Write the marker that lets Contour clear this directory again."""
+    (target / MARKER).write_text("Contour owns this directory.\n", encoding="utf-8")
+
+
+def guard_wipe(root: Path, target: Path) -> None:
+    """Refuse a wipe that would destroy more than a workspace."""
+    resolved = target.resolve()
+    home = Path.home().resolve()
+    repository = root.resolve()
+    git_dir = git_directory(root).resolve()
+
+    if resolved == Path(resolved.anchor):
+        raise WorkError(f"refusing to clear {resolved}: it is a filesystem root")
+
+    if resolved == home or home.is_relative_to(resolved):
+        raise WorkError(f"refusing to clear {resolved}: it is or contains the home directory")
+
+    if resolved == repository or repository.is_relative_to(resolved):
+        raise WorkError(f"refusing to clear {resolved}: it is or contains the repository")
+
+    if resolved.is_relative_to(git_dir):
+        raise WorkError(f"refusing to clear {resolved}: it is inside the git directory")
+
+    if resolved.exists():
+        entries = list(resolved.iterdir())
+
+        if entries and not (resolved / MARKER).is_file():
+            raise WorkError(
+                f"refusing to clear {resolved}: it is not empty and has no {MARKER} marker; "
+                "point the directory at one Contour may own"
+            )
 
 
 def read_state(root: Path) -> dict | None:
@@ -156,9 +200,9 @@ def blob_id(root: Path, path: Path) -> str:
     return git_bytes(root, "hash-object", "--", str(path)).decode().strip()
 
 
-def head_tree(root: Path) -> dict[str, str]:
-    """Blob id per path in the base commit."""
-    raw = git_bytes(root, "ls-tree", "-r", "-z", "HEAD")
+def tree_of_revision(root: Path, rev: str) -> dict[str, str]:
+    """Blob id per path in a revision; a symlink is unsupported and left out."""
+    raw = git_bytes(root, "ls-tree", "-r", "-z", rev)
     tree: dict[str, str] = {}
 
     for record in raw.split(b"\x00"):
@@ -166,14 +210,18 @@ def head_tree(root: Path) -> dict[str, str]:
             continue
 
         meta, _, name = record.partition(b"\t")
-        _mode, _kind, sha = meta.split(b" ")
+        mode, _kind, sha = meta.split(b" ")
+
+        if mode == b"120000":
+            continue
+
         tree[name.decode("utf-8", "replace")] = sha.decode()
 
     return tree
 
 
-def tree_of(root: Path, base: Path) -> dict[str, str]:
-    """Blob id per file under *base*, ignoring cache and build noise."""
+def tree_of(root: Path, base: Path, *, keep: set[str] | None = None) -> dict[str, str]:
+    """Blob id per file under *base*, dropping noise that the revision does not hold."""
     tree: dict[str, str] = {}
 
     if not base.is_dir():
@@ -184,17 +232,21 @@ def tree_of(root: Path, base: Path) -> dict[str, str]:
             continue
 
         relative = path.relative_to(base)
-        if _ignored(relative):
+        name = relative.as_posix()
+
+        if _ignored(relative) and (keep is None or name not in keep):
             continue
 
-        tree[relative.as_posix()] = blob_id(root, path)
+        tree[name] = blob_id(root, path)
 
     return tree
 
 
-def work_tree(root: Path, policy: dict) -> dict[str, str]:
-    """Blob id per file in the workspace."""
-    return tree_of(root, work_dir(root, policy))
+def work_tree(
+    root: Path, policy: dict, *, keep: set[str] | None = None
+) -> dict[str, str]:
+    """Blob id per file in the workspace, keeping whatever the base revision holds."""
+    return tree_of(root, work_dir(root, policy), keep=keep)
 
 
 def _ignored(relative: Path) -> bool:
@@ -231,24 +283,28 @@ def untracked(root: Path) -> list[str]:
     return sorted(found)
 
 
-def plan(root: Path, policy: dict) -> Plan:
+def plan(root: Path, policy: dict, *, mirror: bool = False) -> Plan:
     """Compare the workspace, the base commit and the repository's current files."""
     state = require_state(root)
-    base = state["base_commit"]
-    head = head_tree(root)
-    work = work_tree(root, policy)
-    repo = repo_tree(root, sorted(set(head) | set(work)))
+    base = tree_of_revision(root, state["base_commit"])
+    work = work_tree(root, policy, keep=set(base))
+    repo = repo_tree(root, sorted(set(base) | set(work)))
 
     changes: list[Change] = []
-    for name in sorted(set(head) | set(work)):
-        kind, conflict = _classify(name, head, work, repo)
+    for name in sorted(set(base) | set(work)):
+        kind, conflict = _classify(name, base, work, repo)
 
         if kind is None:
             continue
 
         changes.append(Change(path=name, kind=kind, conflict=conflict))
 
-    return Plan(changes=changes, base_commit=base)
+    if mirror:
+        changes.extend(Change(path=name, kind="removed") for name in removable(root, policy))
+
+    changes.sort(key=lambda change: change.path)
+
+    return Plan(changes=changes, base_commit=state["base_commit"])
 
 
 def _classify(
@@ -303,6 +359,7 @@ def start(root: Path, policy: dict, *, force: bool = False) -> Path:
             "(or `contour work start --force` to replace it)"
         )
 
+    guard_wipe(root, target)
     ensure_writable(target)
 
     if target.exists():
@@ -313,8 +370,10 @@ def start(root: Path, policy: dict, *, force: bool = False) -> Path:
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
         tar.extractall(target, filter="data")
 
+    mark(target)
+
     if inside(root, target):
-        _ensure_ignored(root, policy)
+        _ensure_excluded(root, policy)
 
     state_path(root).parent.mkdir(parents=True, exist_ok=True)
     state = {
@@ -327,66 +386,68 @@ def start(root: Path, policy: dict, *, force: bool = False) -> Path:
     return target
 
 
-def _ensure_ignored(root: Path, policy: dict) -> None:
-    """Keep the workspace out of `git status` without asking the user to edit .gitignore."""
+def _ensure_excluded(root: Path, policy: dict) -> None:
+    """Keep the workspace out of `git status` through the exclude file, never a tracked one."""
     entry = "/" + policy["work"]["dir"].strip("/") + "/"
-    ignore = root / ".gitignore"
-    text = ignore.read_text(encoding="utf-8") if ignore.is_file() else ""
+    exclude = git_directory(root) / "info" / "exclude"
+    text = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
 
     if entry in text.splitlines():
         return
 
+    exclude.parent.mkdir(parents=True, exist_ok=True)
     separator = "" if not text or text.endswith("\n") else "\n"
-    ignore.write_text(text + separator + entry + "\n", encoding="utf-8")
+    exclude.write_text(text + separator + entry + "\n", encoding="utf-8")
 
 
 def apply(root: Path, policy: dict, *, mirror: bool = False) -> Plan:
     """Copy the workspace back onto the repository, skipping anything blocked."""
-    current = plan(root, policy)
+    current = plan(root, policy, mirror=mirror)
 
     for change in current.writable:
         target = root / change.path
         source = work_dir(root, policy) / change.path
+
+        if change.kind == "removed":
+            if target.is_dir():
+                shutil.rmtree(target)
+
+            else:
+                target.unlink(missing_ok=True)
+
+            continue
 
         if change.kind == "deleted":
             target.unlink(missing_ok=True)
             continue
 
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-
-    if mirror:
-        _remove_untracked(root, policy, current)
+        shutil.copy2(source, target)
 
     return current
 
 
-def _remove_untracked(root: Path, policy: dict, current: Plan) -> None:
-    """Delete repository files the workspace does not carry, never its own state."""
+def removable(root: Path, policy: dict) -> list[str]:
+    """Untracked paths a mirror would delete, never Contour's own or an ignored file."""
     work = work_tree(root, policy)
-    # The workspace, its state, the policy and the ignore file are Contour's own.
-    protected = {STATE_FILE.as_posix(), ".gitignore"}
+    protected = {".gitignore"}
     prefix = policy["work"]["dir"].strip("/") + "/"
-    state_prefix = STATE_FILE.parent.as_posix() + "/"
     located = inside(root, work_dir(root, policy))
+    names: list[str] = []
 
     for name in untracked(root):
-        if name in work or name in protected:
+        if name in work or name in protected or _ignored(Path(name)):
+            continue
+
+        if name.startswith(".contour/"):
             continue
 
         if located and name.startswith(prefix):
             continue
 
-        if name.startswith(state_prefix):
-            continue
+        names.append(name)
 
-        candidate = root / name
-
-        if candidate.is_dir():
-            shutil.rmtree(candidate)
-            continue
-
-        candidate.unlink(missing_ok=True)
+    return sorted(names)
 
 
 def discard(root: Path, policy: dict) -> None:

@@ -133,7 +133,8 @@ step; start without it and turn it on once the repository is clean.
 - **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
   `contour work apply --confirm` copies it back, skipping any file the human changed since the base.
   `contour work status` is the review surface, and `contour work discard` throws the copy away.
-  `contour work start` appends `work.dir` to the repository's `.gitignore`.
+  `contour work start` keeps `work.dir` out of `git status` through the clone's `.git/info/exclude`,
+  and it clears the directory only when it is empty or already carries Contour's marker.
 
 ### Keeping an archive
 
@@ -141,8 +142,8 @@ step; start without it and turn it on once the repository is clean.
 events named by `archive.events` (`commit`, `pr_open`, `pr_merge`). `contour archive sync` clears the
 directory and writes the branch over it; `contour archive status` compares the copy with the branch and
 exits 1 on drift. A sync refuses to clear a filesystem root, a home directory or a parent of one, or a
-directory that contains the repository. Any other directory you name is cleared, so point
-`archive.dir` at one that holds only the archive.
+directory that contains the repository, anything inside `.git`, and any directory that is not empty
+unless Contour wrote its `.contour-managed` marker there. Point `archive.dir` at a directory of its own.
 
 ## Configure
 
