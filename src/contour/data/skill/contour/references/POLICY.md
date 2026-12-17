@@ -26,6 +26,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `language` | `"en"` | Language of the subject and body. Must be `en`, `zh-Hant` or `mixed`; another value is an error. |
 | `format` | `"conventional"` | `conventional` requires `<type>(<scope>): <summary>`; `free` requires only the subject length. |
+| `scope` | `"allow"` | Whether a conventional subject carries `(scope)`: `allow` (optional), `require` (every subject needs one) or `forbid` (no subject may have one). `scopes` lists the accepted values when a scope is present. |
 | `subject_max` | `72` | Maximum subject length in characters. |
 | `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
 | `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |

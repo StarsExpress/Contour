@@ -297,6 +297,17 @@ def _check_commit_subject(
 
     scopes = commits["scopes"]
     scope = match.group("scope")
+    rule = commits.get("scope", "allow")
+
+    if rule == "require" and not scope:
+        found.append(
+            Violation("error", key, 'a scope is required (commits.scope = "require")')
+        )
+
+    elif rule == "forbid" and scope:
+        found.append(
+            Violation("error", key, 'a scope is not allowed (commits.scope = "forbid")')
+        )
 
     if scopes and scope and scope not in scopes:
         found.append(Violation("error", key, f"scope {scope!r} is not in commits.scopes"))

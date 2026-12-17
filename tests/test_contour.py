@@ -75,6 +75,24 @@ class DefaultPolicyTest(unittest.TestCase):
             )
             self.assertTrue(errors(policy.validate(broken)), value)
 
+    def test_a_scope_rule_must_be_a_tri_state(self) -> None:
+        broken = policy.deep_merge(policy.DEFAULTS, {"commits": {"scope": "sometimes"}})
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_forbidden_scope_warns_about_the_scope_list(self) -> None:
+        contradictory = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"scope": "forbid", "scopes": ["api"]}},
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "commits.scopes" and item.level == "warning"
+                for item in policy.validate(contradictory)
+            )
+        )
+
     def test_squash_on_a_long_lived_side_warns_about_fast_forward(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS,
@@ -287,6 +305,29 @@ class CommitTest(unittest.TestCase):
 
     def test_valid_merge_commit_uses_merge_sections(self) -> None:
         self.assertEqual(checks.check_commit(VALID_MERGE, self.policy, is_merge=True), [])
+
+    def test_a_scope_is_optional_by_default(self) -> None:
+        plain = "feat: x.\n\nWhy: y.\nVerification: z.\n"
+        scoped = "feat(api): x.\n\nWhy: y.\nVerification: z.\n"
+
+        self.assertEqual(checks.check_commit(plain, self.policy), [])
+        self.assertEqual(checks.check_commit(scoped, self.policy), [])
+
+    def test_a_required_scope_is_enforced(self) -> None:
+        required = policy.deep_merge(self.policy, {"commits": {"scope": "require"}})
+        plain = "feat: x.\n\nWhy: y.\nVerification: z.\n"
+        scoped = "feat(api): x.\n\nWhy: y.\nVerification: z.\n"
+
+        self.assertTrue(errors(checks.check_commit(plain, required)))
+        self.assertEqual(checks.check_commit(scoped, required), [])
+
+    def test_a_forbidden_scope_is_enforced(self) -> None:
+        forbidden = policy.deep_merge(self.policy, {"commits": {"scope": "forbid"}})
+        plain = "feat: x.\n\nWhy: y.\nVerification: z.\n"
+        scoped = "feat(api): x.\n\nWhy: y.\nVerification: z.\n"
+
+        self.assertTrue(errors(checks.check_commit(scoped, forbidden)))
+        self.assertEqual(checks.check_commit(plain, forbidden), [])
 
     def test_a_merge_body_is_optional_by_default(self) -> None:
         message = "Merge branch 'feat/x' into main"
