@@ -57,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
         "format": "conventional",
         "subject_max": 72,
         "body_required": ["why", "verification"],
+        "scope": "allow",
         "scopes": [],
         "allow_direct_to_default": False,
         "allow_pr_to_default": True,
@@ -416,6 +417,29 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     scopes = commits.get("scopes")
     if scopes is not None and not _is_str_list(scopes):
         found.append(Violation("error", "commits.scopes", "must be a list of strings"))
+
+    if commits.get("scope") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation("error", "commits.scope", 'must be "allow", "require" or "forbid"')
+        )
+
+    if commits.get("scope") == "forbid" and commits.get("scopes"):
+        found.append(
+            Violation(
+                "warning",
+                "commits.scopes",
+                "has no effect when commits.scope = \"forbid\"",
+            )
+        )
+
+    if commits.get("format") == "free" and commits.get("scope", "allow") != "allow":
+        found.append(
+            Violation(
+                "warning",
+                "commits.scope",
+                "has no effect when commits.format = \"free\"",
+            )
+        )
 
     if commits.get("language") not in LANGUAGES:
         found.append(
