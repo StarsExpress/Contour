@@ -41,6 +41,7 @@ DEFAULT_SUBJECTS = {
     "rebase": "",
 }
 BRANCH_NAME = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
+LABEL_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 DEFAULTS: dict[str, Any] = {
     "contour": SCHEMA_VERSION,
@@ -420,12 +421,13 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
         else:
             for section in sections:
-                if not _SLUGISH.match(section):
+                if not LABEL_NAME.match(section):
                     found.append(
                         Violation(
                             "error",
                             "prs.body_sections",
-                            f"{section!r} is not a label (lowercase letters, digits, hyphens)",
+                            f"{section!r} is not a label (lowercase letters, digits, "
+                            "hyphens or underscores)",
                         )
                     )
 

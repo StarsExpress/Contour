@@ -388,7 +388,7 @@ class InitTest(unittest.TestCase):
 
     def test_pr_template_follows_the_policy(self) -> None:
         rendered = scaffold.render_pr_template(policy.load(Path("/nonexistent")))
-        for title in ("## Why", "## What changed", "## Verification", "## Risk"):
+        for title in ("## Why", "## What", "## Verification", "## Risk"):
             self.assertIn(title, rendered)
 
     def test_pr_template_omits_unlisted_sections(self) -> None:
@@ -407,6 +407,61 @@ class InitTest(unittest.TestCase):
         rendered = scaffold.render_pr_template(custom)
         self.assertIn("## Summary", rendered)
         self.assertIn("## Changes", rendered)
+
+
+class SectionLabelTest(unittest.TestCase):
+    """A heading, a label and the policy spelling meet through one normalizer."""
+
+    def test_a_hyphenated_label_matches_a_natural_heading(self) -> None:
+        labelled = policy.deep_merge(
+            policy.DEFAULTS, {"prs": {"body_sections": ["test-plan"]}}
+        )
+
+        self.assertEqual(
+            checks.check_pr_text("feat: x.", "### Test Plan\nDone.\n", labelled), []
+        )
+
+    def test_the_policy_accepts_underscore_and_hyphen_labels(self) -> None:
+        labelled = policy.deep_merge(
+            policy.DEFAULTS, {"prs": {"body_sections": ["why_now", "test-plan"]}}
+        )
+
+        self.assertEqual(policy.validate(labelled), [])
+
+    def test_an_empty_commit_section_fails(self) -> None:
+        found = checks.check_commit(
+            "feat: x\n\nWhy:\n\nVerification: y.\n", policy.DEFAULTS
+        )
+
+        self.assertTrue(any('section "why" is empty' in item.message for item in found))
+
+    def test_a_label_inside_a_fence_does_not_count(self) -> None:
+        body = "feat: x\n\n```\nWhy: hidden\n```\n\nVerification: y.\n"
+        found = checks.check_commit(body, policy.DEFAULTS)
+
+        self.assertTrue(any('missing required section "why"' in item.message for item in found))
+
+    def test_the_generated_template_passes_its_own_check(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root)
+            template = (root / ".github" / "pull_request_template.md").read_text(
+                encoding="utf-8"
+            )
+            filled: list[str] = []
+
+            for line in template.splitlines():
+                filled.append(line)
+
+                if line.startswith("#"):
+                    filled.append("Some text.")
+
+            found = checks.check_pr_text(
+                "feat: x.", "\n".join(filled), policy.load(root)
+            )
+
+        self.assertEqual(found, [])
 
 
 class PolicyValidationTest(unittest.TestCase):

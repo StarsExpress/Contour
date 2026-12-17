@@ -24,7 +24,8 @@ The three groups worth knowing:
   its count, and a shallow clone with a missing base exits 2 with the `fetch-depth: 0` hint.
 - **Surfaces** — `check`, `show`, `work start/status/apply/discard`, `archive sync/status`, the skill
   copies and the bundle. An unusable policy is here too: an unknown table, a broken file and a wrong type
-  all exit 2 before anything is judged. The Claude Code manifest names the product version and points at
+  all exit 2 before anything is judged. Section labels are here too: a natural heading matches a
+  hyphenated label, an empty commit section fails, and a label inside a fence does not count. The Claude Code manifest names the product version and points at
   `skills/contour/`, and `init` writes `.claude/skills/` with a `CLAUDE.md` block. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.
 

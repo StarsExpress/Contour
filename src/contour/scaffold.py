@@ -20,15 +20,6 @@ CLAUDE_FILE = Path("CLAUDE.md")
 CLAUDE_BEGIN = "<!-- contour:begin -->"
 CLAUDE_END = "<!-- contour:end -->"
 
-SECTION_TITLES = {
-    "why": "Why",
-    "what": "What changed",
-    "verification": "Verification",
-    "risk": "Risk",
-    "refs": "References",
-    "why_now": "Why now",
-}
-
 SECTION_HINTS = {
     "why": "The problem this solves, in the reader's terms. Not the patch.",
     "what": "Two to four bullets of intent. Skip anything the diff already shows.",
@@ -108,6 +99,11 @@ def render_policy(policy: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _display_label(label: str) -> str:
+    """A label as a heading reads, and as the checker normalizes it back."""
+    return label.replace("_", " ").replace("-", " ").title()
+
+
 def render_pr_template(policy: dict[str, Any]) -> str:
     sections: Iterable[str] = policy["prs"]["body_sections"]
     base = (
@@ -117,7 +113,7 @@ def render_pr_template(policy: dict[str, Any]) -> str:
     )
     blocks = []
     for section in sections:
-        title = SECTION_TITLES.get(section, section.title())
+        title = _display_label(section)
         hint = SECTION_HINTS.get(section, "")
         if hint:
             blocks.append(f"## {title}\n\n<!-- {hint} -->\n")
