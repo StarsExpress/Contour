@@ -435,6 +435,38 @@ class InitTest(unittest.TestCase):
             claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(claude.count(scaffold.CLAUDE_BEGIN), 1)
 
+    def test_init_only_policy_writes_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, with_skill=False, with_template=False, with_agents=False)
+            files = sorted(
+                path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()
+            )
+
+            self.assertEqual(files, [".contour/policy.toml"])
+
+    def test_init_can_skip_the_template_and_the_agent_blocks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, with_template=False, with_agents=False)
+
+            self.assertTrue((root / ".agents" / "skills" / "contour" / "SKILL.md").is_file())
+            self.assertFalse((root / ".github" / "pull_request_template.md").exists())
+            self.assertFalse((root / "AGENTS.md").exists())
+            self.assertFalse((root / "CLAUDE.md").exists())
+
+    def test_the_shipped_formats_example_passes_the_defaults(self) -> None:
+        text = (ROOT / "skills" / "contour" / "references" / "FORMATS.md").read_text(
+            encoding="utf-8"
+        )
+        block = text.split("## Pull request")[1].split("```")[1].strip("\n")
+        lines = block.splitlines()
+        found = checks.check_pr_text(lines[0], "\n".join(lines[1:]), policy.DEFAULTS)
+
+        self.assertEqual(found, [])
+
     def test_init_direct_only_allows_direct_commits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

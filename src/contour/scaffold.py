@@ -181,6 +181,8 @@ def init(
     direct: bool = False,
     force: bool = False,
     with_skill: bool = True,
+    with_template: bool = True,
+    with_agents: bool = True,
     dry_run: bool = False,
 ) -> list[Report]:
     """Create the policy, the skill copies, the pull-request template and the agent pointers."""
@@ -223,26 +225,28 @@ def init(
                 _write(root / CLAUDE_SKILL_DIR / relative, text, force=force, dry_run=dry_run)
             )
 
-    reports.append(
-        _write(
-            root / PR_TEMPLATE,
-            render_pr_template(policy),
-            force=False,
-            dry_run=dry_run,
-            detail="existing template kept" if (root / PR_TEMPLATE).exists() else "",
+    if with_template:
+        reports.append(
+            _write(
+                root / PR_TEMPLATE,
+                render_pr_template(policy),
+                force=False,
+                dry_run=dry_run,
+                detail="existing template kept" if (root / PR_TEMPLATE).exists() else "",
+            )
         )
-    )
 
-    reports.append(
-        _block_report(
-            root / AGENTS_FILE, agents_block(), AGENTS_BEGIN, dry_run=dry_run
+    if with_agents:
+        reports.append(
+            _block_report(
+                root / AGENTS_FILE, agents_block(), AGENTS_BEGIN, dry_run=dry_run
+            )
         )
-    )
-    reports.append(
-        _block_report(
-            root / CLAUDE_FILE, claude_block(), CLAUDE_BEGIN, dry_run=dry_run
+        reports.append(
+            _block_report(
+                root / CLAUDE_FILE, claude_block(), CLAUDE_BEGIN, dry_run=dry_run
+            )
         )
-    )
 
     return reports
 
