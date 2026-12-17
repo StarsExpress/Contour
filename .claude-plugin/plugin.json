@@ -1,0 +1,18 @@
+{
+  "name": "contour",
+  "displayName": "Contour",
+  "version": "0.3.0",
+  "description": "Declares how a repository wants commits, branches, pull requests and merges done, and checks that they follow it.",
+  "author": {
+    "name": "StarsExpress"
+  },
+  "homepage": "https://github.com/StarsExpress/Contour",
+  "repository": "https://github.com/StarsExpress/Contour",
+  "keywords": [
+    "version-control",
+    "conventional-commits",
+    "agents",
+    "policy"
+  ],
+  "license": "MIT"
+}

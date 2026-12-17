@@ -11,10 +11,14 @@ from typing import Any, Iterable, Iterator
 from .policy import DEFAULTS, deep_merge, default_subject, policy_path
 
 SKILL_DIR = Path(".agents") / "skills" / "contour"
+CLAUDE_SKILL_DIR = Path(".claude") / "skills" / "contour"
 PR_TEMPLATE = Path(".github") / "pull_request_template.md"
 AGENTS_FILE = Path("AGENTS.md")
 AGENTS_BEGIN = "<!-- contour:begin -->"
 AGENTS_END = "<!-- contour:end -->"
+CLAUDE_FILE = Path("CLAUDE.md")
+CLAUDE_BEGIN = "<!-- contour:begin -->"
+CLAUDE_END = "<!-- contour:end -->"
 
 SECTION_TITLES = {
     "why": "Why",
@@ -128,6 +132,20 @@ def render_pr_template(policy: dict[str, Any]) -> str:
     return note + "\n\n" + "\n".join(blocks)
 
 
+def claude_block() -> str:
+    return (
+        f"{CLAUDE_BEGIN}\n"
+        "## Version control\n\n"
+        "This repository declares how commits, branches, pull requests and merges are done in\n"
+        "`.contour/policy.toml`, and `.claude/skills/contour/SKILL.md` explains how to\n"
+        "apply it.\n"
+        "Read the policy before the first commit, before opening a pull request, and\n"
+        "before merging.\n"
+        "Do not substitute general defaults for the values it declares.\n"
+        f"{CLAUDE_END}\n"
+    )
+
+
 def agents_block() -> str:
     return (
         f"{AGENTS_BEGIN}\n"
@@ -168,7 +186,7 @@ def init(
     with_skill: bool = True,
     dry_run: bool = False,
 ) -> list[Report]:
-    """Create the policy, skill, pull-request template and AGENTS.md pointer."""
+    """Create the policy, the skill copies, the pull-request template and the agent pointers."""
     if side == "long-lived" and not long_lived:
         raise ValueError("a long-lived side needs at least one long-lived branch name")
 
@@ -201,6 +219,9 @@ def init(
     if with_skill:
         for relative, text in _skill_documents():
             reports.append(_write(root / SKILL_DIR / relative, text, force=force, dry_run=dry_run))
+            reports.append(
+                _write(root / CLAUDE_SKILL_DIR / relative, text, force=force, dry_run=dry_run)
+            )
 
     reports.append(
         _write(
@@ -212,20 +233,29 @@ def init(
         )
     )
 
-    existing = (
-        (root / AGENTS_FILE).read_text(encoding="utf-8")
-        if (root / AGENTS_FILE).is_file()
-        else ""
+    reports.append(
+        _block_report(
+            root / AGENTS_FILE, agents_block(), AGENTS_BEGIN, dry_run=dry_run
+        )
     )
-    if AGENTS_BEGIN in existing:
-        reports.append(Report("skipped", root / AGENTS_FILE, "Contour block already present"))
-
-    else:
-        separator = "" if not existing or existing.endswith("\n\n") else "\n\n"
-        text = existing + separator + agents_block()
-        reports.append(_write(root / AGENTS_FILE, text, force=True, dry_run=dry_run))
+    reports.append(
+        _block_report(
+            root / CLAUDE_FILE, claude_block(), CLAUDE_BEGIN, dry_run=dry_run
+        )
+    )
 
     return reports
+
+
+def _block_report(path: Path, block: str, begin: str, *, dry_run: bool) -> Report:
+    """Append a generated block once, keeping whatever the file already holds."""
+    existing = path.read_text(encoding="utf-8") if path.is_file() else ""
+
+    if begin in existing:
+        return Report("skipped", path, "Contour block already present")
+
+    separator = "" if not existing or existing.endswith("\n\n") else "\n\n"
+    return _write(path, existing + separator + block, force=True, dry_run=dry_run)
 
 
 def _write(path: Path, text: str, *, force: bool, dry_run: bool, detail: str = "") -> Report:

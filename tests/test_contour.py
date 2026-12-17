@@ -365,9 +365,11 @@ class InitTest(unittest.TestCase):
             self.assertIn(".agents/skills/contour/references/FORMATS.md", created)
             self.assertIn(".agents/skills/contour/references/policy.toml", created)
 
+            self.assertIn(".claude/skills/contour/SKILL.md", created)
             self.assertIn(".github/pull_request_template.md", created)
 
             self.assertIn("AGENTS.md", created)
+            self.assertIn("CLAUDE.md", created)
 
             effective = policy.load(root)
             self.assertEqual(effective["branch"]["default"], "develop")
@@ -381,6 +383,8 @@ class InitTest(unittest.TestCase):
             )
             text = (root / "AGENTS.md").read_text(encoding="utf-8")
             self.assertEqual(text.count(scaffold.AGENTS_BEGIN), 1)
+            claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
+            self.assertEqual(claude.count(scaffold.CLAUDE_BEGIN), 1)
 
     def test_pr_template_follows_the_policy(self) -> None:
         rendered = scaffold.render_pr_template(policy.load(Path("/nonexistent")))
@@ -403,6 +407,32 @@ class InitTest(unittest.TestCase):
         rendered = scaffold.render_pr_template(custom)
         self.assertIn("## Summary", rendered)
         self.assertIn("## Changes", rendered)
+
+
+class ClaudePluginTest(unittest.TestCase):
+    """The Claude Code plugin points at the canonical skill and the product version."""
+
+    def setUp(self) -> None:
+        from contour import __version__
+
+        self.version = __version__
+        self.plugin = json.loads(
+            (ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+        self.marketplace = json.loads(
+            (ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
+        )
+
+    def test_the_manifest_names_the_product_and_its_version(self) -> None:
+        self.assertEqual(self.plugin["name"], "contour")
+        self.assertEqual(self.plugin["version"], self.version)
+
+    def test_the_marketplace_ships_this_repository(self) -> None:
+        self.assertEqual(self.marketplace["plugins"][0]["name"], "contour")
+        self.assertEqual(self.marketplace["plugins"][0]["source"], "./")
+
+    def test_the_skill_sits_where_claude_code_finds_it(self) -> None:
+        self.assertTrue((ROOT / "skills" / "contour" / "SKILL.md").is_file())
 
 
 class SkillSyncTest(unittest.TestCase):
@@ -1586,7 +1616,7 @@ class PolicyTemplateTest(unittest.TestCase):
     """The shipped template is generated from the defaults, so it cannot drift."""
 
     def test_the_shipped_template_matches_the_defaults(self) -> None:
-        path = ROOT / "skill" / "contour" / "references" / "policy.toml"
+        path = ROOT / "skills" / "contour" / "references" / "policy.toml"
         self.assertEqual(
             path.read_text(encoding="utf-8"),
             scaffold.render_policy(policy.DEFAULTS) + "\n",

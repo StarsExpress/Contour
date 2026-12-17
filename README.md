@@ -58,7 +58,7 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 ## Install
 
-Two installs are supported, and nothing else.
+Three installs are supported, and nothing else.
 
 **As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
 
@@ -80,7 +80,7 @@ dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 ```
 
 > [!IMPORTANT]
-> The package is the checker, the CLI and the skill text `contour init` writes into a repository; the
+> The package is the checker, the CLI and the skill text `contour init` writes into a repository; a
 > bundle registers that skill globally. Install both when agents should find it without being told.
 
 ## Use
@@ -88,7 +88,7 @@ dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 From a repository root:
 
 ```bash
-contour init                      # Policy + skill + PR template + AGENTS.md pointer.
+contour init                      # Policy + skill + PR template + AGENTS/CLAUDE pointers.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
 
@@ -178,7 +178,8 @@ defaults as a copyable file ship as `references/policy.toml`.
 
 ## The skill
 
-`contour init` writes `.agents/skills/contour/`, and the skill tells an agent to read this repository's
+`contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
+`AGENTS.md` and `CLAUDE.md`), and the skill tells an agent to read this repository's
 `.contour/policy.toml` before the first commit, then `.contour/FORMATS.md` when it exists — that file
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
@@ -206,8 +207,9 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 | Path | What it is |
 |---|---|
 | `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
-| `skill/contour/` | Canonical skill text; three generated copies mirror it |
+| `skills/contour/` | Canonical skill text; three generated copies mirror it |
 | `plugin/` | DeepSeek Harness bundle that registers the skill globally |
+| `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `runbook/` | How this repository works, read on demand |
 | `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
 | `tests/` | Unit suite, one page per script in `runbook/tests/` |
