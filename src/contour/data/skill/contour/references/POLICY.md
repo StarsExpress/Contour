@@ -13,7 +13,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `default` | `"main"` | The trunk branch name. Repositories name this differently; never assume it. |
-| `side` | `"short-lived"` | `short-lived`: one branch per unit of work, deleted after its pull request merges. `long-lived`: side branches persist and are reused, and pull requests come from them repeatedly; `long_lived` then names them. `none`: there is no side branch, commits land on the trunk, and `commits.allow_direct_to_default` must be true. |
+| `side` | `"short-lived"` | `short-lived`: one branch per unit of work, deleted after its pull request merges. `long-lived`: side branches persist and are reused, and pull requests come from them repeatedly; `long_lived` then names them. `none`: there is no side branch; it requires `commits.allow_pr_to_default = false` and `commits.allow_direct_to_default = true`. |
 | `long_lived` | `[]` | The long-lived side branches agents may work on, by exact name (`["dev"]`). Required when `side = "long-lived"` and must stay empty otherwise; `contour check --branch <name>` accepts these names in addition to `naming`. |
 | `naming` | `"{type}/{slug}"` | Template for side-branch names. Must contain `{type}` and `{slug}`. |
 | `types` | `["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]` | Allowed `{type}` values, and therefore also allowed commit types. |
@@ -30,6 +30,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
 | `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |
 | `allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
+| `allow_pr_to_default` | `true` | Whether pull requests may target the trunk. `false` means changes land by direct commit, so `allow_direct_to_default` must then be true; `true` means a side branch is required, so `side = "none"` is an error. |
 
 ## `[prs]`
 

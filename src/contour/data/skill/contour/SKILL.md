@@ -22,7 +22,7 @@ Reading the file is one cheap call. Guessing is not cheaper: the values decide t
 
 - `branch.default` is the trunk. Never commit to it directly unless `commits.allow_direct_to_default = true`.
 - `branch.side = "short-lived"` — create one branch for this unit of work using `branch.naming`; the branch ends when its pull request merges.
-- `branch.side = "none"` — there is no side branch: commit straight to `branch.default` (the policy requires `commits.allow_direct_to_default = true`), and do not invent one unless the user asks.
+- `branch.side = "none"` — there is no side branch: commit straight to `branch.default` (the policy requires `commits.allow_pr_to_default = false` and `commits.allow_direct_to_default = true`), and do not invent one unless the user asks.
 - `branch.side = "long-lived"` — work on a branch named in `branch.long_lived`, and never create another long-lived branch. With more than one listed, use the one the user names; if none is named, ask. Open a branch following `branch.naming` only when the user asks for a temporary one, and merge it back into the long-lived branch. Pull requests come from the long-lived branch into `branch.default`.
 - `{type}` must be one of `branch.types`. `{slug}` is lowercase, hyphenated, at most five words, and describes the change rather than the ticket number alone.
 - `work.mode = "detached"` — do not edit tracked files yet. Start the workspace with `contour work start` and work only inside `work.dir`; the rest of this page applies once the change is applied back.
@@ -68,7 +68,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 
 ### Before opening a pull request
 
-- Base branch: `prs.base`; `default` means `branch.default`.
+- Base branch: `prs.base`; `default` means `branch.default`. If `commits.allow_pr_to_default = false`, do not open a pull request into the trunk at all; commit to it directly.
 - Title: the commit subject you would use for the squashed or merged result. `prs.title = "conventional"` keeps it conventional even when `commits.format = "free"`; `"free"` drops the template and keeps only `add_period.pr_title`.
 - Body sections: `prs.body_sections`. `What` is two to four bullets of intent, not a file-by-file recount of the diff — the diff already shows that.
 - Check it before you open it: write the title on the first line, the body after it, and run `contour check --message <file> --as pr`. A section that has a heading and nothing under it fails, and the template's HTML comments do not count as text.
@@ -117,6 +117,7 @@ The CLI flags keep the landing message under policy control; the web button uses
 | `commits.subject_max` | `72` |
 | `commits.body_required` | `["why", "verification"]` |
 | `commits.allow_direct_to_default` | `false` |
+| `commits.allow_pr_to_default` | `true` |
 | `prs.base` | `default` |
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` |
 | `merges.method` | `merge` |

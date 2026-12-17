@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument(
         "--direct",
         action="store_true",
-        help="commit straight to the trunk; writes no side-branch settings",
+        help="commit straight to the trunk and disallow pull requests to it",
     )
 
     scaffold.add_argument(

@@ -207,6 +207,7 @@ def init(
     if direct:
         policy["branch"]["side"] = "none"
         policy["commits"]["allow_direct_to_default"] = True
+        policy["commits"]["allow_pr_to_default"] = False
 
     reports: list[Report] = []
     policy_file = policy_path(root)

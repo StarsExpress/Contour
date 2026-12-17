@@ -75,21 +75,37 @@ class DefaultPolicyTest(unittest.TestCase):
             )
             self.assertTrue(errors(policy.validate(broken)), value)
 
-    def test_a_trunk_only_workflow_must_allow_direct_commits(self) -> None:
-        broken = policy.deep_merge(policy.DEFAULTS, {"branch": {"side": "none"}})
-
-        self.assertTrue(errors(policy.validate(broken)))
-
-    def test_a_trunk_only_workflow_has_no_long_lived_branch(self) -> None:
+    def test_a_repository_must_allow_one_landing_path(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS,
             {
-                "branch": {"side": "none", "long_lived": ["dev"]},
-                "commits": {"allow_direct_to_default": True},
+                "commits": {
+                    "allow_direct_to_default": False,
+                    "allow_pr_to_default": False,
+                }
             },
         )
 
         self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_pull_request_workflow_needs_a_side_branch(self) -> None:
+        broken = policy.deep_merge(policy.DEFAULTS, {"branch": {"side": "none"}})
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_trunk_only_workflow_skips_the_side_rules(self) -> None:
+        trunk_only = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "branch": {"side": "short-lived", "long_lived": ["dev"]},
+                "commits": {
+                    "allow_direct_to_default": True,
+                    "allow_pr_to_default": False,
+                },
+            },
+        )
+
+        self.assertEqual(errors(policy.validate(trunk_only)), [])
 
     def test_work_dir_cannot_escape_with_a_relative_path(self) -> None:
         broken = policy.deep_merge(policy.DEFAULTS, {"work": {"dir": "../outside"}})
@@ -428,6 +444,7 @@ class InitTest(unittest.TestCase):
 
             self.assertEqual(effective["branch"]["side"], "none")
             self.assertTrue(effective["commits"]["allow_direct_to_default"])
+            self.assertFalse(effective["commits"]["allow_pr_to_default"])
             self.assertEqual(policy.validate(effective), [])
 
     def test_pr_template_follows_the_policy(self) -> None:
