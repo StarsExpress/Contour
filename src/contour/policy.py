@@ -411,8 +411,14 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))
 
     prs = policy.get("prs") or {}
-    if prs.get("title") not in ("commit_subject", "free"):
-        found.append(Violation("error", "prs.title", 'must be "commit_subject" or "free"'))
+    if prs.get("title") not in ("commit_subject", "conventional", "free"):
+        found.append(
+            Violation(
+                "error",
+                "prs.title",
+                'must be "commit_subject", "conventional" or "free"',
+            )
+        )
 
     if not isinstance(prs.get("base"), str):
         found.append(Violation("error", "prs.base", 'must be "default" or a branch name'))

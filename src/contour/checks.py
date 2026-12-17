@@ -241,9 +241,11 @@ def _check_commit_subject(
     *,
     period_key: str = "commit_subject",
     key: str = "commit.subject",
+    format_override: str | None = None,
 ) -> list[Violation]:
     """The commit-subject rules, for a commit that is not a merge."""
     commits = policy["commits"]
+    commit_format = format_override or commits["format"]
     found: list[Violation] = []
     period = policy["add_period"][period_key]
 
@@ -253,7 +255,7 @@ def _check_commit_subject(
     elif period == "require" and not subject.endswith("."):
         found.append(Violation("error", key, "must end with a period"))
 
-    if commits["format"] != "conventional":
+    if commit_format != "conventional":
         return found
 
     match = CONVENTIONAL.match(subject)
@@ -263,7 +265,12 @@ def _check_commit_subject(
             Violation(
                 "error",
                 key,
-                'expected "<type>(<scope>): <summary>" (commits.format = "conventional")',
+                'expected "<type>(<scope>): <summary>" '
+                + (
+                    '(commits.format = "conventional")'
+                    if format_override is None
+                    else '(prs.title = "conventional")'
+                ),
             )
         ]
 
@@ -625,6 +632,17 @@ def check_pr_text(title: str, body: str, policy: dict[str, Any]) -> list[Violati
 
     if not title.strip():
         found.append(Violation("error", "prs.title", "the pull request needs a title"))
+
+    elif prs["title"] == "conventional":
+        found.extend(
+            _check_commit_subject(
+                title,
+                policy,
+                period_key="pr_title",
+                key="prs.title",
+                format_override="conventional",
+            )
+        )
 
     elif prs["title"] == "commit_subject":
         found.extend(_check_commit_subject(title, policy, period_key="pr_title", key="prs.title"))

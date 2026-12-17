@@ -27,7 +27,8 @@ The three groups worth knowing:
   all exit 2 before anything is judged. Section labels are here too: a natural heading matches a
   hyphenated label, an empty commit section fails, and a label inside a fence does not count. The
   CI surface is here too: `--policy-ref` reads a revision, a sync merge owes no body, and a squash
-  subject drops GitHub's ` (#n)` before the title is judged. The Claude Code manifest names the product version and points at
+  subject drops GitHub's ` (#n)` before the title is judged, and a conventional title survives a free
+  commit policy. The Claude Code manifest names the product version and points at
   `skills/contour/`, and `init` writes `.claude/skills/` with a `CLAUDE.md` block. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.
 

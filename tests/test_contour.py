@@ -1071,6 +1071,25 @@ class PullRequestTextTest(unittest.TestCase):
     def body(self) -> str:
         return "### Summary\nDid it.\n\n### Changes\n- one.\n"
 
+    def test_a_conventional_title_survives_a_free_commit_policy(self) -> None:
+        free = policy.deep_merge(
+            self.policy_for(),
+            {"commits": {"format": "free"}, "prs": {"title": "conventional"}},
+        )
+
+        self.assertTrue(errors(checks.check_pr_text("whatever title", self.body(), free)))
+        self.assertEqual(checks.check_pr_text("feat: added a thing.", self.body(), free), [])
+
+    def test_a_free_title_stays_free_under_a_conventional_policy(self) -> None:
+        free_title = policy.deep_merge(self.policy_for(), {"prs": {"title": "free"}})
+
+        self.assertEqual(checks.check_pr_text("whatever title", self.body(), free_title), [])
+
+    def test_pr_title_may_be_conventional(self) -> None:
+        with_title = policy.deep_merge(policy.DEFAULTS, {"prs": {"title": "conventional"}})
+
+        self.assertEqual(errors(policy.validate(with_title)), [])
+
     def test_a_filled_body_passes(self) -> None:
         found = checks.check_pr_text("feat: added a thing.", self.body(), self.policy_for())
 
