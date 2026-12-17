@@ -27,6 +27,7 @@ allow_direct_to_default = false
 [prs]
 base = "default"
 title = "commit_subject"
+scope = "forbid"
 body_sections = ["summary", "changes", "verification", "caveats"]
 
 # How a change lands, and whether an agent may land it.
