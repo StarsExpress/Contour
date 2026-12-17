@@ -47,9 +47,12 @@ differently depending on who wrote it.
 ### Verification
 - `python3 scripts/check.py` -> all checks passed.
 - `contour check --branch dev` -> no violations.
+
+### Caveats
+The date check accepts an invalid day such as 31 April, which is left for a later change.
 ```
 
-The headings are this repository's `prs.body_sections`: Summary, Changes, Verification. `###` is
+The headings are this repository's `prs.body_sections`: Summary, Changes, Verification, Caveats. `###` is
 this repository's own choice — the shipped template writes `##`, and a repository is free to edit its
 copy. The pull request comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent
 merges only the pull request the user names and asks for.
