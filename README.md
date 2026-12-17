@@ -58,7 +58,15 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 ## Install
 
-Three installs are supported, and nothing else.
+Three installs are supported, and nothing else. The package, the two plugins and `contour init`
+do different jobs:
+
+| You want | Use |
+|---|---|
+| the `contour` command | the Python package |
+| the policy, the pull-request template and the skill copies in one repository | `contour init`, which needs the package |
+| the skill in every repository, without `init` | the DeepSeek Harness plugin or the Claude Code plugin |
+| the command everywhere and the skill everywhere | the package and one plugin |
 
 **As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
 
