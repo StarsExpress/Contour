@@ -409,6 +409,97 @@ class InitTest(unittest.TestCase):
         self.assertIn("## Changes", rendered)
 
 
+class PolicyValidationTest(unittest.TestCase):
+    """An unusable policy ends the run with exit 2, before anything is judged."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+
+        subprocess.run(["git", "-C", str(self.root), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.email", "test@example.com"], check=True
+        )
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.name", "Test"], check=True
+        )
+
+        subprocess.run(
+            ["git", "-C", str(self.root), "commit", "-q", "--allow-empty", "-m", "feat: x."],
+            check=True,
+        )
+        (self.root / ".contour").mkdir()
+
+    def write(self, text: str) -> None:
+        (self.root / ".contour" / "policy.toml").write_text(text, encoding="utf-8")
+
+    def run_check(self, *extra: str) -> tuple[int, str, str]:
+        output = io.StringIO()
+        errors = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "check", *extra])
+
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_an_unknown_table_is_an_error(self) -> None:
+        self.write("[foo]\nbar = 1\n")
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("unknown table or key", output)
+
+    def test_a_stray_top_level_key_is_an_error(self) -> None:
+        self.write("[branch]\ndefault = \"main\"\nstray = 2\n")
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("stray", output)
+
+    def test_a_broken_file_is_one_line_and_exit_two(self) -> None:
+        self.write("x = [\n")
+        code, _, errors = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("policy.toml", errors)
+        self.assertNotIn("Traceback", errors)
+
+    def test_a_wrong_type_stops_before_a_commit_is_judged(self) -> None:
+        self.write('[commits]\nsubject_max = "72"\n')
+        code, output, _ = self.run_check("--commit", "HEAD")
+
+        self.assertEqual(code, 2)
+        self.assertIn("subject_max", output)
+        self.assertNotIn("Traceback", output)
+
+    def test_an_unknown_language_is_an_error(self) -> None:
+        self.write('[commits]\nlanguage = "klingon"\n')
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("commits.language", output)
+
+    def test_show_refuses_a_policy_with_errors(self) -> None:
+        self.write("[foo]\nbar = 1\n")
+        errors = io.StringIO()
+
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "show"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("unknown table or key", errors.getvalue())
+
+    def test_a_warning_still_exits_zero(self) -> None:
+        self.write(
+            '[branch]\nside = "long-lived"\nlong_lived = ["dev"]\n\n[sync]\nstrategy = "rebase"\n'
+        )
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 0)
+        self.assertIn("warning", output)
+
+
 class ClaudePluginTest(unittest.TestCase):
     """The Claude Code plugin points at the canonical skill and the product version."""
 

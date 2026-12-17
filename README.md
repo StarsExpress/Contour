@@ -79,6 +79,13 @@ also works:
 dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 ```
 
+**As a Claude Code plugin** — the same skill, through the marketplace manifest at the repository root:
+
+```bash
+/plugin marketplace add StarsExpress/Contour
+/plugin install contour@contour
+```
+
 > [!IMPORTANT]
 > The package is the checker, the CLI and the skill text `contour init` writes into a repository; a
 > bundle registers that skill globally. Install both when agents should find it without being told.
