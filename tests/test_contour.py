@@ -253,9 +253,18 @@ class CommitTest(unittest.TestCase):
     def test_valid_merge_commit_uses_merge_sections(self) -> None:
         self.assertEqual(checks.check_commit(VALID_MERGE, self.policy, is_merge=True), [])
 
-    def test_merge_commit_still_needs_its_body(self) -> None:
+    def test_a_merge_body_is_optional_by_default(self) -> None:
         message = "Merge branch 'feat/x' into main"
-        self.assertTrue(errors(checks.check_commit(message, self.policy, is_merge=True)))
+
+        self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
+
+    def test_a_merge_body_is_required_when_the_policy_names_sections(self) -> None:
+        with_body = policy.deep_merge(
+            self.policy, {"merges": {"message_body_required": ["what"]}}
+        )
+        message = "Merge branch 'feat/x' into main"
+
+        self.assertTrue(errors(checks.check_commit(message, with_body, is_merge=True)))
 
     def test_missing_body_is_an_error(self) -> None:
         self.assertTrue(errors(checks.check_commit("feat(contour): add a checker", self.policy)))
@@ -581,6 +590,36 @@ class PolicyRefTest(unittest.TestCase):
 
     def test_an_unknown_ref_exits_two(self) -> None:
         self.assertEqual(self.run_check("--policy-ref", "nope"), 2)
+
+    def test_a_revision_without_a_policy_uses_the_working_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder).resolve()
+
+            subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Test"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", "seed"],
+                check=True,
+            )
+
+            (root / ".contour").mkdir()
+            (root / ".contour" / "policy.toml").write_text(
+                '[branch]\nside = "long-lived"\nlong_lived = ["dev"]\n', encoding="utf-8"
+            )
+            errors = io.StringIO()
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                code = cli.main(
+                    ["--root", str(root), "check", "--policy-ref", "HEAD", "--branch", "dev"]
+                )
+
+        self.assertEqual(code, 0)
+        self.assertIn("using the working tree", errors.getvalue())
 
     def test_a_revision_without_a_policy_uses_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as holder:

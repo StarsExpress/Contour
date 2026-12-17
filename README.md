@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.7.1-blue)](https://github.com/StarsExpress/Contour/releases)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -72,9 +72,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.7.1"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.8.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.7.1"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.8.0"
 ```
 
 > [!WARNING]
@@ -187,8 +187,10 @@ so the branch cannot relax the rule it is judged by:
     PR_BODY: ${{ github.event.pull_request.body }}
 ```
 
-If the base commit has no `.contour/policy.toml` yet, `--policy-ref` falls back to the built-in
-defaults and says so, so the first pull request that adopts Contour still runs.
+If the base commit has no `.contour/policy.toml` yet, `--policy-ref` uses the working tree's policy
+for that one adoption pull request, with a warning, so the pull request that adds the policy is judged
+by it. When neither side has a policy it uses the built-in defaults; from the second pull request the
+base is the authority.
 
 `fetch-depth: 0` is what makes the base commit readable; the title and body go through `env`, never
 pasted into a `run:` line, because a pull request title is attacker-controlled text. From a source
