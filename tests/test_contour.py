@@ -435,16 +435,16 @@ class InitTest(unittest.TestCase):
             claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(claude.count(scaffold.CLAUDE_BEGIN), 1)
 
-    def test_init_direct_writes_a_trunk_only_policy(self) -> None:
+    def test_init_direct_only_allows_direct_commits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".git").mkdir()
             scaffold.init(root, direct=True)
             effective = policy.load(root)
 
-            self.assertEqual(effective["branch"]["side"], "none")
             self.assertTrue(effective["commits"]["allow_direct_to_default"])
-            self.assertFalse(effective["commits"]["allow_pr_to_default"])
+            self.assertEqual(effective["branch"]["side"], "short-lived")
+            self.assertTrue(effective["commits"]["allow_pr_to_default"])
             self.assertEqual(policy.validate(effective), [])
 
     def test_pr_template_follows_the_policy(self) -> None:
