@@ -1,7 +1,7 @@
 {
   "name": "contour",
   "displayName": "Contour",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Declares how a repository wants commits, branches, pull requests and merges done, and checks that they follow it.",
   "author": {
     "name": "StarsExpress"
