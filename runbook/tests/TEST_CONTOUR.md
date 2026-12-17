@@ -28,7 +28,8 @@ The three groups worth knowing:
   hyphenated label, an empty commit section fails, and a label inside a fence does not count. The
   CI surface is here too: `--policy-ref` reads a revision, a sync merge owes no body, and a squash
   subject drops GitHub's ` (#n)` before the title is judged, and a conventional title survives a free
-  commit policy. The Claude Code manifest names the product version and points at
+  commit policy. A ref without a policy falls back to the defaults with a warning, while an unknown
+  ref still exits 2. The Claude Code manifest names the product version and points at
   `skills/contour/`, and `init` writes `.claude/skills/` with a `CLAUDE.md` block. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.
 

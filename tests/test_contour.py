@@ -467,6 +467,30 @@ class PolicyRefTest(unittest.TestCase):
     def test_an_unknown_ref_exits_two(self) -> None:
         self.assertEqual(self.run_check("--policy-ref", "nope"), 2)
 
+    def test_a_revision_without_a_policy_uses_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder).resolve()
+
+            subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Test"], check=True
+            )
+
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", "seed"],
+                check=True,
+            )
+            errors = io.StringIO()
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                code = cli.main(["--root", str(root), "check", "--policy-ref", "HEAD"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("using built-in defaults", errors.getvalue())
+
 
 class SectionLabelTest(unittest.TestCase):
     """A heading, a label and the policy spelling meet through one normalizer."""
