@@ -163,7 +163,9 @@ allow_pr_to_default = false
 ```
 
 `contour init --direct` only flips `allow_direct_to_default`; the side and pull-request settings stay
-as given. Run `contour check --current` on the trunk to confirm the policy agrees with where you are.
+as given. Under `merges.method = "squash"` with a long-lived branch, `sync.after_merge = "reset"`
+points the branch at the trunk after the squash, because a squash makes a fast-forward impossible;
+`contour init --method squash --side long-lived ...` writes it for you. Run `contour check --current` on the trunk to confirm the policy agrees with where you are.
 
 ### In CI
 

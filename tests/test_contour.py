@@ -75,6 +75,41 @@ class DefaultPolicyTest(unittest.TestCase):
             )
             self.assertTrue(errors(policy.validate(broken)), value)
 
+    def test_squash_on_a_long_lived_side_warns_about_fast_forward(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash"},
+                "branch": {"side": "long-lived", "long_lived": ["dev"]},
+            },
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "sync.after_merge" and item.level == "warning"
+                for item in policy.validate(broken)
+            )
+        )
+
+    def test_squash_on_a_long_lived_side_accepts_reset(self) -> None:
+        fixed = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash"},
+                "branch": {"side": "long-lived", "long_lived": ["dev"]},
+                "sync": {"after_merge": "reset"},
+            },
+        )
+
+        self.assertEqual(
+            [
+                item
+                for item in policy.validate(fixed)
+                if item.key == "sync.after_merge" and item.level == "warning"
+            ],
+            [],
+        )
+
     def test_a_repository_must_allow_one_landing_path(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS,
@@ -475,6 +510,16 @@ class InitTest(unittest.TestCase):
         found = checks.check_pr_text(lines[0], "\n".join(lines[1:]), policy.DEFAULTS)
 
         self.assertEqual(found, [])
+
+    def test_init_squash_on_a_long_lived_side_resets_after_merge(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="squash", side="long-lived", long_lived=["dev"])
+            effective = policy.load(root)
+
+            self.assertEqual(effective["sync"]["after_merge"], "reset")
+            self.assertEqual(policy.validate(effective), [])
 
     def test_init_direct_only_allows_direct_commits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1986,6 +2031,23 @@ class SyncStateTest(unittest.TestCase):
         violations = checks.sync_state(self.root, self.policy)
         self.assertEqual(len(violations), 1)
         self.assertIn("diverged", violations[0].message)
+
+    def test_reset_mode_names_the_reset_remedy(self) -> None:
+        self.policy["sync"]["after_merge"] = "reset"
+        self.git("switch", "-q", "dev")
+
+        (self.root / "b.txt").write_text("b", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: b")
+
+        self.git("switch", "-q", "main")
+        (self.root / "c.txt").write_text("c", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: c")
+
+        found = checks.sync_state(self.root, self.policy)
+
+        self.assertTrue(any("reset 'dev' to 'main'" in item.message for item in found))
 
     def test_after_merge_none_is_not_enforced(self) -> None:
         self.commit_on("main", "feat: land the merge")
