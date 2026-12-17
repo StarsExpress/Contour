@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument(
         "--direct",
         action="store_true",
-        help="commit straight to the trunk; writes no side-branch settings",
+        help="allow commits straight to the trunk; side and PR settings stay as given",
     )
 
     scaffold.add_argument(
@@ -279,13 +279,6 @@ def cmd_init(args: argparse.Namespace) -> int:
     root = _root(args)
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
-        return 2
-
-    if args.direct and (args.side or args.long_lived):
-        print(
-            "contour: --direct has no side branch; drop --side and --long-lived",
-            file=sys.stderr,
-        )
         return 2
 
     if args.side == "long-lived" and not args.long_lived:

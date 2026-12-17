@@ -29,7 +29,7 @@ Blusher.
 ```bash
 PYTHONPATH=src python3 -m contour init                       # short-lived side branches
 PYTHONPATH=src python3 -m contour init --side long-lived --long-lived dev
-contour init --direct                    # trunk-only: side = "none", direct commits allowed
+contour init --direct                    # allow commits on the trunk; side and PR settings unchanged
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 

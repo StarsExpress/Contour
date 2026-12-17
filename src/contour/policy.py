@@ -59,6 +59,7 @@ DEFAULTS: dict[str, Any] = {
         "body_required": ["why", "verification"],
         "scopes": [],
         "allow_direct_to_default": False,
+        "allow_pr_to_default": True,
     },
     "prs": {
         "base": "default",
@@ -106,6 +107,7 @@ _SECTION_KEYS = {
         "body_required",
         "scopes",
         "allow_direct_to_default",
+        "allow_pr_to_default",
     ),
     "prs": ("base", "title", "body_sections"),
     "merges": ("method", "where", "message_subject", "message_body_required", "agent_may_merge"),
@@ -314,7 +316,20 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 )
 
     branch = policy.get("branch") or {}
+    commit_rules = policy.get("commits") or {}
     side = branch.get("side")
+    allows_direct = commit_rules.get("allow_direct_to_default")
+    allows_pr = commit_rules.get("allow_pr_to_default", True)
+
+    if not allows_pr and not allows_direct:
+        found.append(
+            Violation(
+                "error",
+                "commits.allow_pr_to_default",
+                "a repository must allow direct commits or pull requests to the default branch",
+            )
+        )
+
     if side not in ("short-lived", "long-lived", "none"):
         found.append(
             Violation(
@@ -330,34 +345,34 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "branch.long_lived", "must be a list of strings"))
 
     else:
-        if side == "long-lived" and not long_lived:
-            found.append(
-                Violation(
-                    "error",
-                    "branch.long_lived",
-                    'must name the branches agents work on when side = "long-lived"',
+        if allows_pr:
+            if side == "none":
+                found.append(
+                    Violation(
+                        "error",
+                        "branch.side",
+                        'a pull-request workflow needs a side branch; set '
+                        "commits.allow_pr_to_default = false for a trunk-only policy",
+                    )
                 )
-            )
 
-        if side in ("short-lived", "none") and long_lived:
-            found.append(
-                Violation(
-                    "error",
-                    "branch.long_lived",
-                    'only applies when side = "long-lived"',
+            if side == "long-lived" and not long_lived:
+                found.append(
+                    Violation(
+                        "error",
+                        "branch.long_lived",
+                        'must name the branches agents work on when side = "long-lived"',
+                    )
                 )
-            )
 
-        if side == "none" and not (policy.get("commits") or {}).get(
-            "allow_direct_to_default"
-        ):
-            found.append(
-                Violation(
-                    "error",
-                    "branch.side",
-                    'a trunk-only workflow must set commits.allow_direct_to_default = true',
+            if side == "short-lived" and long_lived:
+                found.append(
+                    Violation(
+                        "error",
+                        "branch.long_lived",
+                        'only applies when side = "long-lived"',
+                    )
                 )
-            )
 
         for name in long_lived:
             if not isinstance(name, str) or not BRANCH_NAME.match(name):
@@ -426,6 +441,9 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
     if not isinstance(commits.get("allow_direct_to_default"), bool):
         found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))
+
+    if not isinstance(commits.get("allow_pr_to_default"), bool):
+        found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
     prs = policy.get("prs") or {}
     if prs.get("title") not in ("commit_subject", "conventional", "free"):
