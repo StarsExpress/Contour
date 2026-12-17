@@ -1335,6 +1335,36 @@ class PullRequestTextTest(unittest.TestCase):
     def body(self) -> str:
         return "### Summary\nDid it.\n\n### Changes\n- one.\n"
 
+    def test_a_pr_title_scope_is_independent_of_the_commit_scope(self) -> None:
+        independent = policy.deep_merge(
+            self.policy_for(),
+            {"commits": {"scope": "forbid"}, "prs": {"scope": "allow"}},
+        )
+
+        self.assertEqual(
+            checks.check_pr_text("feat(api): added a thing.", self.body(), independent), []
+        )
+
+    def test_a_forbidden_pr_title_scope_is_enforced(self) -> None:
+        forbidden = policy.deep_merge(self.policy_for(), {"prs": {"scope": "forbid"}})
+
+        self.assertTrue(
+            errors(checks.check_pr_text("feat(api): added a thing.", self.body(), forbidden))
+        )
+        self.assertEqual(
+            checks.check_pr_text("feat: added a thing.", self.body(), forbidden), []
+        )
+
+    def test_a_required_pr_title_scope_is_enforced(self) -> None:
+        required = policy.deep_merge(self.policy_for(), {"prs": {"scope": "require"}})
+
+        self.assertTrue(
+            errors(checks.check_pr_text("feat: added a thing.", self.body(), required))
+        )
+        self.assertEqual(
+            checks.check_pr_text("feat(api): added a thing.", self.body(), required), []
+        )
+
     def test_a_conventional_title_survives_a_free_commit_policy(self) -> None:
         free = policy.deep_merge(
             self.policy_for(),

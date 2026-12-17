@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.9.0-blue)](https://github.com/StarsExpress/Contour/releases)
+[![Version](https://img.shields.io/badge/version-0.10.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -72,9 +72,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.9.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.10.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.9.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.10.0"
 ```
 
 > [!WARNING]
@@ -233,6 +233,7 @@ a silent default.
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
 | `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
+| `prs.scope` | `allow` | The same three-way rule for the pull-request title, independent of the commit rule. |
 | `add_period.commit_subject` | `"allow"` | `allow`, `forbid` or `require`; the same table covers `merge_subject`, `title`, `pr_paragraph`, `pr_quote` and `pr_bullet`. |
 | `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
 | `commits.allow_pr_to_default` | `true` | Whether pull requests may target the trunk; at least one of the two must be true. |

@@ -1,6 +1,6 @@
 {
   "name": "@contour/dsh-plugin-contour",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Contour - version-control conventions for DeepSeek Harness agents.",
   "type": "module",
