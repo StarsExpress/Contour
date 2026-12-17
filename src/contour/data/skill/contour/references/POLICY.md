@@ -95,7 +95,7 @@ pr_title = "allow"
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `mode` | `"in-repo"` | `in-repo`: the agent edits tracked files directly. `detached`: it edits a shadow copy in `dir`, and `contour work apply` copies the result back after a human has had a chance to edit first. |
-| `dir` | `".contour/work"` | Where the shadow copy lives: a path relative to the repository root, or an absolute directory outside it. A relative path may not use `..`; `work start` adds an inside-the-repository path to `.gitignore`. |
+| `dir` | `".contour/work"` | Where the shadow copy lives: a path relative to the repository root, or an absolute directory outside it. A relative path may not use `..`, and the value may not be `.`, `~`, `.git` or `.contour`. `work start` keeps an inside-the-repository path out of `git status` through `.git/info/exclude`. |
 
 An absolute `dir` outside the session workspace needs the sandbox's permission, which a policy file cannot grant itself: `contour work start` probes the directory and, when the write is denied, prints the `additionalWritableRoots` entry the human must add to their profile patch. Never work around that denial by choosing another directory.
 
