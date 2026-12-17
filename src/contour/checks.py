@@ -51,6 +51,17 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
+def has_head(root: Path) -> bool:
+    """Whether the repository has a commit to judge yet."""
+    try:
+        git(root, "rev-parse", "--verify", "--quiet", "HEAD")
+
+    except RuntimeError:
+        return False
+
+    return True
+
+
 def current_branch(root: Path) -> str:
     return git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
 

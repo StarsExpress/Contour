@@ -19,6 +19,7 @@ from .checks import (
     check_pr_text,
     commit_message,
     current_branch,
+    has_head,
     git,
     is_shallow,
     is_sync_merge,
@@ -495,13 +496,17 @@ def cmd_check(args: argparse.Namespace) -> int:
     branch = args.branch
     rev = args.commit
     checked: int | None = None
+    unborn = args.current and not has_head(root)
 
-    if args.current:
+    if args.current and not unborn:
         if branch is None:
             branch = current_branch(root)
 
         if rev is None:
             rev = "HEAD"
+
+    elif unborn:
+        checked = 0
 
     if branch:
         violations.extend(check_branch(branch, policy))
