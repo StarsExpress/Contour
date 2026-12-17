@@ -19,6 +19,7 @@ language = "en"
 format = "conventional"
 subject_max = 72
 body_required = ["why", "verification"]
+scope = "forbid"
 scopes = []
 allow_direct_to_default = false
 
