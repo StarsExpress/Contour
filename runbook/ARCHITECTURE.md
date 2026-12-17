@@ -27,7 +27,7 @@ flowchart LR
     end
     canonical["skill/contour/ — the only editable skill text"] -->|"sync_skill.py"| packageSkill
     canonical -->|"sync_skill.py"| bundleSkill["plugin/assets/skill/ — generated copy"]
-    canonical -->|"sync_skill.py"| repoSkill[".agents/skills/contour/ — generated copy"]
+    canonical -->|"sync_skill.py"| repoSkill[".agents/skill/contour/ — generated copy"]
     scripts -->|"builds and inspects"| shipped
     tests -->|"imports"| product
     tools -->|"runs scripts/check.py"| scripts
@@ -88,17 +88,20 @@ never rewrites history.
 - **`in-repo`** — the agent edits tracked files. Git sees every write.
 - **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
   `apply --confirm` copies it back, skipping any file the human changed since the base commit. The
-  compare is by blob, and `start` adds the directory to `.git/info/exclude` so it cannot appear in
-  `git status`.
+  compare is by blob against the recorded base commit, never the current `HEAD`, so a commit made after
+  `start` is not mistaken for an agent edit. Tracked dotfiles are editable and a symlink is left alone.
+  `start` keeps the directory out of `git status` through `.git/info/exclude` and records its state in
+  the git directory.
 
-`archive` is separate: a plain copy of the default branch, cleared and rewritten on `sync`, with
-guardrails that refuse a filesystem root, the home directory, a parent of it, or anything containing
-the repository.
+`archive` is separate: a plain copy of the default branch, cleared and rewritten on `sync`. Both
+commands wipe only a directory that is empty or carries Contour's `.contour-managed` marker, and both
+refuse a filesystem root, the home directory, the repository, anything inside `.git`, or anything that
+contains the repository.
 
 ## The Skill Copies
 
 `skill/contour/` holds `SKILL.md` and `references/`. `scripts/sync_skill.py` mirrors it into
-`src/contour/data/skill/`, `plugin/assets/skill/` and `.agents/skills/contour/`, and `--check` fails
+`src/contour/data/skill/`, `plugin/assets/skill/` and `.agents/skill/contour/`, and `--check` fails
 when a copy differs. The cover page's frontmatter description is the one the bundle registers, and
 `scripts/check_plugin.mjs` asserts that the bundled body and that description match the canonical
 file. Four copies exist because a package install, a repository checkout, a DSH bundle and the

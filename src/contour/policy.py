@@ -33,6 +33,7 @@ ADD_PERIOD_KEYS = (
     "pr_bullet",
 )
 PERIOD_VALUES = ("allow", "forbid", "require")
+FORBIDDEN_DIRECTORIES = {".", "~", ".git", ".contour"}
 DEFAULT_SUBJECTS = {
     "merge": "Merge branch '{source}' into {target}",
     "squash": "{title}",
@@ -543,6 +544,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
             )
         )
 
+    elif _forbidden_directory(directory):
+        found.append(
+            Violation(
+                "error",
+                "work.dir",
+                "must not be the repository root, the home directory, .git or .contour",
+            )
+        )
+
     archive = policy.get("archive") or {}
     if not isinstance(archive.get("enabled"), bool):
         found.append(Violation("error", "archive.enabled", "must be true or false"))
@@ -552,6 +562,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
     elif archive.get("enabled") and not str(archive.get("dir")).strip():
         found.append(Violation("error", "archive.dir", "must name a directory when enabled"))
+
+    elif archive.get("enabled") and _forbidden_directory(str(archive.get("dir"))):
+        found.append(
+            Violation(
+                "error",
+                "archive.dir",
+                "must not be the repository root, the home directory, .git or .contour",
+            )
+        )
 
     events = archive.get("events")
     if not _is_str_list(events) or not events:
@@ -579,6 +598,11 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         )
 
     return found
+
+
+def _forbidden_directory(value: str) -> bool:
+    """Whether a configured directory is one a wipe must never aim at."""
+    return (value.strip().rstrip("/") or ".") in FORBIDDEN_DIRECTORIES
 
 
 def _placeholders(template: str) -> set[str]:

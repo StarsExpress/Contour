@@ -486,16 +486,17 @@ def _show_plan(current: Plan, *, as_json: bool) -> None:
     _render_plan(current)
 
 
-def _write_plan(current: Plan, root: Path, policy: dict, *, mirror: bool) -> None:
-    apply(root, policy, mirror=mirror)
+def _write_plan(root: Path, policy: dict, *, mirror: bool) -> Plan:
+    applied = apply(root, policy, mirror=mirror)
 
-    for change in current.writable:
+    for change in applied.writable:
         print(f"{change.kind:<9} {change.path}")
 
-    for change in current.conflicts:
+    for change in applied.conflicts:
         print(f"skipped   {change.path}: {change.conflict}")
 
-    print(f"\n{len(current.writable)} applied, {len(current.conflicts)} skipped")
+    print(f"\n{len(applied.writable)} applied, {len(applied.conflicts)} skipped")
+    return applied
 
 
 def _work_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
@@ -507,19 +508,19 @@ def _work_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
         print("workspace removed; the repository was not touched")
         return 0
 
-    current = plan(root, policy)
-
     if args.work_command == "status":
-        _show_plan(current, as_json=args.json)
+        _show_plan(plan(root, policy), as_json=args.json)
         return 0
+
+    current = plan(root, policy, mirror=args.mirror)
 
     if not args.confirm:
         _show_plan(current, as_json=args.json)
         print("nothing written; re-run with --confirm once the user approves")
         return 3
 
-    _write_plan(current, root, policy, mirror=args.mirror)
-    return 1 if current.conflicts else 0
+    applied = _write_plan(root, policy, mirror=args.mirror)
+    return 1 if applied.conflicts else 0
 
 
 def cmd_archive(args: argparse.Namespace) -> int:

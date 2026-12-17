@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .checks import git
-from .work import WorkError, ensure_writable, git_bytes, tree_of
+from .work import MARKER, WorkError, ensure_writable, git_bytes, guard_wipe, mark, tree_of
 
 
 @dataclass(frozen=True)
@@ -72,33 +72,14 @@ def require_branch(root: Path, policy: dict) -> str:
         raise WorkError(f"cannot read the default branch {branch!r}: {error}") from error
 
 
-def guard(root: Path, target: Path) -> None:
-    """Refuse the handful of targets where a wipe would destroy more than an archive."""
-    resolved = target.resolve()
-    home = Path.home().resolve()
-    repository = root.resolve()
-
-    if resolved == Path(resolved.anchor):
-        raise WorkError(f"refusing to clear {resolved}: it is a filesystem root")
-
-    if resolved == home:
-        raise WorkError(f"refusing to clear {resolved}: it is the home directory")
-
-    if home == resolved or home.is_relative_to(resolved):
-        raise WorkError(f"refusing to clear {resolved}: it contains the home directory")
-
-    if resolved == repository:
-        raise WorkError(f"refusing to clear {resolved}: it is the repository itself")
-
-    if repository.is_relative_to(resolved):
-        raise WorkError(f"refusing to clear {resolved}: it contains the repository")
-
-
 def clear(target: Path) -> int:
     """Remove everything inside the directory, without following symlinks out of it."""
     removed = 0
 
     for entry in target.iterdir():
+        if entry.name == MARKER:
+            continue
+
         if entry.is_symlink() or entry.is_file():
             entry.unlink()
 
@@ -114,12 +95,12 @@ def sync(root: Path, policy: dict, *, dry_run: bool = False) -> SyncResult:
     """Clear the directory and unpack the default branch into it."""
     require_enabled(policy)
     target = archive_dir(policy)
-    guard(root, target)
+    guard_wipe(root, target)
     commit = require_branch(root, policy)
     branch = policy["branch"]["default"]
 
     ensure_writable(target)
-    present = len(list(target.iterdir()))
+    present = sum(1 for entry in target.iterdir() if entry.name != MARKER)
     archive = git_bytes(root, "archive", branch)
 
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
@@ -131,6 +112,7 @@ def sync(root: Path, policy: dict, *, dry_run: bool = False) -> SyncResult:
 
         removed = clear(target)
         tar.extractall(target, members=members, filter="data")
+        mark(target)
 
     return SyncResult(target, branch, commit, files, removed)
 
