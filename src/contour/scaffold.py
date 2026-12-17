@@ -178,11 +178,15 @@ def init(
     side: str | None = None,
     long_lived: list[str] | None = None,
     method: str | None = None,
+    direct: bool = False,
     force: bool = False,
     with_skill: bool = True,
     dry_run: bool = False,
 ) -> list[Report]:
     """Create the policy, the skill copies, the pull-request template and the agent pointers."""
+    if direct and (side or long_lived):
+        raise ValueError("a direct workflow has no side branch; drop --side and --long-lived")
+
     if side == "long-lived" and not long_lived:
         raise ValueError("a long-lived side needs at least one long-lived branch name")
 
@@ -199,6 +203,10 @@ def init(
     if method:
         policy["merges"]["method"] = method
         policy["merges"]["message_subject"] = default_subject(method)
+
+    if direct:
+        policy["branch"]["side"] = "none"
+        policy["commits"]["allow_direct_to_default"] = True
 
     reports: list[Report] = []
     policy_file = policy_path(root)

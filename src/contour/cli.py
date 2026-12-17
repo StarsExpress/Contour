@@ -65,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--side", choices=("short-lived", "long-lived"), help="side-branch lifecycle"
     )
     scaffold.add_argument(
+        "--direct",
+        action="store_true",
+        help="commit straight to the trunk; writes no side-branch settings",
+    )
+
+    scaffold.add_argument(
         "--long-lived",
         action="append",
         metavar="NAME",
@@ -275,6 +281,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
+    if args.direct and (args.side or args.long_lived):
+        print(
+            "contour: --direct has no side branch; drop --side and --long-lived",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.side == "long-lived" and not args.long_lived:
         print(
             "contour: --side long-lived needs at least one --long-lived NAME",
@@ -288,6 +301,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         side=args.side,
         long_lived=args.long_lived,
         method=args.method,
+        direct=args.direct,
         force=args.force,
         with_skill=not args.no_skill,
         dry_run=args.dry_run,

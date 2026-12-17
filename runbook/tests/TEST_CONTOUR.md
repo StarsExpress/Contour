@@ -29,7 +29,8 @@ The three groups worth knowing:
   CI surface is here too: `--policy-ref` reads a revision, a sync merge owes no body, and a squash
   subject drops GitHub's ` (#n)` before the title is judged, and a conventional title survives a free
   commit policy. A ref without a policy falls back to the defaults with a warning, while an unknown
-  ref still exits 2. The Claude Code manifest names the product version and points at
+  ref still exits 2. A trunk-only policy is here too: `init --direct` writes `side = "none"` and an
+  allowed direct commit, and the contradiction is an error. The Claude Code manifest names the product version and points at
   `skills/contour/`, and `init` writes `.claude/skills/` with a `CLAUDE.md` block. The exit codes live here too: 2 for a check that cannot run, 1 for a
   violation, 3 for a write that needs `--confirm`.
 
