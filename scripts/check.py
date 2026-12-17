@@ -18,11 +18,11 @@ from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL_IN_WHEEL = (
-    "contour/data/skill/contour/SKILL.md",
-    "contour/data/skill/contour/references/POLICY.md",
-    "contour/data/skill/contour/references/FORMATS.md",
-    "contour/data/skill/contour/references/policy.toml",
+SKILL_SOURCE = ROOT / "skills" / "contour"
+SKILL_IN_WHEEL = tuple(
+    "contour/data/skill/contour/" + path.relative_to(SKILL_SOURCE).as_posix()
+    for path in sorted(SKILL_SOURCE.rglob("*"))
+    if path.is_file()
 )
 DEV_ONLY_IN_WHEEL = ("tools/", "runbook/")
 

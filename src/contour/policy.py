@@ -99,22 +99,9 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTION_KEYS = {
-    "branch": ("default", "side", "long_lived", "naming", "types"),
-    "commits": (
-        "language",
-        "format",
-        "subject_max",
-        "body_required",
-        "scopes",
-        "allow_direct_to_default",
-        "allow_pr_to_default",
-    ),
-    "prs": ("base", "title", "body_sections"),
-    "merges": ("method", "where", "message_subject", "message_body_required", "agent_may_merge"),
-    "add_period": ADD_PERIOD_KEYS,
-    "sync": ("strategy", "cadence", "after_merge"),
-    "work": ("mode", "dir"),
-    "archive": ("enabled", "dir", "events"),
+    section: frozenset(values)
+    for section, values in DEFAULTS.items()
+    if isinstance(values, dict)
 }
 
 
