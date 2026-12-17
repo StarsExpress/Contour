@@ -34,6 +34,7 @@ ADD_PERIOD_KEYS = (
 )
 PERIOD_VALUES = ("allow", "forbid", "require")
 FORBIDDEN_DIRECTORIES = {".", "~", ".git", ".contour"}
+LANGUAGES = ("en", "zh-Hant", "mixed")
 DEFAULT_SUBJECTS = {
     "merge": "Merge branch '{source}' into {target}",
     "squash": "{title}",
@@ -146,14 +147,25 @@ def policy_path(root: Path) -> Path:
     return root / POLICY_RELATIVE
 
 
+class PolicyError(RuntimeError):
+    """The policy file cannot be read or parsed."""
+
+
 def read_raw(root: Path) -> dict[str, Any] | None:
     """Read the policy file, or ``None`` when the repository has no policy."""
     path = policy_path(root)
     if not path.is_file():
         return None
 
-    with path.open("rb") as handle:
-        return tomllib.load(handle)
+    try:
+        with path.open("rb") as handle:
+            return tomllib.load(handle)
+
+    except tomllib.TOMLDecodeError as error:
+        raise PolicyError(f"{path}: {error}") from error
+
+    except OSError as error:
+        raise PolicyError(f"{path}: {error}") from error
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -257,6 +269,17 @@ def _is_str_list(value: Any) -> bool:
 def validate(policy: dict[str, Any]) -> list[Violation]:
     """Return every structural and semantic problem in *policy*."""
     found: list[Violation] = []
+    expected = {"contour", *_SECTION_KEYS}
+
+    for key in policy:
+        if key not in expected:
+            found.append(
+                Violation(
+                    "error",
+                    key,
+                    "unknown table or key; accepted: " + ", ".join(sorted(expected)),
+                )
+            )
 
     version = policy.get("contour")
     if version != SCHEMA_VERSION:
@@ -369,6 +392,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     scopes = commits.get("scopes")
     if scopes is not None and not _is_str_list(scopes):
         found.append(Violation("error", "commits.scopes", "must be a list of strings"))
+
+    if commits.get("language") not in LANGUAGES:
+        found.append(
+            Violation(
+                "error",
+                "commits.language",
+                'must be "en", "zh-Hant" or "mixed"',
+            )
+        )
 
     if not isinstance(commits.get("allow_direct_to_default"), bool):
         found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))

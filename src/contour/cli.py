@@ -24,7 +24,15 @@ from .checks import (
     range_commits,
     sync_state,
 )
-from .policy import Violation, find_repo_root, load, policy_path, read_raw, validate
+from .policy import (
+    PolicyError,
+    Violation,
+    find_repo_root,
+    load,
+    policy_path,
+    read_raw,
+    validate,
+)
 from .scaffold import init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
 
@@ -143,6 +151,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _policy(root: Path) -> dict | None:
+    """Load the policy, printing a broken file instead of raising."""
+    try:
+        return load(root)
+
+    except PolicyError as error:
+        print(f"contour: {error}", file=sys.stderr)
+        return None
+
+
 def _root(args: argparse.Namespace) -> Path | None:
     if args.root:
         return args.root.resolve()
@@ -243,7 +261,13 @@ def cmd_check(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
-    raw = read_raw(root)
+    try:
+        raw = read_raw(root)
+        policy = load(root)
+
+    except PolicyError as error:
+        print(f"contour: {error}", file=sys.stderr)
+        return 2
 
     if raw is None:
         print(
@@ -252,8 +276,17 @@ def cmd_check(args: argparse.Namespace) -> int:
         )
         return 2
 
-    policy = load(root)
-    violations = validate(policy)
+    findings = validate(policy)
+    errors = [item for item in findings if item.level == "error"]
+
+    if errors:
+        for item in findings:
+            print(item.render())
+
+        print(f"\n{len(errors)} error(s), {len(findings) - len(errors)} warning(s)")
+        return 2
+
+    violations = findings
     declared = (raw or {}).get("merges") or {}
     contoured = root / ".contour"
 
@@ -304,7 +337,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             return 2
 
         if not args.kind:
-            print("contour: --message needs --as commit or --as merge", file=sys.stderr)
+            print("contour: --message needs --as commit, merge or pr", file=sys.stderr)
             return 2
 
         try:
@@ -403,8 +436,23 @@ def cmd_show(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
-    raw = read_raw(root)
-    policy = load(root)
+    try:
+        raw = read_raw(root)
+        policy = load(root)
+
+    except PolicyError as error:
+        print(f"contour: {error}", file=sys.stderr)
+        return 2
+
+    findings = validate(policy)
+    errors = [item for item in findings if item.level == "error"]
+
+    if errors:
+        for item in findings:
+            print(item.render(), file=sys.stderr)
+
+        return 2
+
     if args.json:
         payload = {
             "root": str(root),
@@ -462,7 +510,10 @@ def cmd_work(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
-    policy = load(root)
+    policy = _policy(root)
+    if policy is None:
+        return 2
+
     try:
         return _work_action(args, root, policy)
 
@@ -529,7 +580,10 @@ def cmd_archive(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
-    policy = load(root)
+    policy = _policy(root)
+    if policy is None:
+        return 2
+
     try:
         return _archive_action(args, root, policy)
 
