@@ -30,7 +30,8 @@ The three groups worth knowing:
   subject drops GitHub's ` (#n)` before the title is judged, and a conventional title survives a free
   commit policy. A ref without a policy falls back to the defaults with a warning, while an unknown
   ref still exits 2. A trunk-only policy is here too: `init --direct` writes `side = "none"` and an
-  allowed direct commit, a repository must allow one landing path, and a pull-request workflow
+  allowed direct commit, `--only-policy` writes one file, and the shipped formats example passes the
+  defaults. A repository must allow one landing path, and a pull-request workflow
   rejects `side = "none"`. An unborn HEAD is here too: `--current` is clean with `checked 0 commit(s)`,
   while `--commit HEAD` still exits 2. The Claude Code manifest names the product version and points at
   `skills/contour/`, and `init` writes `.claude/skills/` with a `CLAUDE.md` block. The exit codes live here too: 2 for a check that cannot run, 1 for a

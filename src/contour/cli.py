@@ -89,7 +89,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     scaffold.add_argument(
-        "--no-skill", action="store_true", help="do not write .agents/skills/contour"
+        "--no-skill", action="store_true", help="do not write the repository skill copies"
+    )
+    scaffold.add_argument(
+        "--no-template", action="store_true", help="do not write the pull-request template"
+    )
+    scaffold.add_argument(
+        "--no-agents", action="store_true", help="do not touch AGENTS.md or CLAUDE.md"
+    )
+    scaffold.add_argument(
+        "--only-policy", action="store_true", help="write only .contour/policy.toml"
     )
     scaffold.add_argument(
         "--dry-run", action="store_true", help="report what would change without writing"
@@ -297,7 +306,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         method=args.method,
         direct=args.direct,
         force=args.force,
-        with_skill=not args.no_skill,
+        with_skill=not (args.no_skill or args.only_policy),
+        with_template=not (args.no_template or args.only_policy),
+        with_agents=not (args.no_agents or args.only_policy),
         dry_run=args.dry_run,
     )
     for report in reports:
@@ -307,6 +318,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     print(f"\n{created} file(s) created under {root}")
     if not args.dry_run:
         print("next: edit .contour/policy.toml, then run `contour check`")
+        print("optional: write .contour/FORMATS.md to override the shipped examples")
 
     return 0
 

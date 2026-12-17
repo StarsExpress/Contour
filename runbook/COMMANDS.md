@@ -30,6 +30,8 @@ Blusher.
 PYTHONPATH=src python3 -m contour init                       # short-lived side branches
 PYTHONPATH=src python3 -m contour init --side long-lived --long-lived dev
 contour init --direct                    # allow commits on the trunk; side and PR settings unchanged
+contour init --only-policy               # write only .contour/policy.toml
+contour init --no-template --no-agents   # skip the PR template and the agent pointers
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 

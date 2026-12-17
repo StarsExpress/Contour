@@ -59,14 +59,14 @@ pull-request title.
 ## Pull request
 
 ```
-Title: feat(contour): validate commit messages against the repository policy
+feat(contour): validate commit messages against the repository policy
 
 ### Why
 Agents were inventing their own commit style per session, so history read
 differently depending on who wrote it. The repository had conventions but no
 place to state them that both humans and agents read.
 
-### What changed
+### What
 - Add `.contour/policy.toml` as the single source of truth for VCS conventions
 - Add `contour check` so CI and agents validate against the same rules
 - Ship a `contour` skill that loads the policy before the first commit
@@ -81,7 +81,8 @@ Policy files are new, so no repository changes behaviour until it adds one.
 Rollback is reverting the commit; the CLI has no runtime side effects.
 ```
 
-`What changed` is intent, not inventory. If a bullet would be obvious from the diff, drop it.
+The first line is the title and everything after it is the body. `What` is intent, not inventory.
+If a bullet would be obvious from the diff, drop it.
 
 ## Branch names
 
