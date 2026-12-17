@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .policy import Violation, parse_template
+from .policy import COMMIT_SECTIONS, MERGE_SECTIONS, Violation, parse_template
 
 CONVENTIONAL = re.compile(
     r"^(?P<type>[a-z][a-z0-9]*)(?:\((?P<scope>[^()\s]+)\))?!?: "
@@ -25,6 +25,7 @@ HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
 FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
 BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
+LABEL_SEPARATOR = re.compile(r"[ _-]+")
 HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
 LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
 SECTION_LABEL = re.compile(
@@ -372,18 +373,40 @@ def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
 
 
 def _normalize_label(label: str) -> str:
-    """A section name in the form the policy uses."""
-    return label.strip().lower().replace(" ", "_")
+    """A section name in one spelling: lowercase, spaces and underscores joined to hyphens."""
+    return LABEL_SEPARATOR.sub("-", label.strip().lower())
 
 
-def _section_contents(body: str, labels: list[str]) -> dict[str, list[str]]:
-    """The lines under each section the body opens, keyed the way the policy writes it."""
+def _section_contents(
+    body: str,
+    labels: list[str],
+    *,
+    headings: bool = True,
+    vocabulary: tuple[str, ...] | None = None,
+) -> dict[str, list[str]]:
+    """The lines under each required section; a fenced block never opens one."""
     wanted = {_normalize_label(label) for label in labels}
+    known = {_normalize_label(label) for label in (vocabulary or labels)}
     contents: dict[str, list[str]] = {}
     current: str | None = None
+    fenced = False
 
     for line in body.splitlines():
-        heading = HEADING_HEAD.match(line)
+        if FENCE_LINE.match(line):
+            fenced = not fenced
+
+            if current is not None:
+                contents[current].append(line)
+
+            continue
+
+        if fenced:
+            if current is not None:
+                contents[current].append(line)
+
+            continue
+
+        heading = HEADING_HEAD.match(line) if headings else None
 
         if heading:
             key = _normalize_label(heading.group("name"))
@@ -399,9 +422,11 @@ def _section_contents(body: str, labels: list[str]) -> dict[str, list[str]]:
         if label:
             key = _normalize_label(label.group("name"))
 
-            if key in wanted:
-                current = key
-                contents.setdefault(key, []).append(label.group("rest"))
+            if key in known:
+                current = key if key in wanted else None
+
+                if current is not None:
+                    contents.setdefault(current, []).append(label.group("rest"))
 
                 continue
 
@@ -438,8 +463,15 @@ def _has_text(lines: list[str]) -> bool:
     return False
 
 
-def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]:
-    """Required pull-request sections, each written as a heading or ``Label:`` and holding text."""
+def _check_sections(
+    body: str,
+    labels: list[str],
+    where: str,
+    *,
+    headings: bool = True,
+    vocabulary: tuple[str, ...] | None = None,
+) -> list[Violation]:
+    """Required sections, each written as a heading or ``Label:`` and holding text."""
     if not labels:
         return []
 
@@ -452,7 +484,7 @@ def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]
             )
         ]
 
-    contents = _section_contents(body, labels)
+    contents = _section_contents(body, labels, headings=headings, vocabulary=vocabulary)
     found: list[Violation] = []
 
     for label in labels:
@@ -470,24 +502,10 @@ def _check_sections(body: str, labels: list[str], where: str) -> list[Violation]
 
 
 def _check_body(body: str, required: list[str], where: str) -> list[Violation]:
-    if not required:
-        return []
+    """Required commit or merge sections, written as ``Label:`` and holding text."""
+    vocabulary = MERGE_SECTIONS if where == "merge" else COMMIT_SECTIONS
 
-    if not body:
-        return [
-            Violation(
-                "error",
-                f"{where}.body",
-                f"missing body; required sections: {', '.join(label + ':' for label in required)}",
-            )
-        ]
-
-    present = {label.lower().replace(" ", "_") for label in SECTION_LABEL.findall(body)}
-    return [
-        Violation("error", f"{where}.body", f'missing required section "{label}:"')
-        for label in required
-        if label.lower() not in present
-    ]
+    return _check_sections(body, required, where, headings=False, vocabulary=vocabulary)
 
 
 def _check_language(subject: str, body: str, language: str) -> list[Violation]:
