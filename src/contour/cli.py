@@ -218,11 +218,26 @@ def _read_ref(root: Path, ref: str) -> dict | None:
         raise PolicyError(f"{ref}:{POLICY_RELATIVE}: {error}") from error
 
 
-def _load(root: Path, ref: str | None = None) -> tuple[dict, dict | None]:
-    """The effective policy and its raw document, from the working tree or a revision."""
+def _load(
+    root: Path, ref: str | None = None
+) -> tuple[dict, dict | None, bool]:
+    """The policy, its raw document, and whether the working tree stood in for a missing one."""
     raw = read_raw(root) if ref is None else _read_ref(root, ref)
+    adopted = False
 
-    return build_policy(raw), raw
+    if ref is not None and raw is None:
+        fallback = read_raw(root)
+
+        if fallback is not None:
+            print(
+                f"warning: {ref} has no {POLICY_RELATIVE}; "
+                "using the working tree for this adoption",
+                file=sys.stderr,
+            )
+            raw = fallback
+            adopted = True
+
+    return build_policy(raw), raw, adopted
 
 
 def _root(args: argparse.Namespace) -> Path | None:
@@ -326,7 +341,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 def _check_policy(root: Path, args: argparse.Namespace) -> tuple[dict, dict | None] | None:
     """Load the policy for a check, printing what makes it unusable."""
     try:
-        policy, raw = _load(root, args.policy_ref)
+        policy, raw, _ = _load(root, args.policy_ref)
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
@@ -551,7 +566,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        policy, raw = _load(root, args.policy_ref)
+        policy, raw, adopted = _load(root, args.policy_ref)
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
@@ -587,8 +602,14 @@ def cmd_show(args: argparse.Namespace) -> int:
         if args.policy_ref is None
         else Path(f"{args.policy_ref}:{POLICY_RELATIVE.as_posix()}")
     )
+    if adopted:
+        suffix = " (missing; the working tree was used for this adoption)"
+
+    else:
+        suffix = "" if raw is not None else " (missing; defaults applied)"
+
     print(f"root:   {root}")
-    print(f"policy: {source}" + ("" if raw is not None else " (missing; defaults applied)"))
+    print(f"policy: {source}{suffix}")
     print()
     for section, values in policy.items():
         if isinstance(values, dict):

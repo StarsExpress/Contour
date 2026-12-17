@@ -28,8 +28,8 @@ The three groups worth knowing:
   hyphenated label, an empty commit section fails, and a label inside a fence does not count. The
   CI surface is here too: `--policy-ref` reads a revision, a sync merge owes no body, and a squash
   subject drops GitHub's ` (#n)` before the title is judged, and a conventional title survives a free
-  commit policy. A ref without a policy falls back to the defaults with a warning, while an unknown
-  ref still exits 2. A trunk-only policy is here too: `init --direct` writes `side = "none"` and an
+  commit policy. A ref without a policy uses the working tree for one adoption and then the defaults,
+  while an unknown ref still exits 2. A merge body is optional by default. A trunk-only policy is here too: `init --direct` writes `side = "none"` and an
   allowed direct commit, `--only-policy` writes one file, and the shipped formats example passes the
   defaults. A repository must allow one landing path, and a pull-request workflow
   rejects `side = "none"`. An unborn HEAD is here too: `--current` is clean with `checked 0 commit(s)`,

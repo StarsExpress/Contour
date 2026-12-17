@@ -70,7 +70,7 @@ DEFAULTS: dict[str, Any] = {
         "method": "merge",
         "where": "github",
         "message_subject": "Merge branch '{source}' into {target}",
-        "message_body_required": ["what", "why_now"],
+        "message_body_required": [],
         "agent_may_merge": "never",
     },
     "add_period": {
