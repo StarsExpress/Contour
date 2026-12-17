@@ -162,6 +162,9 @@ so the branch cannot relax the rule it is judged by:
     PR_BODY: ${{ github.event.pull_request.body }}
 ```
 
+If the base commit has no `.contour/policy.toml` yet, `--policy-ref` falls back to the built-in
+defaults and says so, so the first pull request that adopts Contour still runs.
+
 `fetch-depth: 0` is what makes the base commit readable; the title and body go through `env`, never
 pasted into a `run:` line, because a pull request title is attacker-controlled text. From a source
 checkout, prefix each command with `PYTHONPATH=src`. `.github/workflows/ci.yml` runs this recipe on

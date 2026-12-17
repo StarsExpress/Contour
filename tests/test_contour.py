@@ -75,6 +75,22 @@ class DefaultPolicyTest(unittest.TestCase):
             )
             self.assertTrue(errors(policy.validate(broken)), value)
 
+    def test_a_trunk_only_workflow_must_allow_direct_commits(self) -> None:
+        broken = policy.deep_merge(policy.DEFAULTS, {"branch": {"side": "none"}})
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_trunk_only_workflow_has_no_long_lived_branch(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "branch": {"side": "none", "long_lived": ["dev"]},
+                "commits": {"allow_direct_to_default": True},
+            },
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
     def test_work_dir_cannot_escape_with_a_relative_path(self) -> None:
         broken = policy.deep_merge(policy.DEFAULTS, {"work": {"dir": "../outside"}})
         self.assertTrue(errors(policy.validate(broken)))
@@ -403,6 +419,17 @@ class InitTest(unittest.TestCase):
             claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(claude.count(scaffold.CLAUDE_BEGIN), 1)
 
+    def test_init_direct_writes_a_trunk_only_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, direct=True)
+            effective = policy.load(root)
+
+            self.assertEqual(effective["branch"]["side"], "none")
+            self.assertTrue(effective["commits"]["allow_direct_to_default"])
+            self.assertEqual(policy.validate(effective), [])
+
     def test_pr_template_follows_the_policy(self) -> None:
         rendered = scaffold.render_pr_template(policy.load(Path("/nonexistent")))
         for title in ("## Why", "## What", "## Verification", "## Risk"):
@@ -466,6 +493,30 @@ class PolicyRefTest(unittest.TestCase):
 
     def test_an_unknown_ref_exits_two(self) -> None:
         self.assertEqual(self.run_check("--policy-ref", "nope"), 2)
+
+    def test_a_revision_without_a_policy_uses_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder).resolve()
+
+            subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Test"], check=True
+            )
+
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", "seed"],
+                check=True,
+            )
+            errors = io.StringIO()
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                code = cli.main(["--root", str(root), "check", "--policy-ref", "HEAD"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("using built-in defaults", errors.getvalue())
 
 
 class SectionLabelTest(unittest.TestCase):

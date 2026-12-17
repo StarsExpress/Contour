@@ -65,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--side", choices=("short-lived", "long-lived"), help="side-branch lifecycle"
     )
     scaffold.add_argument(
+        "--direct",
+        action="store_true",
+        help="commit straight to the trunk; writes no side-branch settings",
+    )
+
+    scaffold.add_argument(
         "--long-lived",
         action="append",
         metavar="NAME",
@@ -181,13 +187,19 @@ def _policy(root: Path, ref: str | None = None) -> dict | None:
         return None
 
 
-def _read_ref(root: Path, ref: str) -> dict:
-    """Read the policy from a revision, for a check that must not trust the working tree."""
+def _read_ref(root: Path, ref: str) -> dict | None:
+    """Read the policy from a revision, or ``None`` when that revision has no policy file."""
+    try:
+        git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+
+    except RuntimeError as error:
+        raise PolicyError(f"unknown revision {ref!r}") from error
+
     try:
         text = git(root, "show", f"{ref}:{POLICY_RELATIVE.as_posix()}")
 
-    except RuntimeError as error:
-        raise PolicyError(f"cannot read {POLICY_RELATIVE} at {ref}: {error}") from error
+    except RuntimeError:
+        return None
 
     try:
         return tomllib.loads(text)
@@ -269,6 +281,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
+    if args.direct and (args.side or args.long_lived):
+        print(
+            "contour: --direct has no side branch; drop --side and --long-lived",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.side == "long-lived" and not args.long_lived:
         print(
             "contour: --side long-lived needs at least one --long-lived NAME",
@@ -282,6 +301,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         side=args.side,
         long_lived=args.long_lived,
         method=args.method,
+        direct=args.direct,
         force=args.force,
         with_skill=not args.no_skill,
         dry_run=args.dry_run,
@@ -310,12 +330,18 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"contour: {error}", file=sys.stderr)
         return 2
 
-    if raw is None:
+    if raw is None and args.policy_ref is None:
         print(
             f"contour: no policy at {policy_path(root)}; run `contour init` to create one",
             file=sys.stderr,
         )
         return 2
+
+    if raw is None:
+        print(
+            f"warning: {args.policy_ref} has no {POLICY_RELATIVE}; using built-in defaults",
+            file=sys.stderr,
+        )
 
     findings = validate(policy)
     errors = [item for item in findings if item.level == "error"]
@@ -483,6 +509,12 @@ def cmd_show(args: argparse.Namespace) -> int:
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
         return 2
+
+    if args.policy_ref is not None and raw is None:
+        print(
+            f"warning: {args.policy_ref} has no {POLICY_RELATIVE}; using built-in defaults",
+            file=sys.stderr,
+        )
 
     findings = validate(policy)
     errors = [item for item in findings if item.level == "error"]

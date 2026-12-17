@@ -315,8 +315,14 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
 
     branch = policy.get("branch") or {}
     side = branch.get("side")
-    if side not in ("short-lived", "long-lived"):
-        found.append(Violation("error", "branch.side", 'must be "short-lived" or "long-lived"'))
+    if side not in ("short-lived", "long-lived", "none"):
+        found.append(
+            Violation(
+                "error",
+                "branch.side",
+                'must be "short-lived", "long-lived" or "none"',
+            )
+        )
 
     long_lived = branch.get("long_lived", [])
 
@@ -333,12 +339,23 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 )
             )
 
-        if side == "short-lived" and long_lived:
+        if side in ("short-lived", "none") and long_lived:
             found.append(
                 Violation(
                     "error",
                     "branch.long_lived",
                     'only applies when side = "long-lived"',
+                )
+            )
+
+        if side == "none" and not (policy.get("commits") or {}).get(
+            "allow_direct_to_default"
+        ):
+            found.append(
+                Violation(
+                    "error",
+                    "branch.side",
+                    'a trunk-only workflow must set commits.allow_direct_to_default = true',
                 )
             )
 
