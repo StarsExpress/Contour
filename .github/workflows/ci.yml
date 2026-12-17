@@ -30,3 +30,29 @@ jobs:
 
       - name: Run checks
         run: python scripts/check.py
+
+  contour:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the history, the branch and the pull request text
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > pr.txt
+          export PYTHONPATH=src
+          python -m contour check --policy-ref "$BASE_SHA" --commit "$BASE_SHA..$HEAD_SHA" --strict
+          python -m contour check --policy-ref "$BASE_SHA" --branch "$HEAD_REF" --strict
+          python -m contour check --policy-ref "$BASE_SHA" --message pr.txt --as pr --strict

@@ -26,6 +26,7 @@ FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
 BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
 LABEL_SEPARATOR = re.compile(r"[ _-]+")
+TITLE_SUFFIX = re.compile(r" \(#\d+\)$")
 HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
 LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
 SECTION_LABEL = re.compile(
@@ -194,7 +195,10 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
 
 def is_sync_merge(subject: str, policy: dict[str, Any]) -> bool:
     """A merge git generated to bring the default branch into another branch."""
-    return subject.startswith(f"Merge branch '{policy['branch']['default']}' into ")
+    default = re.escape(policy["branch"]["default"])
+    pattern = rf"^Merge (?:remote-tracking )?branch '(?:[^']*/)?{default}' into "
+
+    return bool(re.match(pattern, subject))
 
 
 def check_commit(
@@ -663,7 +667,7 @@ def check_merge_message(
             )
 
         elif "title" in pattern.groupindex:
-            title = match.group("title")
+            title = TITLE_SUFFIX.sub("", match.group("title"))
             found.extend(_check_commit_subject(title, policy, period_key="title"))
 
     periods = policy["add_period"]
@@ -671,7 +675,10 @@ def check_merge_message(
     if method == "merge" or sync:
         found.extend(_period_violations(subject, periods["merge_subject"], "merge.subject"))
 
-    if method == "squash" and not sync:
+    if sync:
+        return found
+
+    if method == "squash":
         found.extend(_check_sections(body, policy["prs"]["body_sections"], "squash"))
         found.extend(_body_period(body, periods))
 

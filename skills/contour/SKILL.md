@@ -80,8 +80,17 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
   - `"never"` (or `false`) — stop at the pull request and say it is ready. Do not merge it, do not self-approve, and do not report it as merged.
   - `"on_request"` — stop the same way, and merge only the pull request the user names (number or URL) and explicitly asks you to merge in this session. Never merge a different one, never merge unasked, and never treat "looks good" as an instruction.
   - `"always"` (or `true`) — merge when the checks are green and the policy message is ready.
-- `merges.where = "local"` — merge locally with `git merge --no-ff <source>` and the policy message.
-- `merges.where = "github"` — `gh pr merge <n> --merge --subject "<subject>" --body "<body>"` keeps the message under policy control. When `merges.message_subject` contains `{pr_number}`, put the pull request's number there. The web button uses GitHub's own wording, which no file in this repository can govern; when the message matters, use the CLI.
+
+How a change lands, by method and place:
+
+| `merges.method` | `merges.where = "github"` | `merges.where = "local"` |
+|---|---|---|
+| `merge` | `gh pr merge <n> --merge --subject "<subject>" --body "<body>"` | `git merge --no-ff <source> -m "<subject>" -m "<body>"` |
+| `squash` | `gh pr merge <n> --squash --subject "<subject>" --body "<body>"` | `git merge --squash <source>` then `git commit -m "<subject>" -m "<body>"` |
+| `rebase` | `gh pr merge <n> --rebase` | `git rebase <target>` |
+
+The CLI flags keep the landing message under policy control; the web button uses GitHub's own wording, which no file in this repository can govern. When the message matters, use the CLI. Under `rebase` there is no landing message to write, and each replayed commit is judged by the `commits` rules.
+
 - `branch.side = "short-lived"` — delete the branch once merged (`gh pr merge --delete-branch`, or `git branch -d`), and remove any worktree created for it.
 - `sync.after_merge = "fast-forward"` (the default) — as soon as the merge lands, fast-forward the long-lived branch to the default branch's new HEAD: `git switch <long-lived>`, `git merge --ff-only origin/<default>`, `git push origin <long-lived>`. Never use a merge commit or a force push here; if `--ff-only` refuses, stop and report the divergence instead of resolving it yourself. `contour check --sync` reports a branch that still lags the default branch, so run it after the push. With `"none"`, leaving the branch behind is allowed.
 - Check the merge message before you use it: write it to a file and run `contour check --message <file> --as merge`, then pass the same text to `gh pr merge --subject --body` or `git merge -m`. Under `method = "squash"` the subject defaults to the pull-request title and the body is the pull-request body (`prs.body_sections`); under `merge` the body is `merges.message_body_required`; `rebase` writes no merge message, so there is nothing to check.

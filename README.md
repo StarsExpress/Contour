@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.4.0-blue)](https://github.com/StarsExpress/Contour/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -64,9 +64,9 @@ Three installs are supported, and nothing else.
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.4.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.5.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.4.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.5.0"
 ```
 
 > [!WARNING]
@@ -131,6 +131,33 @@ For a range, every finding starts with the short hash of the commit it belongs t
 
 Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
 step; start without it and turn it on once the repository is clean.
+
+### In CI
+
+A pull-request job can judge only what the pull request adds, and read the policy from the base commit
+so the branch cannot relax the rule it is judged by:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: |
+    printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > pr.txt
+    contour check --policy-ref "$BASE_SHA" --commit "$BASE_SHA..$HEAD_SHA" --strict
+    contour check --policy-ref "$BASE_SHA" --branch "$HEAD_REF" --strict
+    contour check --policy-ref "$BASE_SHA" --message pr.txt --as pr --strict
+  env:
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    HEAD_REF: ${{ github.head_ref }}
+    PR_TITLE: ${{ github.event.pull_request.title }}
+    PR_BODY: ${{ github.event.pull_request.body }}
+```
+
+`fetch-depth: 0` is what makes the base commit readable; the title and body go through `env`, never
+pasted into a `run:` line, because a pull request title is attacker-controlled text. From a source
+checkout, prefix each command with `PYTHONPATH=src`. `.github/workflows/ci.yml` runs this recipe on
+every pull request.
 
 ### Where an agent works
 

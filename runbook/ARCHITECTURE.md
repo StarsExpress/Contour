@@ -45,7 +45,9 @@ flowchart LR
 Every command that judges something starts the same way: find the repository root, read
 `.contour/policy.toml` from it, merge the file over the built-in defaults, validate the result, then
 apply it. A policy with an error ends the run with exit 2 before anything else is judged; a file that
-is not valid TOML is one line on stderr, not a traceback.
+is not valid TOML is one line on stderr, not a traceback. `--policy-ref REV` reads the policy from
+that revision instead of the working tree, which is how a CI job keeps a pull request from relaxing
+the rule it is judged by.
 
 ```mermaid
 flowchart TD
