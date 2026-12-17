@@ -47,7 +47,7 @@ Each key is `"allow"` (default), `"forbid"` or `"require"`, and a check reports 
 | --- | --- |
 | `commit_subject` | An ordinary commit subject. |
 | `merge_subject` | A merge or sync merge subject, on top of its template. |
-| `title` | The text `{title}` captured from a landing template. |
+| `title` | The text `{title}` captured from a landing template; a trailing ` (#<n>)` GitHub adds to a squash subject is ignored. |
 | `pr_title` | The pull-request title. |
 | `pr_paragraph` | Each prose paragraph of a squash body. |
 | `pr_quote` | Each block quote of a squash body. |

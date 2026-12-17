@@ -57,6 +57,7 @@ PYTHONPATH=src python3 -m contour check --branch feat/runbook
 PYTHONPATH=src python3 -m contour check --commit origin/main..HEAD --strict
 PYTHONPATH=src python3 -m contour check --commit HEAD --json
 PYTHONPATH=src python3 -m contour check --sync          # long-lived branches can fast-forward
+PYTHONPATH=src python3 -m contour check --policy-ref origin/main --commit origin/main..HEAD
 PYTHONPATH=src python3 -m contour check --message draft.txt --as commit
 PYTHONPATH=src python3 -m contour check --message merge.txt --as merge
 ```

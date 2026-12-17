@@ -251,9 +251,8 @@ def default_subject(method: str) -> str:
     return DEFAULT_SUBJECTS.get(method, DEFAULT_SUBJECTS["merge"])
 
 
-def load(root: Path) -> dict[str, Any]:
-    """Return the effective policy: file values merged over defaults."""
-    raw = read_raw(root)
+def build_policy(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """The effective policy for one document: defaults, the file, then the method default."""
     merged = deep_merge(DEFAULTS, raw or {})
     declared = (raw or {}).get("merges") or {}
 
@@ -261,6 +260,11 @@ def load(root: Path) -> dict[str, Any]:
         merged["merges"]["message_subject"] = default_subject(merged["merges"]["method"])
 
     return merged
+
+
+def load(root: Path) -> dict[str, Any]:
+    """Return the effective policy: file values merged over defaults."""
+    return build_policy(read_raw(root))
 
 
 def _is_str_list(value: Any) -> bool:

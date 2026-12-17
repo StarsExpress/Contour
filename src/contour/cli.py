@@ -6,6 +6,7 @@ import argparse
 import json
 from dataclasses import replace
 import sys
+import tomllib
 from pathlib import Path
 
 from . import __version__
@@ -18,6 +19,7 @@ from .checks import (
     check_pr_text,
     commit_message,
     current_branch,
+    git,
     is_shallow,
     is_sync_merge,
     merge_commit,
@@ -25,8 +27,10 @@ from .checks import (
     sync_state,
 )
 from .policy import (
+    POLICY_RELATIVE,
     PolicyError,
     Violation,
+    build_policy,
     find_repo_root,
     load,
     policy_path,
@@ -71,7 +75,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("merge", "squash", "rebase"),
         help="how a change lands (default: merge)",
     )
-    scaffold.add_argument("--force", action="store_true", help="overwrite files that already exist")
+    scaffold.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite the policy, the skill copies and the agent blocks",
+    )
 
     scaffold.add_argument(
         "--no-skill", action="store_true", help="do not write .agents/skills/contour"
@@ -89,6 +97,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     check.add_argument(
         "--current", action="store_true", help="validate the current branch and HEAD"
+    )
+
+
+    check.add_argument(
+        "--policy-ref",
+        metavar="REV",
+        help="read the policy from this revision instead of the working tree",
     )
     check.add_argument(
         "--message",
@@ -111,6 +126,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     show = sub.add_parser("show", help="print the effective policy")
     show.add_argument("--json", action="store_true", help="print JSON instead of a summary")
+    show.add_argument(
+        "--policy-ref",
+        metavar="REV",
+        help="read the policy from this revision instead of the working tree",
+    )
 
     work = sub.add_parser(
         "work",
@@ -151,14 +171,36 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _policy(root: Path) -> dict | None:
+def _policy(root: Path, ref: str | None = None) -> dict | None:
     """Load the policy, printing a broken file instead of raising."""
     try:
-        return load(root)
+        return _load(root, ref)[0]
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
         return None
+
+
+def _read_ref(root: Path, ref: str) -> dict:
+    """Read the policy from a revision, for a check that must not trust the working tree."""
+    try:
+        text = git(root, "show", f"{ref}:{POLICY_RELATIVE.as_posix()}")
+
+    except RuntimeError as error:
+        raise PolicyError(f"cannot read {POLICY_RELATIVE} at {ref}: {error}") from error
+
+    try:
+        return tomllib.loads(text)
+
+    except tomllib.TOMLDecodeError as error:
+        raise PolicyError(f"{ref}:{POLICY_RELATIVE}: {error}") from error
+
+
+def _load(root: Path, ref: str | None = None) -> tuple[dict, dict | None]:
+    """The effective policy and its raw document, from the working tree or a revision."""
+    raw = read_raw(root) if ref is None else _read_ref(root, ref)
+
+    return build_policy(raw), raw
 
 
 def _root(args: argparse.Namespace) -> Path | None:
@@ -262,8 +304,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        raw = read_raw(root)
-        policy = load(root)
+        policy, raw = _load(root, args.policy_ref)
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
@@ -437,8 +478,7 @@ def cmd_show(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        raw = read_raw(root)
-        policy = load(root)
+        policy, raw = _load(root, args.policy_ref)
 
     except PolicyError as error:
         print(f"contour: {error}", file=sys.stderr)
@@ -463,11 +503,13 @@ def cmd_show(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
         return 0
 
-    print(f"root:   {root}")
-    print(
-        f"policy: {policy_path(root)}"
-        + ("" if raw is not None else " (missing; defaults applied)")
+    source = (
+        policy_path(root)
+        if args.policy_ref is None
+        else Path(f"{args.policy_ref}:{POLICY_RELATIVE.as_posix()}")
     )
+    print(f"root:   {root}")
+    print(f"policy: {source}" + ("" if raw is not None else " (missing; defaults applied)"))
     print()
     for section, values in policy.items():
         if isinstance(values, dict):

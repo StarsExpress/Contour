@@ -321,11 +321,28 @@ class CommitTest(unittest.TestCase):
 
         self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
 
-    def test_a_sync_merge_still_owes_its_body(self) -> None:
-        message = "Merge branch 'main' into dev\n"
-        violations = checks.check_commit(message, self.policy, is_merge=True)
+    def test_a_remote_sync_merge_is_recognized(self) -> None:
+        message = "Merge remote-tracking branch 'origin/main' into dev\n"
 
-        self.assertTrue(any(item.key == "merge.body" for item in violations))
+        self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
+
+    def test_a_squash_title_ignores_the_github_suffix(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "prs": {"body_sections": []},
+                "add_period": {"title": "require"},
+            },
+        )
+
+        self.assertEqual(checks.check_merge_message("feat: added a thing. (#12)\n", squash), [])
+        self.assertTrue(errors(checks.check_merge_message("feat: added a thing (#12)\n", squash)))
+
+    def test_a_sync_merge_owes_no_body(self) -> None:
+        message = "Merge branch 'main' into dev\n"
+
+        self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
 
     def test_past_tense_is_accepted(self) -> None:
         message = VALID_COMMIT.replace("validate commit messages", "validated commit messages", 1)
@@ -407,6 +424,48 @@ class InitTest(unittest.TestCase):
         rendered = scaffold.render_pr_template(custom)
         self.assertIn("## Summary", rendered)
         self.assertIn("## Changes", rendered)
+
+
+class PolicyRefTest(unittest.TestCase):
+    """A check in CI reads the policy from the base commit, not the branch."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+
+        subprocess.run(["git", "-C", str(self.root), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.email", "test@example.com"], check=True
+        )
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.name", "Test"], check=True
+        )
+
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text(
+            "[commits]\nsubject_max = 72\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.root), "commit", "-q", "-m", "feat: policy."], check=True
+        )
+
+        # The branch relaxes the policy; the base commit still holds the strict one.
+        (self.root / ".contour" / "policy.toml").write_text("[foo]\nbar = 1\n", encoding="utf-8")
+
+    def run_check(self, *extra: str) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cli.main(["--root", str(self.root), "check", *extra])
+
+    def test_the_working_tree_is_read_by_default(self) -> None:
+        self.assertEqual(self.run_check(), 2)
+
+    def test_the_ref_wins_over_the_working_tree(self) -> None:
+        self.assertEqual(self.run_check("--policy-ref", "HEAD"), 0)
+
+    def test_an_unknown_ref_exits_two(self) -> None:
+        self.assertEqual(self.run_check("--policy-ref", "nope"), 2)
 
 
 class SectionLabelTest(unittest.TestCase):

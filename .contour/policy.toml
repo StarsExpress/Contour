@@ -39,6 +39,8 @@ agent_may_merge = "on_request"
 # Whether a text ends with a period: allow, forbid or require.
 [add_period]
 commit_subject = "require"
+title = "require"
+pr_title = "require"
 pr_paragraph = "require"
 pr_bullet = "require"
 
