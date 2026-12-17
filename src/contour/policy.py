@@ -65,6 +65,7 @@ DEFAULTS: dict[str, Any] = {
     "prs": {
         "base": "default",
         "title": "commit_subject",
+        "scope": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
     "merges": {
@@ -457,6 +458,20 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
     prs = policy.get("prs") or {}
+    if prs.get("scope") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation("error", "prs.scope", 'must be "allow", "require" or "forbid"')
+        )
+
+    if prs.get("title") == "free" and prs.get("scope") != "allow":
+        found.append(
+            Violation(
+                "warning",
+                "prs.scope",
+                'has no effect when prs.title = "free"',
+            )
+        )
+
     if prs.get("title") not in ("commit_subject", "conventional", "free"):
         found.append(
             Violation(

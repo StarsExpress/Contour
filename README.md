@@ -233,6 +233,7 @@ a silent default.
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
 | `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
+| `prs.scope` | `allow` | The same three-way rule for the pull-request title, independent of the commit rule. |
 | `add_period.commit_subject` | `"allow"` | `allow`, `forbid` or `require`; the same table covers `merge_subject`, `title`, `pr_paragraph`, `pr_quote` and `pr_bullet`. |
 | `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
 | `commits.allow_pr_to_default` | `true` | Whether pull requests may target the trunk; at least one of the two must be true. |

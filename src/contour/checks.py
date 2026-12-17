@@ -253,6 +253,7 @@ def _check_commit_subject(
     period_key: str = "commit_subject",
     key: str = "commit.subject",
     format_override: str | None = None,
+    scope_override: str | None = None,
 ) -> list[Violation]:
     """The commit-subject rules, for a commit that is not a merge."""
     commits = policy["commits"]
@@ -297,16 +298,17 @@ def _check_commit_subject(
 
     scopes = commits["scopes"]
     scope = match.group("scope")
-    rule = commits.get("scope", "allow")
+    rule = scope_override or commits.get("scope", "allow")
+    scope_key = "prs.scope" if scope_override is not None else "commits.scope"
 
     if rule == "require" and not scope:
         found.append(
-            Violation("error", key, 'a scope is required (commits.scope = "require")')
+            Violation("error", key, f'a scope is required ({scope_key} = "require")')
         )
 
     elif rule == "forbid" and scope:
         found.append(
-            Violation("error", key, 'a scope is not allowed (commits.scope = "forbid")')
+            Violation("error", key, f'a scope is not allowed ({scope_key} = "forbid")')
         )
 
     if scopes and scope and scope not in scopes:
@@ -673,11 +675,20 @@ def check_pr_text(title: str, body: str, policy: dict[str, Any]) -> list[Violati
                 period_key="pr_title",
                 key="prs.title",
                 format_override="conventional",
+                scope_override=prs.get("scope"),
             )
         )
 
     elif prs["title"] == "commit_subject":
-        found.extend(_check_commit_subject(title, policy, period_key="pr_title", key="prs.title"))
+        found.extend(
+            _check_commit_subject(
+                title,
+                policy,
+                period_key="pr_title",
+                key="prs.title",
+                scope_override=prs.get("scope"),
+            )
+        )
 
     else:
         found.extend(_period_violations(title, periods["pr_title"], "prs.title"))

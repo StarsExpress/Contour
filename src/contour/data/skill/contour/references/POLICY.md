@@ -38,6 +38,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
+| `scope` | `"allow"` | The same three-way rule for the pull-request title: `allow`, `require` or `forbid`. Independent of `commits.scope`; ignored under `prs.title = "free"`. |
 | `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have and is judged by the `commits` rules; `conventional`: the title always follows the conventional form, whatever `commits.format` says; `free`: the title follows no template and only `add_period.pr_title` applies. |
 | `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order, and the sections a pull request and a squash body must carry. Any lowercase label of letters, digits, hyphens or underscores works; `Why now`, `why_now` and `why-now` are one label, and the heading is the label in title case. A section counts only when text follows it — a fenced block is text, an HTML comment is not. |
 
