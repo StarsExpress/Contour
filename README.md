@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.5.0-blue)](https://github.com/StarsExpress/Contour/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-blue)](https://github.com/StarsExpress/Contour/releases)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -72,9 +72,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.5.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.6.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.5.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.6.0"
 ```
 
 > [!WARNING]
