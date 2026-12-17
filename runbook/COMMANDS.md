@@ -32,8 +32,8 @@ PYTHONPATH=src python3 -m contour init --side long-lived --long-lived dev
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 
-`init` writes the policy (skipped when it exists), the skill at `.agents/skill/contour/`, the
-pull-request template and the `AGENTS.md` block. `--side long-lived` needs at least one `--long-lived`
+`init` writes the policy (skipped when it exists), the skill at `.agents/skills/contour/` and
+`.claude/skills/contour/`, the pull-request template and the `AGENTS.md`/`CLAUDE.md` blocks. `--side long-lived` needs at least one `--long-lived`
 name; without it the command exits 2 and writes nothing.
 
 ## One Step At A Time
@@ -41,7 +41,7 @@ name; without it the command exits 2 and writes nothing.
 ```bash
 python3 -m unittest discover -s tests          # the suite, with nothing else
 python3 -m blusher check .                     # appearance only
-python3 scripts/sync_skill.py --check           # generated skill copies match skill/contour/
+python3 scripts/sync_skill.py --check           # generated skill copies match skills/contour/
 python3 scripts/sync_skill.py                   # regenerate both copies after editing the skill
 node scripts/check_plugin.mjs                  # the bundle registers the skill, body and description
 ```

@@ -26,8 +26,8 @@ if (!candidate.resourceBase?.path?.endsWith('/skill/contour/')) {
 }
 
 const definition = await provider.get(candidate)
-const canonical = await readFile(new URL('../skill/contour/SKILL.md', import.meta.url), 'utf8')
-if (definition.content !== canonical) throw new Error('bundle copy differs from skill/contour/SKILL.md')
+const canonical = await readFile(new URL('../skills/contour/SKILL.md', import.meta.url), 'utf8')
+if (definition.content !== canonical) throw new Error('bundle copy differs from skills/contour/SKILL.md')
 
 // The bundled provider supplies the description itself, so it must not drift
 // from the frontmatter a repository copy is discovered by.
@@ -42,7 +42,7 @@ if (declared !== candidate.description) {
   throw new Error(`description drifted from SKILL.md frontmatter:\n  bundle:     ${candidate.description}\n  frontmatter: ${declared}`)
 }
 
-const references = await readFile(new URL('../skill/contour/references/POLICY.md', import.meta.url), 'utf8')
+const references = await readFile(new URL('../skills/contour/references/POLICY.md', import.meta.url), 'utf8')
 if (!references.includes('short-lived') || !references.includes('`[branch]`')) {
   throw new Error('unexpected reference content')
 }

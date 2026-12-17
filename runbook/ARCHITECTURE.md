@@ -25,9 +25,9 @@ flowchart LR
         runbook["runbook/ — this documentation"]
         tests["tests/ — unittest suite"]
     end
-    canonical["skill/contour/ — the only editable skill text"] -->|"sync_skill.py"| packageSkill
+    canonical["skills/contour/ — the only editable skill text"] -->|"sync_skill.py"| packageSkill
     canonical -->|"sync_skill.py"| bundleSkill["plugin/assets/skill/ — generated copy"]
-    canonical -->|"sync_skill.py"| repoSkill[".agents/skill/contour/ — generated copy"]
+    canonical -->|"sync_skill.py"| repoSkill[".agents/skills/contour/ — generated copy"]
     scripts -->|"builds and inspects"| shipped
     tests -->|"imports"| product
     tools -->|"runs scripts/check.py"| scripts
@@ -37,8 +37,8 @@ flowchart LR
   skill files travel inside it.
 - **`scripts/`, `tools/`, `runbook/` and `tests/` are development tooling.** They may import the
   product; the product never imports them, and the wheel check rejects `tools/` and `runbook/` by name.
-- **`skill/contour/` is canonical.** The package copy and the bundle copy are generated; editing them
-  is how a copy drifts.
+- **`skills/contour/` is canonical, and doubles as the Claude Code plugin's skill directory.** The
+  package, DSH bundle and `.agents` copies are generated; editing one is how a copy drifts.
 
 ## The Policy Pipeline
 
@@ -100,12 +100,12 @@ contains the repository.
 
 ## The Skill Copies
 
-`skill/contour/` holds `SKILL.md` and `references/`. `scripts/sync_skill.py` mirrors it into
-`src/contour/data/skill/`, `plugin/assets/skill/` and `.agents/skill/contour/`, and `--check` fails
+`skills/contour/` holds `SKILL.md` and `references/`. `scripts/sync_skill.py` mirrors it into
+`src/contour/data/skill/`, `plugin/assets/skill/` and `.agents/skills/`, and `--check` fails
 when a copy differs. The cover page's frontmatter description is the one the bundle registers, and
 `scripts/check_plugin.mjs` asserts that the bundled body and that description match the canonical
-file. Four copies exist because a package install, a repository checkout, a DSH bundle and the
-repository's own skill discovery each read the skill from a different place.
+file. Four copies exist because a package install, a DSH bundle and the repository's own skill
+discovery each need a real file, and the canonical directory is what a Claude Code plugin reads.
 
 The worked examples have a repository-level override: `.contour/FORMATS.md`, when it exists, is read
 instead of `references/FORMATS.md`; a repository that predates the rename keeps `.contour/formats.md`,
@@ -128,7 +128,7 @@ flowchart LR
 
 | Step | Runs | Fails when |
 |---|---|---|
-| skill copies | `sync_skill.py --check` | a generated copy differs from `skill/contour/` |
+| skill copies | `sync_skill.py --check` | a generated copy differs from `skills/contour/` |
 | unit tests | `unittest discover -s tests` | any test fails |
 | style | `blusher check .` | a finding, or Blusher cannot be imported |
 | bundle | `node scripts/check_plugin.mjs` | the bundle's skill body or description drifts (skipped without Node) |

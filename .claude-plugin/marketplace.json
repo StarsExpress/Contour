@@ -1,0 +1,14 @@
+{
+  "name": "contour",
+  "owner": {
+    "name": "StarsExpress"
+  },
+  "plugins": [
+    {
+      "name": "contour",
+      "source": "./",
+      "description": "A repository's version-control policy, as a file and a skill."
+    }
+  ],
+  "description": "Contour: how a repository wants version control done."
+}

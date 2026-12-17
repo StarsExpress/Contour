@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy the canonical skill into the Python package and the DSH bundle.
 
-`skill/contour/` is the single source of truth. Both consumers need real files
+`skills/contour/` is the single source of truth. Both consumers need real files
 inside their own package, so this script mirrors the tree and fails loudly when
 a copy has drifted. Run with ``--check`` in CI.
 """
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "skill" / "contour"
+SOURCE = ROOT / "skills" / "contour"
 TARGETS = (
     ROOT / "src" / "contour" / "data" / "skill" / "contour",
     ROOT / "plugin" / "assets" / "skill" / "contour",
