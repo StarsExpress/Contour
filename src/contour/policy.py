@@ -582,12 +582,25 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     if sync.get("cadence") not in ("before_pr", "daily", "never"):
         found.append(Violation("error", "sync.cadence", 'must be "before_pr", "daily" or "never"'))
 
-    if sync.get("after_merge") not in ("fast-forward", "none"):
+    if sync.get("after_merge") not in ("fast-forward", "reset", "none"):
         found.append(
             Violation(
                 "error",
                 "sync.after_merge",
-                'must be "fast-forward" or "none"',
+                'must be "fast-forward", "reset" or "none"',
+            )
+        )
+
+    if (
+        method == "squash"
+        and branch.get("side") == "long-lived"
+        and sync.get("after_merge") == "fast-forward"
+    ):
+        found.append(
+            Violation(
+                "warning",
+                "sync.after_merge",
+                'a squash landing cannot fast-forward the long-lived branch; use "reset"',
             )
         )
 

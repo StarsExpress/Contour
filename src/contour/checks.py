@@ -589,7 +589,9 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
     branch = policy["branch"]
     sync = policy["sync"]
 
-    if sync.get("after_merge") != "fast-forward" or branch.get("side") != "long-lived":
+    after_merge = sync.get("after_merge")
+
+    if after_merge not in ("fast-forward", "reset") or branch.get("side") != "long-lived":
         return []
 
     default_ref = _reference(root, branch["default"])
@@ -613,22 +615,30 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
         ahead, behind = counts
 
         if behind and ahead:
+            remedy = (
+                f"reset {name!r} to {branch['default']!r}"
+                if after_merge == "reset"
+                else "sync before the next pull request"
+            )
             found.append(
                 Violation(
                     "error",
                     "sync",
-                    f"{name!r} and {branch['default']!r} diverged; sync before the next "
-                    "pull request",
+                    f"{name!r} and {branch['default']!r} diverged; {remedy}",
                 )
             )
 
         elif behind:
+            remedy = (
+                f"reset it to {branch['default']!r} now"
+                if after_merge == "reset"
+                else "fast-forward it now"
+            )
             found.append(
                 Violation(
                     "error",
                     "sync",
-                    f"{name!r} is {behind} commit(s) behind {branch['default']!r}; "
-                    "fast-forward it now",
+                    f"{name!r} is {behind} commit(s) behind {branch['default']!r}; {remedy}",
                 )
             )
 

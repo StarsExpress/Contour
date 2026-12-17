@@ -89,7 +89,7 @@ pr_title = "allow"
 | --- | --- | --- |
 | `strategy` | `"merge"` | How `branch.default` enters a long-lived side branch: `merge` or `rebase`. |
 | `cadence` | `"before_pr"` | When to sync: `before_pr` (before requesting review), `daily`, or `never`. |
-| `after_merge` | `"fast-forward"` | `fast-forward`: the moment a pull request merges, fast-forward the long-lived branch to the default branch's new HEAD; `contour check --sync` reports a branch that still lags. `none` leaves the branch where it is. Ignored when `branch.side = "short-lived"`. |
+| `after_merge` | `"fast-forward"` | `fast-forward`: the moment a pull request merges, fast-forward the long-lived branch to the default branch's new HEAD; `contour check --sync` reports a branch that still lags. `reset`: after a squash landing, point the branch at the trunk with `git reset --hard` and `--force-with-lease`, because a squash makes a fast-forward impossible. `none` leaves the branch where it is. Ignored when `branch.side = "short-lived"`. |
 
 ## `[work]`
 

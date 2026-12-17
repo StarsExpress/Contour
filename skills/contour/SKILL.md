@@ -94,12 +94,13 @@ The CLI flags keep the landing message under policy control; the web button uses
 
 - `branch.side = "short-lived"` — delete the branch once merged (`gh pr merge --delete-branch`, or `git branch -d`), and remove any worktree created for it.
 - `sync.after_merge = "fast-forward"` (the default) — as soon as the merge lands, fast-forward the long-lived branch to the default branch's new HEAD: `git switch <long-lived>`, `git merge --ff-only origin/<default>`, `git push origin <long-lived>`. Never use a merge commit or a force push here; if `--ff-only` refuses, stop and report the divergence instead of resolving it yourself. `contour check --sync` reports a branch that still lags the default branch, so run it after the push. With `"none"`, leaving the branch behind is allowed.
+- `sync.after_merge = "reset"` — under `merges.method = "squash"` the squash commit makes a fast-forward impossible, so after the squash lands point the long-lived branch at the trunk: `git switch <long-lived>`, `git fetch origin`, `git reset --hard origin/<default>`, `git push --force-with-lease origin <long-lived>`. This is the one documented force-push: use `--force-with-lease`, and only when the branch holds nothing but the commits that were just squashed; if the lease refuses, stop and report. `contour check --sync` reports a diverged branch.
 - Check the merge message before you use it: write it to a file and run `contour check --message <file> --as merge`, then pass the same text to `gh pr merge --subject --body` or `git merge -m`. Under `method = "squash"` the subject defaults to the pull-request title and the body is the pull-request body (`prs.body_sections`); under `merge` the body is `merges.message_body_required`; `rebase` writes no merge message, so there is nothing to check.
 - `sync.strategy` and `sync.cadence` decide how `branch.default` comes into a long-lived branch. On `before_pr`, sync before requesting review so conflicts surface while the context is still fresh.
 
 ## Rules that hold regardless of policy
 
-- Never force-push a branch other people may build on, and never rewrite history already on the default branch.
+- Never force-push a branch other people may build on, and never rewrite history already on the default branch. The one exception is the documented long-lived reset after a squash landing (`sync.after_merge = "reset"`), pushed with `--force-with-lease`.
 - Never merge when `agent_may_merge` is `"never"` or `false`; under `"on_request"`, merge only the pull request the user named, and never claim a merge landed without checking.
 - Never invent verification results, reviewers, or authors.
 - When the policy contradicts the repository's actual practice — it says `main` but the repository uses `develop` — follow the repository, and tell the user the policy is stale so it can be fixed.

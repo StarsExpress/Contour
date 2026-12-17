@@ -203,6 +203,9 @@ def init(
         policy["merges"]["method"] = method
         policy["merges"]["message_subject"] = default_subject(method)
 
+    if policy["merges"]["method"] == "squash" and policy["branch"]["side"] == "long-lived":
+        policy["sync"]["after_merge"] = "reset"
+
     if direct:
         policy["commits"]["allow_direct_to_default"] = True
 
