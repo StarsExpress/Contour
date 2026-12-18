@@ -1,11 +1,20 @@
-# 🗺️Contour: Version Control Guide
+<p align="center">
+  <picture>
+    <source srcset="assets/logo.webp" type="image/webp">
+    <img src="assets/logo.png" alt="Contour" width="120">
+  </picture>
+</p>
 
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328)](#install)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328)](#install)
-[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-supported-2EA043)](#the-skill)
-[![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/StarsExpress/Contour/releases)
+<h1 align="center">Contour: Version Control Guide</h1>
+
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
+  <a href="#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
+  <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version 1.0.0"></a>
+</p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -302,6 +311,7 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 | `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
 | `skills/contour/` | Canonical skill text; three generated copies mirror it |
 | `plugin/` | DeepSeek Harness bundle that registers the skill globally |
+| `assets/` | The logo used by the README; the plugin icon is under `.claude-plugin/` |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `runbook/` | How this repository works, read on demand |
 | `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
