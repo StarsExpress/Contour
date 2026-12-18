@@ -1,0 +1,108 @@
+# Changelog
+
+All notable changes to Contour are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
+
+## [Unreleased]
+
+### Added
+
+- A stability contract in the README, and this file.
+
+### Changed
+
+- `check --sync` in reset mode compares the trees before advising a reset.
+
+### Fixed
+
+- A squash landing subject is judged by `prs.scope`, not `commits.scope`.
+
+## [0.10.0] - 2026-12-17
+
+### Added
+
+- `prs.scope`, a tri-state for the pull-request title's `(scope)`.
+
+### Changed
+
+- This repository forbids scopes in its commits and pull-request titles.
+
+## [0.9.0] - 2026-12-17
+
+### Added
+
+- `commits.scope`, a tri-state (`allow`, `require`, `forbid`) for the conventional `(scope)`.
+
+## [0.8.0] - 2026-12-17
+
+### Changed
+
+- `merges.message_body_required` defaults to `[]`, so a GitHub button merge no longer fails.
+- `--policy-ref` uses the working tree's policy for the one adoption pull request, then the defaults.
+
+## [0.7.1] - 2026-12-17
+
+### Fixed
+
+- `check --current` in a repository with no commit reports `checked 0 commit(s)` instead of a traceback.
+
+## [0.7.0] - 2026-12-17
+
+### Added
+
+- `commits.allow_pr_to_default`, separate from `commits.allow_direct_to_default`.
+- `contour init --direct`, which allows commits on the trunk.
+
+### Changed
+
+- The README shows the four landing paths.
+
+## [0.6.0] - 2026-12-16
+
+### Added
+
+- `prs.title = "conventional"`, independent of `commits.format`.
+
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- `--policy-ref REV` on `check` and `show`, and a `contour` CI job.
+- `contour init --no-template`, `--no-agents` and `--only-policy`.
+
+### Changed
+
+- The skill names one merge command per method and place.
+
+### Fixed
+
+- A squash subject drops GitHub's ` (#<n>)` before `{title}` is judged.
+- A remote-tracking sync merge no longer owes a body.
+
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- A Claude Code plugin beside the DeepSeek Harness bundle.
+
+### Changed
+
+- The canonical skill lives in `skills/contour/`.
+
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- `check --message FILE --as pr` judges a pull-request title and body before it opens.
+
+## [0.2.0] - 2026-12-16
+
+### Added
+
+- `[add_period]`, a tri-state rule for the period at the end of a text.
+
+## [0.1.0] - 2026-12-16
+
+### Added
+
+- The policy file, `contour check`, the `contour` skill and the runbook.
