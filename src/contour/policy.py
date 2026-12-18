@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
         "remote": "origin",
         "side": "short-lived",
         "long_lived": [],
+        "snapshots": [],
         "naming": "{type}/{slug}",
         "types": ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"],
     },
@@ -107,6 +108,25 @@ _SECTION_KEYS = {
     for section, values in DEFAULTS.items()
     if isinstance(values, dict)
 }
+
+
+def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
+    """Compile ``branch.naming`` into a regex that enforces ``branch.types``."""
+    naming: str = policy["branch"]["naming"]
+    types: list[str] = policy["branch"]["types"]
+    parts: list[str] = []
+
+    for chunk in re.split(r"(\{type\}|\{slug\})", naming):
+        if chunk == "{type}":
+            parts.append("(?:" + "|".join(re.escape(item) for item in types) + ")")
+
+        elif chunk == "{slug}":
+            parts.append(r"(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)")
+
+        else:
+            parts.append(re.escape(chunk))
+
+    return re.compile("^" + "".join(parts) + "$")
 
 
 @dataclass(frozen=True)
@@ -372,6 +392,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                     )
                 )
 
+
         for name in long_lived:
             if not isinstance(name, str) or not BRANCH_NAME.match(name):
                 found.append(
@@ -388,7 +409,57 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 Violation("error", "branch.long_lived", "must not repeat the same branch")
             )
 
+    snapshots = branch.get("snapshots", [])
+
+    if not _is_str_list(snapshots):
+        found.append(Violation("error", "branch.snapshots", "must be a list of branch names"))
+
+    else:
+        if len(set(snapshots)) != len(snapshots):
+            found.append(
+                Violation("error", "branch.snapshots", "must not repeat the same branch")
+            )
+
+        if branch.get("default") in snapshots:
+            found.append(
+                Violation("error", "branch.snapshots", "must not contain branch.default")
+            )
+
+        if set(snapshots) & set(long_lived):
+            found.append(
+                Violation(
+                    "error",
+                    "branch.snapshots",
+                    "must not name a branch that is also in branch.long_lived",
+                )
+            )
+
+        for name in snapshots:
+            if not isinstance(name, str) or not BRANCH_NAME.match(name):
+                found.append(
+                    Violation(
+                        "error", "branch.snapshots", f"{name!r} is not a branch name"
+                    )
+                )
+
+    snapshot_names = {name for name in snapshots if isinstance(name, str)}
     naming = branch.get("naming")
+    types = branch.get("types")
+
+    if snapshot_names and isinstance(naming, str) and _is_str_list(types) and types:
+        pattern = branch_pattern(policy)
+
+        for name in sorted(snapshot_names):
+            if pattern.match(name):
+                found.append(
+                    Violation(
+                        "warning",
+                        "branch.snapshots",
+                        f"{name!r} looks like a short-lived branch but is a snapshot; "
+                        "never delete it",
+                    )
+                )
+
     if not isinstance(naming, str):
         found.append(Violation("error", "branch.naming", "must be a string"))
 
@@ -467,6 +538,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
     prs = policy.get("prs") or {}
+    if isinstance(prs.get("base"), str) and prs["base"] in snapshot_names:
+        found.append(
+            Violation(
+                "error",
+                "prs.base",
+                "must not be a snapshot branch; snapshot branches accept no pull requests",
+            )
+        )
+
     if prs.get("scope") not in ("allow", "require", "forbid"):
         found.append(
             Violation("error", "prs.scope", 'must be "allow", "require" or "forbid"')

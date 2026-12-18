@@ -229,6 +229,7 @@ a silent default.
 |---|---|---|
 | `branch.default` | `main` | The trunk branch name. Repositories name this differently; never assume it. |
 | `branch.side` | `short-lived` | One branch per change, deleted after merge; `long-lived` for branches that persist; `none` for a trunk-only repository. |
+| `branch.snapshots` | `[]` | Branches kept as records; commits, pull requests and a pull-request base are refused, and one is never deleted. |
 | `branch.remote` | `origin` | The remote the sync check compares against. |
 | `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |

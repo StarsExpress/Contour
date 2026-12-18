@@ -7,7 +7,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .policy import COMMIT_SECTIONS, MERGE_SECTIONS, Violation, parse_template
+from .policy import (
+    COMMIT_SECTIONS,
+    MERGE_SECTIONS,
+    Violation,
+    branch_pattern,
+    parse_template,
+)
 
 CONVENTIONAL = re.compile(
     r"^(?P<type>[a-z][a-z0-9]*)(?:\((?P<scope>[^()\s]+)\))?!?: "
@@ -105,24 +111,6 @@ def merge_commit(root: Path, rev: str = "HEAD") -> bool:
     return len(parts) > 2
 
 
-def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
-    """Compile ``branch.naming`` into a regex that enforces ``branch.types``."""
-    naming: str = policy["branch"]["naming"]
-    types: list[str] = policy["branch"]["types"]
-    parts: list[str] = []
-    for chunk in re.split(r"(\{type\}|\{slug\})", naming):
-        if chunk == "{type}":
-            parts.append("(?:" + "|".join(re.escape(item) for item in types) + ")")
-
-        elif chunk == "{slug}":
-            parts.append(r"(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)")
-
-        else:
-            parts.append(re.escape(chunk))
-
-    return re.compile("^" + "".join(parts) + "$")
-
-
 def merge_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
     """Compile the merge subject; the first ``{title}`` is a capture group."""
     template: str = policy["merges"]["message_subject"]
@@ -148,6 +136,16 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     """Validate a side-branch name, or reject standing on the trunk."""
     branch = policy["branch"]
     default = branch["default"]
+
+    if name in branch.get("snapshots", []):
+        return [
+            Violation(
+                "error",
+                "branch",
+                f"{name!r} is a snapshot branch; it accepts no commits or pull requests",
+            )
+        ]
+
     if name == default:
         if as_current and not policy["commits"]["allow_direct_to_default"]:
             return [
