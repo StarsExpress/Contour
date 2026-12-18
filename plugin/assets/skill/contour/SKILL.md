@@ -22,6 +22,7 @@ Reading the file is one cheap call. Guessing is not cheaper: the values decide t
 
 - `branch.default` is the trunk. Never commit to it directly unless `commits.allow_direct_to_default = true`.
 - `branch.remote` (default `origin`) is the remote the sync commands below fetch from and compare against.
+- `branch.snapshot` lists branches kept only as records. Never commit to one, never open or merge a pull request against one, and never use one as a base; they are read-only history.
 - `branch.side = "short-lived"` — create one branch for this unit of work using `branch.naming`; the branch ends when its pull request merges.
 - `branch.side = "none"` — there is no side branch: commit straight to `branch.default` (the policy requires `commits.allow_pr_to_default = false` and `commits.allow_direct_to_default = true`), and do not invent one unless the user asks.
 - `branch.side = "long-lived"` — work on a branch named in `branch.long_lived`, and never create another long-lived branch. With more than one listed, use the one the user names; if none is named, ask. Open a branch following `branch.naming` only when the user asks for a temporary one, and merge it back into the long-lived branch. Pull requests come from the long-lived branch into `branch.default`.

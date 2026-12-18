@@ -51,6 +51,7 @@ DEFAULTS: dict[str, Any] = {
         "remote": "origin",
         "side": "short-lived",
         "long_lived": [],
+        "snapshot": [],
         "naming": "{type}/{slug}",
         "types": ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"],
     },
@@ -372,6 +373,7 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                     )
                 )
 
+
         for name in long_lived:
             if not isinstance(name, str) or not BRANCH_NAME.match(name):
                 found.append(
@@ -387,6 +389,41 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
             found.append(
                 Violation("error", "branch.long_lived", "must not repeat the same branch")
             )
+
+    snapshot = branch.get("snapshot", [])
+
+    if not _is_str_list(snapshot):
+        found.append(Violation("error", "branch.snapshot", "must be a list of branch names"))
+
+    else:
+        if len(set(snapshot)) != len(snapshot):
+            found.append(
+                Violation("error", "branch.snapshot", "must not repeat the same branch")
+            )
+
+        if branch.get("default") in snapshot:
+            found.append(
+                Violation("error", "branch.snapshot", "must not contain branch.default")
+            )
+
+        if set(snapshot) & set(long_lived):
+            found.append(
+                Violation(
+                    "error",
+                    "branch.snapshot",
+                    "must not name a branch that is also in branch.long_lived",
+                )
+            )
+
+        for name in snapshot:
+            if not isinstance(name, str) or not BRANCH_NAME.match(name):
+                found.append(
+                    Violation(
+                        "error", "branch.snapshot", f"{name!r} is not a branch name"
+                    )
+                )
+
+    snapshot_names = {name for name in snapshot if isinstance(name, str)}
 
     naming = branch.get("naming")
     if not isinstance(naming, str):
@@ -467,6 +504,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
         found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
     prs = policy.get("prs") or {}
+    if isinstance(prs.get("base"), str) and prs["base"] in snapshot_names:
+        found.append(
+            Violation(
+                "error",
+                "prs.base",
+                "must not be a snapshot branch; snapshot branches accept no pull requests",
+            )
+        )
+
     if prs.get("scope") not in ("allow", "require", "forbid"):
         found.append(
             Violation("error", "prs.scope", 'must be "allow", "require" or "forbid"')

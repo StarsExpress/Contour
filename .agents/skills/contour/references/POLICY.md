@@ -14,6 +14,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `default` | `"main"` | The trunk branch name. Repositories name this differently; never assume it. |
 | `side` | `"short-lived"` | `short-lived`: one branch per unit of work, deleted after its pull request merges. `long-lived`: side branches persist and are reused, and pull requests come from them repeatedly; `long_lived` then names them. `none`: there is no side branch; it requires `commits.allow_pr_to_default = false` and `commits.allow_direct_to_default = true`. |
+| `snapshot` | `[]` | Branches kept only as records: no commits, no pull requests, and never a pull-request base. Must not name `branch.default` or a `long_lived` branch. |
 | `remote` | `"origin"` | The remote the sync check compares against, for a fork or a renamed remote. |
 | `long_lived` | `[]` | The long-lived side branches agents may work on, by exact name (`["dev"]`). Required when `side = "long-lived"` and must stay empty otherwise; `contour check --branch <name>` accepts these names in addition to `naming`. |
 | `naming` | `"{type}/{slug}"` | Template for side-branch names. Must contain `{type}` and `{slug}`. |

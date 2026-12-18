@@ -148,6 +148,16 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     """Validate a side-branch name, or reject standing on the trunk."""
     branch = policy["branch"]
     default = branch["default"]
+
+    if name in branch.get("snapshot", []):
+        return [
+            Violation(
+                "error",
+                "branch",
+                f"{name!r} is a snapshot branch; it accepts no commits or pull requests",
+            )
+        ]
+
     if name == default:
         if as_current and not policy["commits"]["allow_direct_to_default"]:
             return [
