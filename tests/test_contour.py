@@ -443,6 +443,30 @@ class CommitTest(unittest.TestCase):
 
         self.assertEqual(checks.check_commit(message, self.policy, is_merge=True), [])
 
+    def test_a_squash_subject_follows_the_pull_request_scope(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "prs": {"scope": "forbid", "body_sections": []},
+            },
+        )
+
+        self.assertTrue(errors(checks.check_merge_message("feat(api): x. (#12)\n", squash)))
+        self.assertEqual(checks.check_merge_message("feat: x. (#12)\n", squash), [])
+
+    def test_a_squash_subject_ignores_the_commit_scope(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "commits": {"scope": "forbid"},
+                "prs": {"scope": "allow", "body_sections": []},
+            },
+        )
+
+        self.assertEqual(checks.check_merge_message("feat(api): x. (#12)\n", squash), [])
+
     def test_a_squash_title_ignores_the_github_suffix(self) -> None:
         squash = policy.deep_merge(
             policy.DEFAULTS,
@@ -2103,7 +2127,33 @@ class SyncStateTest(unittest.TestCase):
         self.assertEqual(len(violations), 1)
         self.assertIn("diverged", violations[0].message)
 
-    def test_reset_mode_names_the_reset_remedy(self) -> None:
+    def test_reset_advice_checks_the_content_first(self) -> None:
+        self.policy["sync"]["after_merge"] = "reset"
+        self.git("switch", "-q", "dev")
+
+        (self.root / "b.txt").write_text("b", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: b")
+
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--squash", "dev")
+        self.git("commit", "-q", "-m", "feat: squashed")
+
+        safe = checks.sync_state(self.root, self.policy)
+        self.assertIn("reset 'dev' to 'main'", safe[0].message)
+
+        self.git("switch", "-q", "dev")
+        (self.root / "c.txt").write_text("c", encoding="utf-8")
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", "feat: new work")
+
+        self.git("switch", "-q", "main")
+        unsafe = checks.sync_state(self.root, self.policy)
+
+        self.assertIn("holds content", unsafe[0].message)
+        self.assertNotIn("reset 'dev' to 'main'", unsafe[0].message)
+
+    def test_reset_mode_warns_about_unshared_content(self) -> None:
         self.policy["sync"]["after_merge"] = "reset"
         self.git("switch", "-q", "dev")
 
@@ -2118,7 +2168,7 @@ class SyncStateTest(unittest.TestCase):
 
         found = checks.sync_state(self.root, self.policy)
 
-        self.assertTrue(any("reset 'dev' to 'main'" in item.message for item in found))
+        self.assertTrue(any("holds content" in item.message for item in found))
 
     def test_after_merge_none_is_not_enforced(self) -> None:
         self.commit_on("main", "feat: land the merge")

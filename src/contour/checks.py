@@ -575,6 +575,17 @@ def _reference(root: Path, name: str) -> str | None:
     return None
 
 
+def _same_tree(root: Path, left: str, right: str) -> bool:
+    """Whether two revisions hold the same content, whatever their history."""
+    result = subprocess.run(
+        ["git", "-C", str(root), "diff", "--quiet", left, right],
+        capture_output=True,
+        check=False,
+    )
+
+    return result.returncode == 0
+
+
 def _ahead_behind(root: Path, reference: str, base: str) -> tuple[int, int] | None:
     """Commits only in *reference* and only in *base*, or None when git cannot compare them."""
     try:
@@ -628,11 +639,18 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
         ahead, behind = counts
 
         if behind and ahead:
-            remedy = (
-                f"reset {name!r} to {branch['default']!r}"
-                if after_merge == "reset"
-                else "sync before the next pull request"
-            )
+            if after_merge == "reset" and not _same_tree(root, reference, default_ref):
+                remedy = (
+                    f"{name!r} holds content that {branch['default']!r} does not; "
+                    "inspect before resetting it"
+                )
+
+            elif after_merge == "reset":
+                remedy = f"reset {name!r} to {branch['default']!r}"
+
+            else:
+                remedy = "sync before the next pull request"
+
             found.append(
                 Violation(
                     "error",
@@ -729,7 +747,14 @@ def check_merge_message(
 
         elif "title" in pattern.groupindex:
             title = TITLE_SUFFIX.sub("", match.group("title"))
-            found.extend(_check_commit_subject(title, policy, period_key="title"))
+            found.extend(
+                _check_commit_subject(
+                    title,
+                    policy,
+                    period_key="title",
+                    scope_override=policy["prs"].get("scope"),
+                )
+            )
 
     periods = policy["add_period"]
 
