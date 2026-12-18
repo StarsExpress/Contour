@@ -1,11 +1,11 @@
 # 🗺️Contour: Version Control Guide
 
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328)](#install)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328)](#install)
+[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-supported-2EA043)](#the-skill)
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
 [![Version](https://img.shields.io/badge/version-0.10.0-blue)](https://github.com/StarsExpress/Contour/releases)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0)](#install)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](#install)
-[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-supported-2EA043)](#the-skill)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
