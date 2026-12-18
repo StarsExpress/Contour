@@ -37,6 +37,10 @@ All notable changes to Contour are recorded here. The format follows
 
 ## [0.8.0] - 2026-12-17
 
+### Added
+
+- `contour init --no-template`, `--no-agents` and `--only-policy`.
+
 ### Changed
 
 - `merges.message_body_required` defaults to `[]`, so a GitHub button merge no longer fails.
@@ -70,7 +74,6 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - `--policy-ref REV` on `check` and `show`, and a `contour` CI job.
-- `contour init --no-template`, `--no-agents` and `--only-policy`.
 
 ### Changed
 
