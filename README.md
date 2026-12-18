@@ -286,6 +286,27 @@ defaults as a copyable file ship as `references/policy.toml`.
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 
+> [!IMPORTANT]
+> **Why a skill and not a hook: different questions answered.**
+> - A hook:
+>   - Says whether the last attempt was right.
+>   - It therefore runs after the fact.
+>   - Sees the command an agent already assembled, **and has to infer the message from it.**
+>
+> - A skill:
+>   - States the rules and how to follow them.
+>   - It is therefore read before the agent acts.
+>   - The rule is present while the commit subject, the pull-request title and body, or the merge
+>     message is being written: **decisions happen here.**
+>
+> Git hands a hook the message through `commit-msg` when it writes a commit, a local merge included;
+> a pull-request title and body have no such channel, and reading them out of `gh` arguments is the
+> fragile part.
+>
+> **So Contour's product is a skill, and the hook stays a supplement:** it catches what the skill
+> can't reach — an agent that forgot, or a context that was compacted — and hook speaks only when it can
+> judge reliably. `contour hook install` is that supplement, and it is opt-in.
+
 The two rules agents get wrong most often:
 
 - **`long-lived`** means work on a branch named in `branch.long_lived` (the one the user names, when
