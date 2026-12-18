@@ -8,6 +8,7 @@ contour = 1
 # The trunk is named by the repository, never assumed.
 [branch]
 default = "main"
+remote = "origin"
 side = "short-lived"
 long_lived = []
 naming = "{type}/{slug}"

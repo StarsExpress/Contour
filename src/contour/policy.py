@@ -41,12 +41,14 @@ DEFAULT_SUBJECTS = {
     "rebase": "",
 }
 BRANCH_NAME = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
+REMOTE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 LABEL_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 DEFAULTS: dict[str, Any] = {
     "contour": SCHEMA_VERSION,
     "branch": {
         "default": "main",
+        "remote": "origin",
         "side": "short-lived",
         "long_lived": [],
         "naming": "{type}/{slug}",
@@ -326,6 +328,13 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 "branch.side",
                 'must be "short-lived", "long-lived" or "none"',
             )
+        )
+
+    if not isinstance(branch.get("remote"), str) or not REMOTE_NAME.match(
+        branch.get("remote", "")
+    ):
+        found.append(
+            Violation("error", "branch.remote", "must be a remote name such as origin")
         )
 
     long_lived = branch.get("long_lived", [])
