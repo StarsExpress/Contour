@@ -2127,6 +2127,19 @@ class SyncStateTest(unittest.TestCase):
         self.assertEqual(len(violations), 1)
         self.assertIn("diverged", violations[0].message)
 
+    def test_a_custom_remote_is_used(self) -> None:
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: ahead")
+        self.git("update-ref", "refs/remotes/upstream/main", "HEAD")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+
+        default_found = checks.sync_state(self.root, self.policy)
+
+        self.policy["branch"]["remote"] = "upstream"
+        upstream_found = checks.sync_state(self.root, self.policy)
+
+        self.assertEqual(default_found, [])
+        self.assertTrue(any("behind 'main'" in item.message for item in upstream_found))
+
     def test_reset_advice_checks_the_content_first(self) -> None:
         self.policy["sync"]["after_merge"] = "reset"
         self.git("switch", "-q", "dev")

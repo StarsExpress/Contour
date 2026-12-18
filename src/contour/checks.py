@@ -561,9 +561,9 @@ def _check_language(subject: str, body: str, language: str) -> list[Violation]:
     return []
 
 
-def _reference(root: Path, name: str) -> str | None:
+def _reference(root: Path, name: str, remote: str = "origin") -> str | None:
     """The ref to compare: the remote-tracking copy when present, else the local branch."""
-    for candidate in (f"origin/{name}", name):
+    for candidate in (f"{remote}/{name}", name):
         try:
             git(root, "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}")
 
@@ -618,7 +618,8 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
     if after_merge not in ("fast-forward", "reset") or branch.get("side") != "long-lived":
         return []
 
-    default_ref = _reference(root, branch["default"])
+    remote = branch.get("remote", "origin")
+    default_ref = _reference(root, branch["default"], remote)
 
     if default_ref is None:
         return []
@@ -626,7 +627,7 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
     found: list[Violation] = []
 
     for name in branch.get("long_lived", []):
-        reference = _reference(root, name)
+        reference = _reference(root, name, remote)
 
         if reference is None or reference == default_ref:
             continue

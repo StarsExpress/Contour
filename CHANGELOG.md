@@ -8,6 +8,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - A stability contract in the README, and this file.
+- `branch.remote`, so a fork or a renamed remote is not assumed to be `origin`.
 
 ### Changed
 
