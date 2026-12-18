@@ -762,7 +762,7 @@ class SnapshotBranchTest(unittest.TestCase):
     def setUp(self) -> None:
         self.policy = policy.deep_merge(
             policy.DEFAULTS,
-            {"branch": {"snapshot": ["v1-release", "v2-traces"]}},
+            {"branch": {"snapshots": ["v1-release", "v2-traces"]}},
         )
 
     def test_a_snapshot_list_accepts_branch_names(self) -> None:
@@ -787,6 +787,28 @@ class SnapshotBranchTest(unittest.TestCase):
         broken = policy.deep_merge(self.policy, {"prs": {"base": "v1-release"}})
 
         self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_snapshot_shaped_like_a_side_branch_warns(self) -> None:
+        warned = policy.deep_merge(
+            self.policy, {"branch": {"snapshots": ["feat/archive"]}}
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "branch.snapshots" and "never delete it" in item.message
+                for item in policy.validate(warned)
+            )
+        )
+
+    def test_a_record_shaped_name_does_not_warn(self) -> None:
+        self.assertEqual(
+            [
+                item
+                for item in policy.validate(self.policy)
+                if item.key == "branch.snapshots"
+            ],
+            [],
+        )
 
     def test_a_snapshot_branch_accepts_no_work(self) -> None:
         found = checks.check_branch("v1-release", self.policy)

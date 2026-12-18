@@ -11,7 +11,7 @@ default = "main"
 remote = "origin"
 side = "short-lived"
 long_lived = []
-snapshot = []
+snapshots = []
 naming = "{type}/{slug}"
 types = ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]
 
