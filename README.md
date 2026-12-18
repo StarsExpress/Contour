@@ -304,6 +304,20 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 - **No contradictory knobs.** Branch disposal follows `branch.side` rather than a separate
   `delete_after_merge`, because two fields describing one fact eventually disagree.
 
+## Stability
+
+Contour promises these interfaces from 1.0.0 on:
+
+| Interface | Promise |
+| --- | --- |
+| Policy keys | Every key documented in the skill's `references/POLICY.md`, with the values it lists, stays. A minor release may add a key; removing or renaming one needs a major. |
+| CLI | `init`, `check`, `show`, `work` and `archive`, with the flags the README documents. A minor release may add a flag; removing or renaming one needs a major. |
+| Exit codes | `0` clean, `1` violations, `2` cannot run, `3` a write that needs `--confirm`. |
+| `--json` | The keys of the object a command prints. A minor release may add a key; removing or renaming one needs a major. |
+
+Version numbers follow semver. A removal or a change of meaning starts with a deprecation warning in a
+minor release and lands no earlier than the next major. `CHANGELOG.md` records every release.
+
 ## License
 
 [MIT.](LICENSE)
