@@ -9,6 +9,10 @@
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
+> *Contour, little by little, shapes a figure.*  
+> *Commits, bit by bit, redraw its outline.*  
+> *Merged pull requests, one after another, land on the branch.*
+
 Decide your project's version control styles:
 
 1. Side branches: what happens to them after a pull request merges.
