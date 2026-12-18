@@ -12,6 +12,7 @@ from pathlib import Path
 from . import __version__
 from .archive import status as archive_status
 from .archive import sync as archive_sync
+from .hooks import HookError, install as install_hook
 from .checks import (
     check_branch,
     check_commit,
@@ -24,6 +25,7 @@ from .checks import (
     is_shallow,
     is_sync_merge,
     merge_commit,
+    new_range,
     range_commits,
     sync_state,
 )
@@ -114,6 +116,11 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--current", action="store_true", help="validate the current branch and HEAD"
     )
+    check.add_argument(
+        "--new",
+        action="store_true",
+        help="check the commits the default branch lacks",
+    )
 
 
     check.add_argument(
@@ -174,6 +181,11 @@ def build_parser() -> argparse.ArgumentParser:
     work_apply.add_argument("--json", action="store_true")
 
     actions.add_parser("discard", help="delete the workspace; the repository is untouched")
+
+    hook = sub.add_parser("hook", help="install the commit-msg hook")
+    hook_actions = hook.add_subparsers(dest="hook_command", required=True)
+    hook_install = hook_actions.add_parser("install", help="write the commit-msg hook")
+    hook_install.add_argument("--force", action="store_true", help="overwrite an existing hook")
 
     archive = sub.add_parser("archive", help="mirror the default branch into a local directory")
     archive_actions = archive.add_subparsers(dest="archive_command", required=True)
@@ -485,6 +497,27 @@ def _revision_findings(
         return [], 2, None
 
 
+def cmd_hook(args: argparse.Namespace) -> int:
+    root = _root(args)
+    if root is None:
+        print("contour: not inside a git repository; pass --root", file=sys.stderr)
+        return 2
+
+    if args.hook_command == "install":
+        try:
+            target = install_hook(root, force=args.force)
+
+        except HookError as error:
+            print(f"contour: {error}", file=sys.stderr)
+            return 2
+
+        print(f"hook installed: {target}")
+        print('it runs `contour check --message "$1" --as commit`; remove the file to opt out')
+        return 0
+
+    return 2
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     root = _root(args)
     if root is None:
@@ -524,6 +557,24 @@ def cmd_check(args: argparse.Namespace) -> int:
     rev = args.commit
     checked: int | None = None
     unborn = args.current and not has_head(root)
+
+    if args.new:
+        if args.commit or args.message:
+            print(
+                "contour: --new combines with neither --commit nor --message",
+                file=sys.stderr,
+            )
+            return 2
+
+        rev = new_range(root, policy)
+
+        if rev is None:
+            print(
+                f"contour: cannot resolve {policy['branch']['default']!r} or its remote; "
+                "pass --commit A..B",
+                file=sys.stderr,
+            )
+            return 2
 
     if args.current and not unborn:
         if branch is None:
@@ -773,6 +824,7 @@ def main(argv: list[str] | None = None) -> int:
         "show": cmd_show,
         "work": cmd_work,
         "archive": cmd_archive,
+        "hook": cmd_hook,
     }
     try:
         return handlers[args.command](args)

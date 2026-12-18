@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Contour logo">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2D777" />
+      <stop offset="50%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#A68221" />
+    </linearGradient>
+    <linearGradient id="powderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8F5EC" />
+      <stop offset="100%" stop-color="#EFE8D4" />
+    </linearGradient>
+    <linearGradient id="strokeGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#A87E2A" />
+      <stop offset="55%" stop-color="#C9A24B" />
+      <stop offset="100%" stop-color="#122019" />
+    </linearGradient>
+    <linearGradient id="ferruleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F3DA7B" />
+      <stop offset="50%" stop-color="#D4AF37" />
+      <stop offset="100%" stop-color="#8F6E19" />
+    </linearGradient>
+    <linearGradient id="bristleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FAF7F0" />
+      <stop offset="70%" stop-color="#E7D8B9" />
+      <stop offset="100%" stop-color="#C7A04F" />
+    </linearGradient>
+  </defs>
+
+  
+  <circle cx="256" cy="224" r="186" fill="#122019" stroke="url(#goldGrad)" stroke-width="10" />
+  <circle cx="256" cy="224" r="176" fill="none" stroke="url(#goldGrad)" stroke-width="2" opacity="0.85" />
+
+  
+  <g stroke="url(#goldGrad)" stroke-width="2.2" stroke-linecap="round">
+    <line x1="404.0" y1="224.0" x2="428.0" y2="224.0" />
+    <line x1="403.7" y1="233.7" x2="427.6" y2="235.2" />
+    <line x1="402.7" y1="243.3" x2="426.5" y2="246.4" />
+    <line x1="401.2" y1="252.8" x2="424.7" y2="257.5" />
+    <line x1="398.9" y1="262.3" x2="422.1" y2="268.5" />
+    <line x1="396.1" y1="271.5" x2="418.8" y2="279.2" />
+    <line x1="392.7" y1="280.6" x2="414.9" y2="289.8" />
+    <line x1="388.7" y1="289.5" x2="410.3" y2="300.1" />
+    <line x1="384.2" y1="298.0" x2="405.0" y2="310.0" />
+    <line x1="379.1" y1="306.2" x2="399.0" y2="319.6" />
+    <line x1="373.4" y1="314.1" x2="392.5" y2="328.7" />
+    <line x1="367.3" y1="321.5" x2="385.3" y2="337.4" />
+    <line x1="360.7" y1="328.7" x2="377.6" y2="345.6" />
+    <line x1="353.5" y1="335.3" x2="369.4" y2="353.3" />
+    <line x1="346.1" y1="341.4" x2="360.7" y2="360.5" />
+    <line x1="338.2" y1="347.1" x2="351.6" y2="367.0" />
+    <line x1="173.8" y1="347.1" x2="160.4" y2="367.0" />
+    <line x1="165.9" y1="341.4" x2="151.3" y2="360.5" />
+    <line x1="158.5" y1="335.3" x2="142.6" y2="353.3" />
+    <line x1="151.3" y1="328.7" x2="134.4" y2="345.6" />
+    <line x1="144.7" y1="321.5" x2="126.7" y2="337.4" />
+    <line x1="138.6" y1="314.1" x2="119.5" y2="328.7" />
+    <line x1="132.9" y1="306.2" x2="113.0" y2="319.6" />
+    <line x1="127.8" y1="298.0" x2="107.0" y2="310.0" />
+    <line x1="123.3" y1="289.5" x2="101.7" y2="300.1" />
+    <line x1="119.3" y1="280.6" x2="97.1" y2="289.8" />
+    <line x1="115.9" y1="271.5" x2="93.2" y2="279.2" />
+    <line x1="113.1" y1="262.3" x2="89.9" y2="268.5" />
+    <line x1="110.8" y1="252.8" x2="87.3" y2="257.5" />
+    <line x1="109.3" y1="243.3" x2="85.5" y2="246.4" />
+    <line x1="108.3" y1="233.7" x2="84.4" y2="235.2" />
+    <line x1="108.0" y1="224.0" x2="84.0" y2="224.0" />
+    <line x1="108.3" y1="214.3" x2="84.4" y2="212.8" />
+    <line x1="109.3" y1="204.7" x2="85.5" y2="201.6" />
+    <line x1="110.8" y1="195.2" x2="87.3" y2="190.5" />
+    <line x1="113.1" y1="185.7" x2="89.9" y2="179.5" />
+    <line x1="115.9" y1="176.5" x2="93.2" y2="168.8" />
+    <line x1="119.3" y1="167.4" x2="97.1" y2="158.2" />
+    <line x1="123.3" y1="158.5" x2="101.7" y2="147.9" />
+    <line x1="127.8" y1="150.0" x2="107.0" y2="138.0" />
+    <line x1="132.9" y1="141.8" x2="113.0" y2="128.4" />
+    <line x1="138.6" y1="133.9" x2="119.5" y2="119.3" />
+    <line x1="144.7" y1="126.5" x2="126.7" y2="110.6" />
+    <line x1="151.3" y1="119.3" x2="134.4" y2="102.4" />
+    <line x1="158.5" y1="112.7" x2="142.6" y2="94.7" />
+    <line x1="165.9" y1="106.6" x2="151.3" y2="87.5" />
+    <line x1="173.8" y1="100.9" x2="160.4" y2="81.0" />
+    <line x1="182.0" y1="95.8" x2="170.0" y2="75.0" />
+    <line x1="190.5" y1="91.3" x2="179.9" y2="69.7" />
+    <line x1="199.4" y1="87.3" x2="190.2" y2="65.1" />
+    <line x1="208.5" y1="83.9" x2="200.8" y2="61.2" />
+    <line x1="217.7" y1="81.1" x2="211.5" y2="57.9" />
+    <line x1="227.2" y1="78.8" x2="222.5" y2="55.3" />
+    <line x1="284.8" y1="78.8" x2="289.5" y2="55.3" />
+    <line x1="294.3" y1="81.1" x2="300.5" y2="57.9" />
+    <line x1="303.5" y1="83.9" x2="311.2" y2="61.2" />
+    <line x1="312.6" y1="87.3" x2="321.8" y2="65.1" />
+    <line x1="321.5" y1="91.3" x2="332.1" y2="69.7" />
+    <line x1="330.0" y1="95.8" x2="342.0" y2="75.0" />
+    <line x1="338.2" y1="100.9" x2="351.6" y2="81.0" />
+    <line x1="346.1" y1="106.6" x2="360.7" y2="87.5" />
+    <line x1="353.5" y1="112.7" x2="369.4" y2="94.7" />
+    <line x1="360.7" y1="119.3" x2="377.6" y2="102.4" />
+    <line x1="367.3" y1="126.5" x2="385.3" y2="110.6" />
+    <line x1="373.4" y1="133.9" x2="392.5" y2="119.3" />
+    <line x1="379.1" y1="141.8" x2="399.0" y2="128.4" />
+    <line x1="384.2" y1="150.0" x2="405.0" y2="138.0" />
+    <line x1="388.7" y1="158.5" x2="410.3" y2="147.9" />
+    <line x1="392.7" y1="167.4" x2="414.9" y2="158.2" />
+    <line x1="396.1" y1="176.5" x2="418.8" y2="168.8" />
+    <line x1="398.9" y1="185.7" x2="422.1" y2="179.5" />
+    <line x1="401.2" y1="195.2" x2="424.7" y2="190.5" />
+    <line x1="402.7" y1="204.7" x2="426.5" y2="201.6" />
+    <line x1="403.7" y1="214.3" x2="427.6" y2="212.8" />
+  </g>
+
+  
+  <circle cx="256" cy="224" r="142" fill="#122019" stroke="url(#goldGrad)" stroke-width="3" />
+  <circle cx="256" cy="224" r="126" fill="none" stroke="url(#goldGrad)" stroke-width="2" opacity="0.9" />
+
+  
+  <g transform="translate(256, 48)">
+    <rect x="-15" y="-10" width="30" height="10" rx="3" fill="url(#goldGrad)" stroke="#122019" stroke-width="2" />
+    <rect x="-8" y="0" width="16" height="9" rx="1.5" fill="#B89028" stroke="#122019" stroke-width="1.5" />
+    <path d="M0,12 L4,20 L12,24 L4,28 L0,36 L-4,28 L-12,24 L-4,20 Z" fill="url(#goldGrad)" />
+  </g>
+
+  
+  <path d="M100,224 L104,214 L114,210 L104,206 L100,196 L96,206 L86,210 L96,214 Z" fill="url(#goldGrad)" transform="translate(0, 14)" />
+  <path d="M412,224 L416,214 L426,210 L416,206 L412,196 L408,206 L398,210 L408,214 Z" fill="url(#goldGrad)" transform="translate(0, 14)" />
+
+  
+  <circle cx="256" cy="224" r="114" fill="url(#powderGrad)" stroke="url(#goldGrad)" stroke-width="5" />
+
+  
+  <g fill="none" stroke="#C9A24B" stroke-linecap="round">
+    <path d="M168,200 A90,90 0 0,1 236,136" stroke-width="2.5" opacity="0.7" />
+    <path d="M276,136 A90,90 0 0,1 344,200" stroke-width="2.5" opacity="0.7" />
+    <path d="M180,210 A78,78 0 0,1 234,148" stroke-width="1.8" opacity="0.5" />
+    <path d="M278,148 A78,78 0 0,1 332,210" stroke-width="1.8" opacity="0.5" />
+    <path d="M336,246 A86,86 0 0,1 312,286" stroke-width="2" opacity="0.55" />
+  </g>
+
+  
+  <path d="M222,298 C252,324 318,314 326,272 C332,240 296,222 288,206" fill="none" stroke="url(#strokeGrad)" stroke-width="22" stroke-linecap="round" opacity="0.32" />
+  <path d="M226,294 C256,314 310,304 316,268 C322,238 282,226 258,204" fill="none" stroke="#C39A42" stroke-width="10" stroke-linecap="round" opacity="0.75" />
+  <path d="M232,290 C260,306 300,298 304,268 C307,245 278,228 256,214" fill="none" stroke="#F5F2E6" stroke-width="3" stroke-linecap="round" opacity="0.8" />
+
+  
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256,236 L256,158" stroke="#122019" stroke-width="6.5" />
+    <path d="M222,224 C222,196 256,196 256,172" stroke="#122019" stroke-width="6" />
+    <path d="M290,224 C290,196 256,196 256,172" stroke="url(#strokeGrad)" stroke-width="6" />
+  </g>
+
+  
+  <circle cx="256" cy="148" r="10.5" fill="#F5F2E6" stroke="#122019" stroke-width="5.5" />
+  <circle cx="222" cy="234" r="9.5" fill="#F5F2E6" stroke="#122019" stroke-width="5" />
+  <circle cx="256" cy="248" r="9.5" fill="#F5F2E6" stroke="#D4AF37" stroke-width="5" />
+  <circle cx="290" cy="234" r="9.5" fill="#F5F2E6" stroke="#D4AF37" stroke-width="5" />
+
+  
+  <g transform="translate(204, 260) rotate(-42)">
+    <path d="M-11,-96 L11,-96 L9,-24 L-9,-24 Z" fill="#122019" stroke="#122019" stroke-width="2" />
+    <path d="M-4,-94 L0,-94 L-1,-26 L-5,-26 Z" fill="#2A4035" opacity="0.7" />
+    <path d="M-10,-24 L10,-24 L13,4 L-13,4 Z" fill="url(#ferruleGrad)" stroke="#122019" stroke-width="2" stroke-linejoin="round" />
+    <line x1="-11" y1="-16" x2="11" y2="-16" stroke="#122019" stroke-width="1.5" opacity="0.6" />
+    <path d="M-13,4 L13,4 L22,42 C14,49 -14,49 -22,42 Z" fill="url(#bristleGrad)" stroke="#122019" stroke-width="2.5" stroke-linejoin="round" />
+    <line x1="-6" y1="8" x2="-9" y2="40" stroke="#C9A24B" stroke-width="1.2" opacity="0.55" />
+    <line x1="0" y1="8" x2="0" y2="43" stroke="#C9A24B" stroke-width="1.2" opacity="0.55" />
+    <line x1="6" y1="8" x2="9" y2="40" stroke="#C9A24B" stroke-width="1.2" opacity="0.55" />
+  </g>
+
+  
+  <path d="M40,368 L98,368 L98,426 L40,426 L62,397 Z" fill="#122019" stroke="url(#goldGrad)" stroke-width="5" stroke-linejoin="round" />
+  <path d="M472,368 L414,368 L414,426 L472,426 L450,397 Z" fill="#122019" stroke="url(#goldGrad)" stroke-width="5" stroke-linejoin="round" />
+
+  
+  <path d="M84,358 Q256,338 428,358 L428,434 Q256,414 84,434 Z" fill="#122019" stroke="url(#goldGrad)" stroke-width="6" stroke-linejoin="round" />
+
+  
+  <g transform="translate(256, 392) scale(0.86) translate(-270, -394)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#D4AF37" stroke-width="14.5">
+      <path d="M136,379 A20,20 0 1,0 136,409" />
+      <ellipse cx="174" cy="394" rx="18" ry="19" />
+      <path d="M210,413 L210,375 L234,413 L234,375" />
+      <path d="M254,375 L286,375 M270,375 L270,413" />
+      <ellipse cx="314" cy="394" rx="18" ry="19" />
+      <path d="M350,375 L350,396 A16,17 0 0,0 382,396 L382,375" />
+      <path d="M400,413 L400,375 L415,375 A10.5,10.5 0 0,1 415,396 L400,396 M413,396 L424,413" />
+    </g>
+    <g stroke="#F5F2E6" stroke-width="8.5">
+      <path d="M136,379 A20,20 0 1,0 136,409" />
+      <ellipse cx="174" cy="394" rx="18" ry="19" />
+      <path d="M210,413 L210,375 L234,413 L234,375" />
+      <path d="M254,375 L286,375 M270,375 L270,413" />
+      <ellipse cx="314" cy="394" rx="18" ry="19" />
+      <path d="M350,375 L350,396 A16,17 0 0,0 382,396 L382,375" />
+      <path d="M400,413 L400,375 L415,375 A10.5,10.5 0 0,1 415,396 L400,396 M413,396 L424,413" />
+    </g>
+  </g>
+</svg>

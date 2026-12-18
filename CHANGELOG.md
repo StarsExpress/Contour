@@ -3,13 +3,15 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-18
 
 ### Added
 
 - A stability contract in the README, and this file.
 - `branch.remote`, so a fork or a renamed remote is not assumed to be `origin`.
 - `branch.snapshots`, a list of read-only record branches that are never deleted.
+- `contour hook install`, an opt-in commit-msg hook.
+- `contour check --new`, for the commits the default branch lacks.
 
 ### Changed
 
@@ -36,6 +38,10 @@ All notable changes to Contour are recorded here. The format follows
 - `commits.scope`, a tri-state (`allow`, `require`, `forbid`) for the conventional `(scope)`.
 
 ## [0.8.0] - 2026-12-17
+
+### Added
+
+- `contour init --no-template`, `--no-agents` and `--only-policy`.
 
 ### Changed
 
@@ -70,7 +76,6 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - `--policy-ref REV` on `check` and `show`, and a `contour` CI job.
-- `contour init --no-template`, `--no-agents` and `--only-policy`.
 
 ### Changed
 

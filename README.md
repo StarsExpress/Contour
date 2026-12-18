@@ -1,11 +1,20 @@
-# 🗺️Contour: Version Control Guide
+<p align="center">
+  <picture>
+    <source srcset="assets/logo.svg" type="image/svg+xml">
+    <img src="assets/logo.png" alt="Contour" width="120">
+  </picture>
+</p>
 
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328)](#install)
-[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328)](#install)
-[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-supported-2EA043)](#the-skill)
-[![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
-[![Version](https://img.shields.io/badge/version-0.10.0-blue)](https://github.com/StarsExpress/Contour/releases)
+<h1 align="center">Contour: Version Control Guide</h1>
+
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
+  <a href="#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
+  <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version 1.0.0"></a>
+</p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -83,9 +92,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v0.10.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.0.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v0.10.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.0.0"
 ```
 
 > [!WARNING]
@@ -120,12 +129,14 @@ contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
 
 contour check --current           # Current branch and HEAD commit.
+contour check --new               # Commits this branch has that the default branch lacks.
 # Every commit in the range, oldest first.
 contour check --commit origin/main..HEAD --strict
 
 contour check --sync              # Long-lived branches can fast-forward to the trunk.
 contour check --message draft.txt --as commit   # A message with no commit yet.
 contour show --json               # Effective policy, defaults resolved.
+contour hook install              # Opt in: check the message before a commit exists.
 ```
 
 In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base
@@ -275,6 +286,27 @@ defaults as a copyable file ship as `references/policy.toml`.
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 
+> [!IMPORTANT]
+> **Why a skill and not a hook: different questions answered.**
+> - A hook:
+>   - Says whether the last attempt was right.
+>   - It therefore runs after the fact.
+>   - Sees the command an agent already assembled, **and has to infer the message from it.**
+>
+> - A skill:
+>   - States the rules and how to follow them.
+>   - It is therefore read before the agent acts.
+>   - The rule is present while the commit subject, the pull-request title and body, or the merge
+>     message is being written: **decisions happen here.**
+>
+> Git hands a hook the message through `commit-msg` when it writes a commit, a local merge included;
+> a pull-request title and body have no such channel, and reading them out of `gh` arguments is the
+> fragile part.
+>
+> **So Contour's product is a skill, and the hook stays a supplement:** it catches what the skill
+> can't reach — an agent that forgot, or a context that was compacted — and hook speaks only when it can
+> judge reliably. `contour hook install` is that supplement, and it is opt-in.
+
 The two rules agents get wrong most often:
 
 - **`long-lived`** means work on a branch named in `branch.long_lived` (the one the user names, when
@@ -300,6 +332,7 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 | `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
 | `skills/contour/` | Canonical skill text; three generated copies mirror it |
 | `plugin/` | DeepSeek Harness bundle that registers the skill globally |
+| `assets/` | The vector logo and its PNG fallback; the plugin icon is under `.claude-plugin/` |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `runbook/` | How this repository works, read on demand |
 | `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
