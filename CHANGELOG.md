@@ -10,6 +10,8 @@ All notable changes to Contour are recorded here. The format follows
 - A stability contract in the README, and this file.
 - `branch.remote`, so a fork or a renamed remote is not assumed to be `origin`.
 - `branch.snapshots`, a list of read-only record branches that are never deleted.
+- `contour hook install`, an opt-in commit-msg hook.
+- `contour check --new`, for the commits the default branch lacks.
 
 ### Changed
 

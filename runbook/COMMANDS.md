@@ -59,6 +59,7 @@ PYTHONPATH=src python3 -m contour show
 PYTHONPATH=src python3 -m contour check --branch feat/runbook
 PYTHONPATH=src python3 -m contour check --commit origin/main..HEAD --strict
 PYTHONPATH=src python3 -m contour check --commit HEAD --json
+PYTHONPATH=src python3 -m contour check --new            # commits the default branch lacks
 PYTHONPATH=src python3 -m contour check --sync          # long-lived branches can fast-forward
 PYTHONPATH=src python3 -m contour check --policy-ref origin/main --commit origin/main..HEAD
 PYTHONPATH=src python3 -m contour check --message draft.txt --as commit
@@ -67,6 +68,18 @@ PYTHONPATH=src python3 -m contour check --message merge.txt --as merge
 
 `check` exits 0 clean, 1 on violations and 2 when it cannot run -- no repository, an unreadable policy,
 an unknown key. `--strict` turns warnings into failures; do not start with it, tighten once clean.
+
+## The Commit Hook
+
+```bash
+contour hook install            # write .git/hooks/commit-msg; opt in
+contour hook install --force    # replace a hook the repository already had
+```
+
+The hook runs `contour check --message "$1" --as commit` before the commit exists, so a message that
+fails makes git abort the commit. It is the one place Contour blocks a commit, and only because the
+repository asked for it; remove `.git/hooks/commit-msg` to opt out. If `contour` is not on `PATH`, the
+hook exits 0 rather than blocking every commit.
 
 ## The Detached Workspace
 

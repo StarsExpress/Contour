@@ -120,12 +120,14 @@ contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
 
 contour check --current           # Current branch and HEAD commit.
+contour check --new               # Commits this branch has that the default branch lacks.
 # Every commit in the range, oldest first.
 contour check --commit origin/main..HEAD --strict
 
 contour check --sync              # Long-lived branches can fast-forward to the trunk.
 contour check --message draft.txt --as commit   # A message with no commit yet.
 contour show --json               # Effective policy, defaults resolved.
+contour hook install              # Opt in: check the message before a commit exists.
 ```
 
 In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base

@@ -202,6 +202,23 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     return found
 
 
+def new_range(root: Path, policy: dict[str, Any]) -> str | None:
+    """The commits on this branch that the default branch lacks."""
+    branch = policy["branch"]
+    remote = branch.get("remote", "origin")
+
+    for ref in (f"{remote}/{branch['default']}", branch["default"]):
+        try:
+            git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+
+        except RuntimeError:
+            continue
+
+        return f"{ref}..HEAD"
+
+    return None
+
+
 def is_sync_merge(subject: str, policy: dict[str, Any]) -> bool:
     """A merge git generated to bring the default branch into another branch."""
     default = re.escape(policy["branch"]["default"])

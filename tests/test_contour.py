@@ -19,7 +19,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from contour import archive, checks, cli, policy, scaffold, work  # noqa: E402
+from contour import archive, checks, cli, hooks, policy, scaffold, work  # noqa: E402
 
 VALID_COMMIT = """feat(contour): validate commit messages against the repository policy
 
@@ -658,6 +658,97 @@ class UnbornHeadTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("cannot read HEAD", errors)
         self.assertNotIn("Traceback", errors)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class HookTest(unittest.TestCase):
+    """The commit-msg hook is opt-in and never replaces one the repository had."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+
+    def test_install_writes_an_executable_hook(self) -> None:
+        target = hooks.install(self.root)
+        content = target.read_text(encoding="utf-8")
+
+        self.assertTrue(target.is_file())
+        self.assertTrue(os.access(target, os.X_OK))
+        self.assertIn('contour check --message "$1" --as commit', content)
+
+    def test_install_refuses_an_existing_hook(self) -> None:
+        target = hooks.hook_path(self.root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        with self.assertRaises(hooks.HookError):
+            hooks.install(self.root)
+
+        self.assertEqual(target.read_text(encoding="utf-8"), "#!/bin/sh\n")
+
+    def test_force_replaces_an_existing_hook(self) -> None:
+        target = hooks.hook_path(self.root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        replaced = hooks.install(self.root, force=True)
+
+        self.assertEqual(replaced, target)
+        self.assertIn("contour check", target.read_text(encoding="utf-8"))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class NewRangeTest(unittest.TestCase):
+    """--new checks the commits the default branch lacks."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(self.root), *arguments], check=True, capture_output=True
+        )
+
+    def run_check(self, *extra: str) -> tuple[int, str, str]:
+        output = io.StringIO()
+        errors = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "check", *extra])
+
+        return code, output.getvalue(), errors.getvalue()
+
+    def test_new_checks_only_the_branch_commits(self) -> None:
+        self.git("switch", "-q", "-c", "feat/new")
+        self.git(
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "feat: x.",
+            "-m",
+            "Why: y.\nVerification: z.",
+        )
+
+        code, output, _ = self.run_check("--new")
+
+        self.assertEqual(code, 0)
+        self.assertIn("checked 1 commit(s)", output)
+
+    def test_new_on_the_trunk_checks_nothing(self) -> None:
+        code, output, _ = self.run_check("--new")
+
+        self.assertEqual(code, 0)
+        self.assertIn("checked 0 commit(s)", output)
+
+    def test_new_combines_with_neither_commit_nor_message(self) -> None:
+        code, _, errors = self.run_check("--new", "--commit", "HEAD")
+
+        self.assertEqual(code, 2)
+        self.assertIn("--new combines", errors)
 
 
 class PolicyRefTest(unittest.TestCase):
