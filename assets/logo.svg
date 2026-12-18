@@ -173,7 +173,7 @@
   <path d="M84,358 Q256,338 428,358 L428,434 Q256,414 84,434 Z" fill="#122019" stroke="url(#goldGrad)" stroke-width="6" stroke-linejoin="round" />
 
   
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(256, 392) scale(0.86) translate(-270, -394)" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <g stroke="#D4AF37" stroke-width="14.5">
       <path d="M136,379 A20,20 0 1,0 136,409" />
       <ellipse cx="174" cy="394" rx="18" ry="19" />
