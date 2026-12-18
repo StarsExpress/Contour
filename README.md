@@ -1,6 +1,6 @@
 <p align="center">
   <picture>
-    <source srcset="assets/logo.webp" type="image/webp">
+    <source srcset="assets/logo.svg" type="image/svg+xml">
     <img src="assets/logo.png" alt="Contour" width="120">
   </picture>
 </p>
@@ -311,7 +311,7 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 | `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
 | `skills/contour/` | Canonical skill text; three generated copies mirror it |
 | `plugin/` | DeepSeek Harness bundle that registers the skill globally |
-| `assets/` | The logo used by the README; the plugin icon is under `.claude-plugin/` |
+| `assets/` | The vector logo and its PNG fallback; the plugin icon is under `.claude-plugin/` |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
 | `runbook/` | How this repository works, read on demand |
 | `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
