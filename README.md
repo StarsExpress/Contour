@@ -3,6 +3,9 @@
 [![CI](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/StarsExpress/Contour/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB)](https://www.python.org)
 [![Version](https://img.shields.io/badge/version-0.10.0-blue)](https://github.com/StarsExpress/Contour/releases)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0)](#install)
+[![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](#install)
+[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-supported-2EA043)](#the-skill)
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
 
@@ -15,6 +18,10 @@ Decide your project's version control styles:
 2. Summary & description: how to write commits and pull requests.
 
 3. Merge habit: merge commit, squash & merge, or rebase.
+
+The policy and the skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
+`.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
+installation.
 
 Contour states these decisions where agents read them, and `contour check` reports where a branch, a
 commit or the policy departs from them. It never blocks an agent.
