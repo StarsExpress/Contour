@@ -30,6 +30,8 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | `format` | `"conventional"` | `conventional` requires `<type>(<scope>): <summary>`; `free` requires only the subject length. |
 | `scope` | `"allow"` | Whether a conventional subject carries `(scope)`: `allow` (optional), `require` (every subject needs one) or `forbid` (no subject may have one). `scopes` lists the accepted values when a scope is present. |
 | `subject_max` | `72` | Maximum subject length in characters. |
+| `agent_coauthor` | `"allow"` | `allow`, `require` or `forbid` a `Co-authored-by:` line for the agent in a commit body. `prs.agent_coauthor` governs the pull-request body. |
+| `agents` | `[]` | Agent **email addresses** (no names), such as `claude@example.com`. It is a candidate set: `require` needs one of them, not a specific one; required when `agent_coauthor = "require"`. |
 | `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
 | `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |
 | `allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
@@ -41,6 +43,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
 | `scope` | `"allow"` | The same three-way rule for the pull-request title: `allow`, `require` or `forbid`. Independent of `commits.scope`; ignored under `prs.title = "free"`. A squash landing subject is the pull-request title, so this rule governs its `(scope)` too. |
+| `agent_coauthor` | `"allow"` | `allow`, `require` or `forbid` the agent's `Co-authored-by:` line in the pull-request body; `commits.agents` names it. Independent of `commits.agent_coauthor`. |
 | `align` | `"require"` | `require`: `check --current` reports a branch that does not contain `<branch.remote>/<branch.default>`. `off` skips it. `init` writes `require` when the default branch's GitHub ruleset requires branches to be up to date, and `off` when it does not. |
 | `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have and is judged by the `commits` rules; `conventional`: the title always follows the conventional form, whatever `commits.format` says; `free`: the title follows no template and only `add_period.pr_title` applies. |
 | `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order, and the sections a pull request and a squash body must carry. Any lowercase label of letters, digits, hyphens or underscores works; `Why now`, `why_now` and `why-now` are one label, and the heading is the label in title case. A section counts only when text follows it — a fenced block is text, an HTML comment is not. |
@@ -85,6 +88,7 @@ pr_title = "allow"
 | `method` | `"merge"` | `merge` keeps a merge commit, `squash` collapses the branch into one commit, `rebase` replays commits with no merge commit. |
 | `where` | `"github"` | `github`: merging happens through the pull request; `local`: merging happens with `git merge --no-ff` and a push. |
 | `message_subject` | `merge`: `"Merge branch '{source}' into {target}"`; `squash`: `"{title}"`; `rebase`: empty | Subject template for the landing message, with placeholders `{source}`, `{target}`, `{pr_number}` (digits) and `{title}`. An unknown token is an error, and a template needs at least one placeholder; `merge` also needs `{target}`. `{title}` is judged by the `commits` subject rules. A literal brace is written `{{` or `}}`; a single unmatched brace is an error. |
+| `coauthors` | `"allow"` | `allow`, `require` or `forbid` `Co-authored-by:` lines in a squash landing message. `require` needs `--range A..B`. |
 | `message_body_required` | `[]` | Sections a merge-commit body must contain; empty by default, because GitHub's merge button writes only a title. List sections when the body matters, such as `["what"]`; a squash body is the pull-request body and follows `prs.body_sections` instead. |
 | `agent_may_merge` | `"never"` | `"never"`: agent work stops at a ready pull request. `"on_request"`: it also stops, but may merge the pull request the user names and asks for. `"always"`: it merges when the checks are green. `true`/`false` are still read as `"always"`/`"never"`. |
 

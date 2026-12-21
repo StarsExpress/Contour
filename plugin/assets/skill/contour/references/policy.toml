@@ -25,6 +25,9 @@ scope = "allow"
 scopes = []
 allow_direct_to_default = false
 allow_pr_to_default = true
+agent_coauthor = "allow"
+# agent emails only, no names
+agents = []
 
 # What a pull request states, and where it targets.
 [prs]
@@ -32,6 +35,7 @@ base = "default"
 title = "commit_subject"
 scope = "allow"
 align = "require"
+agent_coauthor = "allow"
 body_sections = ["why", "what", "verification", "risk"]
 
 # Whether a text ends with a period: allow, forbid or require.
@@ -50,6 +54,7 @@ method = "merge"
 where = "github"
 message_subject = "Merge branch '{source}' into {target}"
 message_body_required = []
+coauthors = "allow"
 agent_may_merge = "never"
 
 # How the trunk re-enters a long-lived side branch.

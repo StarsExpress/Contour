@@ -32,6 +32,7 @@ FENCE_LINE = re.compile(r"^\s*(?:```|~~~)")
 BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
 LABEL_SEPARATOR = re.compile(r"[ _-]+")
+COAUTHOR_LINE = re.compile(r"^Co-authored-by:\s*(.+?)\s*$", re.IGNORECASE)
 TITLE_SUFFIX = re.compile(r" \(#\d+\)$")
 HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
 LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
@@ -254,6 +255,122 @@ def align_state(root: Path, policy: dict[str, Any], branch: str) -> list[Violati
     ]
 
 
+def _coauthor_values(text: str) -> list[str]:
+    """The values of every ``Co-authored-by:`` trailer, in order."""
+    return [
+        match.group(1)
+        for line in text.splitlines()
+        if (match := COAUTHOR_LINE.match(line))
+    ]
+
+
+def _coauthor_emails(text: str) -> list[str]:
+    """The email of every ``Co-authored-by:`` trailer, lowercased."""
+    emails: list[str] = []
+
+    for value in _coauthor_values(text):
+        email = value.rsplit("<", 1)[-1].rstrip(">") if "<" in value else value
+        emails.append(email.strip().lower())
+
+    return emails
+
+
+def _squash_coauthors(
+    body: str, policy: dict[str, Any], authors: list[str] | None
+) -> list[Violation]:
+    """The ``Co-authored-by`` lines a squash landing carries."""
+    rule = policy["merges"].get("coauthors", "allow")
+
+    if rule == "allow":
+        return []
+
+    values = _coauthor_values(body)
+
+    if rule == "forbid":
+        if values:
+            return [
+                Violation(
+                    "error",
+                    "merges.coauthors",
+                    "a squash landing must not carry Co-authored-by lines",
+                )
+            ]
+
+        return []
+
+    if authors is None:
+        return [
+            Violation(
+                "warning",
+                "merges.coauthors",
+                "cannot verify co-authors without --range A..B",
+            )
+        ]
+
+    missing = [author for author in authors if author not in values]
+
+    if missing:
+        return [
+            Violation(
+                "error",
+                "merges.coauthors",
+                f"missing Co-authored-by for: {', '.join(missing)}",
+            )
+        ]
+
+    return []
+
+
+def _agent_coauthor(
+    text: str, policy: dict[str, Any], *, rule: str, key: str
+) -> list[Violation]:
+    """The agent's own co-author trailer, by policy."""
+    commits = policy["commits"]
+
+    if rule == "allow":
+        return []
+
+    agents = {value.strip().lower() for value in commits.get("agents", [])}
+    emails = _coauthor_emails(text)
+
+    if rule == "require":
+        if any(email in agents for email in emails):
+            return []
+
+        return [
+            Violation(
+                "error",
+                key,
+                'missing a "Co-authored-by:" line for one of the listed agents',
+            )
+        ]
+
+    if any(email in agents for email in emails):
+        return [Violation("error", key, "the agent must not appear as a co-author")]
+
+    return []
+
+
+def range_authors(root: Path, rev: str) -> list[str]:
+    """``Name <email>`` for each author in a range, without repeating or the committer."""
+    raw = git(root, "log", "--format=%aN <%aE>", rev)
+    squasher = git(root, "config", "user.email").strip().lower()
+    seen: list[str] = []
+
+    for line in raw.splitlines():
+        value = line.strip()
+
+        if not value or value in seen:
+            continue
+
+        if squasher and "<" in value and value.rsplit("<", 1)[-1].rstrip(">").lower() == squasher:
+            continue
+
+        seen.append(value)
+
+    return seen
+
+
 def new_range(root: Path, policy: dict[str, Any]) -> str | None:
     """The commits on this branch that the default branch lacks."""
     branch = policy["branch"]
@@ -308,6 +425,14 @@ def check_commit(
     else:
         found.extend(_check_commit_subject(subject, policy))
         found.extend(_check_body(body, commits["body_required"], "commit"))
+        found.extend(
+            _agent_coauthor(
+                body,
+                policy,
+                rule=commits.get("agent_coauthor", "allow"),
+                key="commits.agent_coauthor",
+            )
+        )
 
     found.extend(_check_language(subject, body, commits["language"]))
     return found
@@ -428,6 +553,11 @@ def _body_period(body: str, periods: dict[str, str]) -> list[Violation]:
             if "-->" in stripped:
                 commented = False
 
+            continue
+
+        if COAUTHOR_LINE.match(stripped):
+            flush_paragraph()
+            flush_quote()
             continue
 
         if stripped.startswith("<!--"):
@@ -781,12 +911,24 @@ def check_pr_text(title: str, body: str, policy: dict[str, Any]) -> list[Violati
 
     found.extend(_check_sections(body, prs["body_sections"], "prs"))
     found.extend(_body_period(body, periods))
+    found.extend(
+        _agent_coauthor(
+            body,
+            policy,
+            rule=prs.get("agent_coauthor", "allow"),
+            key="prs.agent_coauthor",
+        )
+    )
 
     return found
 
 
 def check_merge_message(
-    message: str, policy: dict[str, Any], *, sync: bool = False
+    message: str,
+    policy: dict[str, Any],
+    *,
+    sync: bool = False,
+    authors: list[str] | None = None,
 ) -> list[Violation]:
     """Validate a merge message: the subject for its method, then the body that method owes."""
     merges = policy["merges"]
@@ -835,6 +977,7 @@ def check_merge_message(
     if method == "squash":
         found.extend(_check_sections(body, policy["prs"]["body_sections"], "squash"))
         found.extend(_body_period(body, periods))
+        found.extend(_squash_coauthors(body, policy, authors))
 
     else:
         found.extend(_check_body(body, merges["message_body_required"], "merge"))

@@ -64,12 +64,15 @@ DEFAULTS: dict[str, Any] = {
         "scopes": [],
         "allow_direct_to_default": False,
         "allow_pr_to_default": True,
+        "agent_coauthor": "allow",
+        "agents": [],
     },
     "prs": {
         "base": "default",
         "title": "commit_subject",
         "scope": "allow",
         "align": "require",
+        "agent_coauthor": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
     "merges": {
@@ -77,6 +80,7 @@ DEFAULTS: dict[str, Any] = {
         "where": "github",
         "message_subject": "Merge branch '{source}' into {target}",
         "message_body_required": [],
+        "coauthors": "allow",
         "agent_may_merge": "never",
     },
     "add_period": {
@@ -535,6 +539,33 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     if not isinstance(commits.get("allow_direct_to_default"), bool):
         found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))
 
+    if commits.get("agent_coauthor") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation(
+                "error",
+                "commits.agent_coauthor",
+                'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    agents = commits.get("agents")
+    if not _is_str_list(agents):
+        found.append(Violation("error", "commits.agents", "must be a list of strings"))
+
+    elif any("@" not in value or " " in value for value in agents):
+        found.append(
+            Violation("error", "commits.agents", "must hold email addresses, not names")
+        )
+
+    elif commits.get("agent_coauthor") == "require" and not agents:
+        found.append(
+            Violation(
+                "error",
+                "commits.agents",
+                'must name the agent co-author when agent_coauthor = "require"',
+            )
+        )
+
     if not isinstance(commits.get("allow_pr_to_default"), bool):
         found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
@@ -545,6 +576,27 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 "error",
                 "prs.base",
                 "must not be a snapshot branch; snapshot branches accept no pull requests",
+            )
+        )
+
+    if prs.get("agent_coauthor") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation(
+                "error",
+                "prs.agent_coauthor",
+                'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    if (
+        prs.get("agent_coauthor") == "require"
+        and not (policy.get("commits") or {}).get("agents")
+    ):
+        found.append(
+            Violation(
+                "error",
+                "prs.agent_coauthor",
+                'needs commits.agents when set to "require"',
             )
         )
 
@@ -692,6 +744,33 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                         f'unknown section "{value}"; accepted: {", ".join(allowed)}',
                     )
                 )
+
+    if commits.get("agent_coauthor") == "forbid" and not agents:
+        found.append(
+            Violation(
+                "warning",
+                "commits.agents",
+                'is empty, so agent_coauthor = "forbid" forbids nothing',
+            )
+        )
+
+    if merges.get("coauthors") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation(
+                "error",
+                "merges.coauthors",
+                'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    elif method != "squash" and merges.get("coauthors") != "allow":
+        found.append(
+            Violation(
+                "warning",
+                "merges.coauthors",
+                'has no effect when merges.method is not "squash"',
+            )
+        )
 
     if (
         method == "squash"

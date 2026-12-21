@@ -976,6 +976,219 @@ class SnapshotBranchTest(unittest.TestCase):
         self.assertEqual(checks.check_branch("feat/thing", self.policy), [])
 
 
+class CoauthorTest(unittest.TestCase):
+    """Agent and squash co-author trailers."""
+
+    AGENT_EMAIL = "claude@example.com"
+    AGENT = f"Claude <{AGENT_EMAIL}>"
+
+    def agent_policy(self, rule: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": rule, "agents": [self.AGENT_EMAIL]}},
+        )
+
+    def body(self, trailer: str | None = None) -> str:
+        text = "Why: y.\nVerification: z."
+
+        return text + (f"\n\nCo-authored-by: {trailer}" if trailer else "")
+
+    def test_require_needs_the_agent_line(self) -> None:
+        required = self.agent_policy("require")
+        message = "feat: x.\n\n" + self.body()
+
+        self.assertTrue(errors(checks.check_commit(message, required)))
+        self.assertEqual(
+            checks.check_commit(message + f"\n\nCo-authored-by: {self.AGENT}", required),
+            [],
+        )
+
+    def test_forbid_rejects_only_the_agent_line(self) -> None:
+        forbidden = self.agent_policy("forbid")
+        human = "A Person <a@example.com>"
+
+        self.assertTrue(
+            errors(
+                checks.check_commit(
+                    "feat: x.\n\n" + self.body(self.AGENT), forbidden
+                )
+            )
+        )
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(human), forbidden), []
+        )
+
+    def test_allow_ignores_the_trailer(self) -> None:
+        allowed = self.agent_policy("allow")
+
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), allowed), []
+        )
+
+    def test_a_pull_request_body_has_its_own_rule(self) -> None:
+        required = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "commits": {"agents": [self.AGENT_EMAIL]},
+                "prs": {"agent_coauthor": "require", "body_sections": []},
+            },
+        )
+
+        self.assertTrue(errors(checks.check_pr_text("feat: x.", self.body(), required)))
+        self.assertEqual(
+            checks.check_pr_text("feat: x.", self.body(self.AGENT), required), []
+        )
+
+    def test_the_pull_request_rule_is_independent_of_the_commit_rule(self) -> None:
+        commits_forbid = policy.deep_merge(
+            self.agent_policy("forbid"),
+            {"prs": {"agent_coauthor": "allow", "body_sections": []}},
+        )
+
+        self.assertEqual(
+            checks.check_pr_text("feat: x.", self.body(self.AGENT), commits_forbid), []
+        )
+
+    def test_the_agent_list_is_a_candidate_set(self) -> None:
+        candidates = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "commits": {
+                    "agent_coauthor": "require",
+                    "agents": ["one@example.com", self.AGENT_EMAIL],
+                }
+            },
+        )
+
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), candidates), []
+        )
+
+    def test_agents_must_be_emails(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": "require", "agents": ["Claude"]}},
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_an_empty_list_forbids_nothing(self) -> None:
+        empty = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": "forbid", "agents": []}},
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "commits.agents" and item.level == "warning"
+                for item in policy.validate(empty)
+            )
+        )
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty), []
+        )
+
+    def test_a_required_pr_rule_needs_the_agent_list(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"prs": {"agent_coauthor": "require"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_squash_landing_requires_its_authors(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {
+                    "method": "squash",
+                    "message_subject": "{title}",
+                    "coauthors": "require",
+                },
+                "prs": {"body_sections": []},
+            },
+        )
+        message = "feat: x.\n\nCo-authored-by: A Person <a@e>"
+
+        self.assertEqual(
+            checks.check_merge_message(message, squash, authors=["A Person <a@e>"]), []
+        )
+        self.assertTrue(
+            errors(
+                checks.check_merge_message("feat: x.", squash, authors=["A Person <a@e>"])
+            )
+        )
+        self.assertTrue(warnings(checks.check_merge_message("feat: x.", squash)))
+
+    def test_a_forbidden_squash_coauthor_is_rejected(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {
+                    "method": "squash",
+                    "message_subject": "{title}",
+                    "coauthors": "forbid",
+                },
+                "prs": {"body_sections": []},
+            },
+        )
+        message = "feat: x.\n\nCo-authored-by: A Person <a@e>"
+
+        self.assertTrue(errors(checks.check_merge_message(message, squash)))
+
+    def test_agent_coauthor_requires_a_list_of_agents(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"commits": {"agent_coauthor": "require"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_coauthors_warns_outside_squash(self) -> None:
+        warned = policy.deep_merge(
+            policy.DEFAULTS, {"merges": {"coauthors": "require"}}
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "merges.coauthors" and item.level == "warning"
+                for item in policy.validate(warned)
+            )
+        )
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class RangeAuthorsTest(unittest.TestCase):
+    """The authors a squash must credit, minus the person squashing."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "feat: by another.",
+                "--author",
+                "A Person <a@example.com>",
+            ],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(self.root), "commit", "-q", "--allow-empty", "-m", "feat: by me."],
+            check=True,
+        )
+
+    def test_the_squasher_is_not_their_own_coauthor(self) -> None:
+        authors = checks.range_authors(self.root, "HEAD~2..HEAD")
+
+        self.assertEqual(authors, ["A Person <a@example.com>"])
+
+
 class SectionLabelTest(unittest.TestCase):
     """A heading, a label and the policy spelling meet through one normalizer."""
 
