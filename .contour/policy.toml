@@ -19,6 +19,8 @@ language = "en"
 format = "conventional"
 subject_max = 72
 body_required = ["why", "verification"]
+agent_coauthor = "allow"
+agents = ["noreply@deepseek.com"]
 scope = "forbid"
 scopes = []
 allow_direct_to_default = false
@@ -28,6 +30,8 @@ allow_direct_to_default = false
 base = "default"
 title = "commit_subject"
 scope = "forbid"
+align = "require"
+agent_coauthor = "allow"
 body_sections = ["summary", "changes", "verification", "caveats"]
 
 # How a change lands, and whether an agent may land it.
