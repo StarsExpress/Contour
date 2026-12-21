@@ -85,7 +85,7 @@ def render_policy(policy: dict[str, Any]) -> str:
         lines.append(f"[{name}]")
         for key, value in policy[name].items():
             if name == "commits" and key == "agents":
-                lines.append("# agent emails only, no names")
+                lines.append("# Agent emails only, no names.")
 
             if name == "merges" and key == "message_subject" and value == "":
                 continue

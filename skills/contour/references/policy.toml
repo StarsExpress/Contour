@@ -27,7 +27,7 @@ scopes = []
 allow_direct_to_default = false
 allow_pr_to_default = true
 agent_coauthor = "allow"
-# agent emails only, no names
+# Agent emails only, no names.
 agents = []
 
 # What a pull request states, and where it targets.
