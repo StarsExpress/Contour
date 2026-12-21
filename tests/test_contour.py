@@ -979,12 +979,13 @@ class SnapshotBranchTest(unittest.TestCase):
 class CoauthorTest(unittest.TestCase):
     """Agent and squash co-author trailers."""
 
-    AGENT = "Claude <claude@example.com>"
+    AGENT_EMAIL = "claude@example.com"
+    AGENT = f"Claude <{AGENT_EMAIL}>"
 
     def agent_policy(self, rule: str) -> dict:
         return policy.deep_merge(
             policy.DEFAULTS,
-            {"commits": {"agent_coauthor": rule, "agents": [self.AGENT]}},
+            {"commits": {"agent_coauthor": rule, "agents": [self.AGENT_EMAIL]}},
         )
 
     def body(self, trailer: str | None = None) -> str:
@@ -1028,7 +1029,7 @@ class CoauthorTest(unittest.TestCase):
         required = policy.deep_merge(
             policy.DEFAULTS,
             {
-                "commits": {"agents": [self.AGENT]},
+                "commits": {"agents": [self.AGENT_EMAIL]},
                 "prs": {"agent_coauthor": "require", "body_sections": []},
             },
         )
@@ -1046,6 +1047,45 @@ class CoauthorTest(unittest.TestCase):
 
         self.assertEqual(
             checks.check_pr_text("feat: x.", self.body(self.AGENT), commits_forbid), []
+        )
+
+    def test_the_agent_list_is_a_candidate_set(self) -> None:
+        candidates = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "commits": {
+                    "agent_coauthor": "require",
+                    "agents": ["one@example.com", self.AGENT_EMAIL],
+                }
+            },
+        )
+
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), candidates), []
+        )
+
+    def test_agents_must_be_emails(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": "require", "agents": ["Claude"]}},
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_an_empty_list_forbids_nothing(self) -> None:
+        empty = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": "forbid", "agents": []}},
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "commits.agents" and item.level == "warning"
+                for item in policy.validate(empty)
+            )
+        )
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty), []
         )
 
     def test_a_required_pr_rule_needs_the_agent_list(self) -> None:

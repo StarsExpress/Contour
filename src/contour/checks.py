@@ -264,6 +264,17 @@ def _coauthor_values(text: str) -> list[str]:
     ]
 
 
+def _coauthor_emails(text: str) -> list[str]:
+    """The email of every ``Co-authored-by:`` trailer, lowercased."""
+    emails: list[str] = []
+
+    for value in _coauthor_values(text):
+        email = value.rsplit("<", 1)[-1].rstrip(">") if "<" in value else value
+        emails.append(email.strip().lower())
+
+    return emails
+
+
 def _squash_coauthors(
     body: str, policy: dict[str, Any], authors: list[str] | None
 ) -> list[Violation]:
@@ -319,18 +330,22 @@ def _agent_coauthor(
     if rule == "allow":
         return []
 
-    agents = [value.strip() for value in commits.get("agents", [])]
-    values = _coauthor_values(text)
+    agents = {value.strip().lower() for value in commits.get("agents", [])}
+    emails = _coauthor_emails(text)
 
     if rule == "require":
-        if any(value in agents for value in values):
+        if any(email in agents for email in emails):
             return []
 
-        return [Violation("error", key, 'missing "Co-authored-by:" line for the agent')]
+        return [
+            Violation(
+                "error",
+                key,
+                'missing a "Co-authored-by:" line for one of the listed agents',
+            )
+        ]
 
-    unwanted = [value for value in values if value in agents] if agents else values
-
-    if unwanted:
+    if any(email in agents for email in emails):
         return [Violation("error", key, "the agent must not appear as a co-author")]
 
     return []

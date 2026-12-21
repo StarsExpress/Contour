@@ -552,6 +552,11 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     if not _is_str_list(agents):
         found.append(Violation("error", "commits.agents", "must be a list of strings"))
 
+    elif any("@" not in value or " " in value for value in agents):
+        found.append(
+            Violation("error", "commits.agents", "must hold email addresses, not names")
+        )
+
     elif commits.get("agent_coauthor") == "require" and not agents:
         found.append(
             Violation(
@@ -739,6 +744,15 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                         f'unknown section "{value}"; accepted: {", ".join(allowed)}',
                     )
                 )
+
+    if commits.get("agent_coauthor") == "forbid" and not agents:
+        found.append(
+            Violation(
+                "warning",
+                "commits.agents",
+                'is empty, so agent_coauthor = "forbid" forbids nothing',
+            )
+        )
 
     if merges.get("coauthors") not in ("allow", "require", "forbid"):
         found.append(

@@ -31,7 +31,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | `scope` | `"allow"` | Whether a conventional subject carries `(scope)`: `allow` (optional), `require` (every subject needs one) or `forbid` (no subject may have one). `scopes` lists the accepted values when a scope is present. |
 | `subject_max` | `72` | Maximum subject length in characters. |
 | `agent_coauthor` | `"allow"` | `allow`, `require` or `forbid` a `Co-authored-by:` line for the agent in a commit body. `prs.agent_coauthor` governs the pull-request body. |
-| `agents` | `[]` | The agent co-author values, such as `Claude <claude@example.com>`; required when `agent_coauthor = "require"`. |
+| `agents` | `[]` | Agent **email addresses** (no names), such as `claude@example.com`. It is a candidate set: `require` needs one of them, not a specific one; required when `agent_coauthor = "require"`. |
 | `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
 | `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |
 | `allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
