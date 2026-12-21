@@ -14,6 +14,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `default` | `"main"` | The trunk branch name. Repositories name this differently; never assume it. |
 | `side` | `"short-lived"` | `short-lived`: one branch per unit of work, deleted after its pull request merges. `long-lived`: side branches persist and are reused, and pull requests come from them repeatedly; `long_lived` then names them. `none`: there is no side branch; it requires `commits.allow_pr_to_default = false` and `commits.allow_direct_to_default = true`. |
+| `temporary` | `"allow"` | `allow` or `forbid` a branch outside `long_lived`; meaningful only with `side = "long-lived"`. |
 | `snapshots` | `[]` | Branches kept only as records: no commits, no pull requests, and never a pull-request base. Must not name `branch.default` or a `long_lived` branch. A name that matches `branch.naming` warns, because it looks like a short-lived branch and must still never be deleted. |
 | `remote` | `"origin"` | The remote the sync check compares against, for a fork or a renamed remote. |
 | `long_lived` | `[]` | The long-lived side branches agents may work on, by exact name (`["dev"]`). Required when `side = "long-lived"` and must stay empty otherwise; `contour check --branch <name>` accepts these names in addition to `naming`. |
@@ -98,6 +99,7 @@ pr_title = "allow"
 | --- | --- | --- |
 | `strategy` | `"merge"` | How `branch.default` enters a long-lived side branch: `merge` or `rebase`. |
 | `cadence` | `"before_pr"` | When to sync: `before_pr` (before requesting review), `daily`, or `never`. |
+| `exempt` | `[]` | Long-lived branches `check --sync` does not report; each must be named in `branch.long_lived`. |
 | `after_merge` | `"fast-forward"` | `fast-forward`: the moment a pull request merges, fast-forward the long-lived branch to the default branch's new HEAD; `contour check --sync` reports a branch that still lags. `reset`: after a squash landing, point the branch at the trunk with `git reset --hard` and `--force-with-lease`, because a squash makes a fast-forward impossible. `none` leaves the branch where it is. Ignored when `branch.side = "short-lived"`. |
 
 ## `[work]`

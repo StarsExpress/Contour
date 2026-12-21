@@ -12,6 +12,7 @@ remote = "origin"
 side = "short-lived"
 long_lived = []
 snapshots = []
+temporary = "allow"
 naming = "{type}/{slug}"
 types = ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]
 
@@ -62,6 +63,7 @@ agent_may_merge = "never"
 strategy = "merge"
 cadence = "before_pr"
 after_merge = "fast-forward"
+exempt = []
 
 # Where an agent writes files before a human reviews them.
 [work]

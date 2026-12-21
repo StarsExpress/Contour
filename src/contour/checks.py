@@ -163,6 +163,15 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     if name in branch.get("long_lived", []):
         return []
 
+    if branch.get("temporary") == "forbid" and branch.get("side") == "long-lived":
+        return [
+            Violation(
+                "error",
+                "branch",
+                f"{name!r} is a temporary branch and branch.temporary = \"forbid\"",
+            )
+        ]
+
     found: list[Violation] = []
     pattern = branch_pattern(policy)
     match = pattern.match(name)
@@ -824,6 +833,9 @@ def sync_state(root: Path, policy: dict[str, Any]) -> list[Violation]:
     found: list[Violation] = []
 
     for name in branch.get("long_lived", []):
+        if name in sync.get("exempt", []):
+            continue
+
         reference = _reference(root, name, remote)
 
         if reference is None or reference == default_ref:
