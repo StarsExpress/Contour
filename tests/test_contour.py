@@ -586,6 +586,19 @@ class InitTest(unittest.TestCase):
             self.assertEqual(effective["sync"]["after_merge"], "reset")
             self.assertEqual(policy.validate(effective), [])
 
+    def test_init_follows_the_github_ruleset_for_alignment(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+
+            for detected, expected in ((True, "require"), (False, "off"), (None, "require")):
+                with mock.patch(
+                    "contour.scaffold.requires_up_to_date", return_value=detected
+                ):
+                    scaffold.init(root, force=True)
+
+                self.assertEqual(policy.load(root)["prs"]["align"], expected)
+
     def test_init_direct_only_allows_direct_commits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -749,6 +762,59 @@ class NewRangeTest(unittest.TestCase):
 
         self.assertEqual(code, 2)
         self.assertIn("--new combines", errors)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class AlignStateTest(unittest.TestCase):
+    """A pull-request branch must contain the default branch's head."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+        self.policy = policy.deep_merge(policy.DEFAULTS, {"prs": {"align": "require"}})
+        self.git("switch", "-q", "-c", "feat/thing")
+
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(self.root), *arguments], check=True, capture_output=True
+        )
+
+    def test_a_branch_without_the_default_head_is_a_finding(self) -> None:
+        self.git("switch", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: ahead")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "feat/thing")
+        found = checks.align_state(self.root, self.policy, "feat/thing")
+
+        self.assertTrue(any(item.key == "prs.align" for item in found))
+
+    def test_a_branch_with_the_default_head_is_clean(self) -> None:
+        self.git("switch", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: ahead")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "feat/thing")
+        self.git("merge", "-q", "--no-edit", "origin/main")
+
+        self.assertEqual(checks.align_state(self.root, self.policy, "feat/thing"), [])
+
+    def test_off_skips_the_check(self) -> None:
+        off = policy.deep_merge(self.policy, {"prs": {"align": "off"}})
+
+        self.assertEqual(checks.align_state(self.root, off, "feat/thing"), [])
+
+    def test_the_default_and_snapshot_branches_are_skipped(self) -> None:
+        snapshot = policy.deep_merge(
+            self.policy, {"branch": {"snapshots": ["v1-release"]}}
+        )
+
+        self.assertEqual(checks.align_state(self.root, snapshot, "main"), [])
+        self.assertEqual(checks.align_state(self.root, snapshot, "v1-release"), [])
+
+    def test_align_must_be_two_values(self) -> None:
+        broken = policy.deep_merge(self.policy, {"prs": {"align": "sometimes"}})
+
+        self.assertTrue(errors(policy.validate(broken)))
 
 
 class PolicyRefTest(unittest.TestCase):

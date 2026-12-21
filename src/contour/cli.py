@@ -18,6 +18,7 @@ from .checks import (
     check_commit,
     check_merge_message,
     check_pr_text,
+    align_state,
     commit_message,
     current_branch,
     has_head,
@@ -588,6 +589,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if branch:
         violations.extend(check_branch(branch, policy))
+
+        if args.current and not unborn:
+            violations.extend(align_state(root, policy, branch))
 
     if rev:
         found, code, checked = _revision_findings(root, policy, rev)

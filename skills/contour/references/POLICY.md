@@ -41,6 +41,7 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | --- | --- | --- |
 | `base` | `"default"` | Target branch. `default` resolves to `branch.default`; any other value names a branch literally. |
 | `scope` | `"allow"` | The same three-way rule for the pull-request title: `allow`, `require` or `forbid`. Independent of `commits.scope`; ignored under `prs.title = "free"`. A squash landing subject is the pull-request title, so this rule governs its `(scope)` too. |
+| `align` | `"require"` | `require`: `check --current` reports a branch that does not contain `<branch.remote>/<branch.default>`. `off` skips it. `init` writes `require` when the default branch's GitHub ruleset requires branches to be up to date, and `off` when it does not. |
 | `title` | `"commit_subject"` | `commit_subject`: the title is the commit subject the change would have and is judged by the `commits` rules; `conventional`: the title always follows the conventional form, whatever `commits.format` says; `free`: the title follows no template and only `add_period.pr_title` applies. |
 | `body_sections` | `["why", "what", "verification", "risk"]` | Labels for the generated pull-request template, in order, and the sections a pull request and a squash body must carry. Any lowercase label of letters, digits, hyphens or underscores works; `Why now`, `why_now` and `why-now` are one label, and the heading is the label in title case. A section counts only when text follows it — a fenced block is text, an HTML comment is not. |
 

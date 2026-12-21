@@ -31,6 +31,7 @@ allow_pr_to_default = true
 base = "default"
 title = "commit_subject"
 scope = "allow"
+align = "require"
 body_sections = ["why", "what", "verification", "risk"]
 
 # Whether a text ends with a period: allow, forbid or require.

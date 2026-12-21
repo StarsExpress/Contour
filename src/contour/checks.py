@@ -202,6 +202,58 @@ def check_branch(name: str, policy: dict[str, Any], *, as_current: bool = True) 
     return found
 
 
+def align_state(root: Path, policy: dict[str, Any], branch: str) -> list[Violation]:
+    """A pull-request branch that does not contain the default branch's head."""
+    prs = policy["prs"]
+    branches = policy["branch"]
+    default = branches["default"]
+
+    if prs.get("align") != "require":
+        return []
+
+    if branch == default or branch in branches.get("snapshots", []):
+        return []
+
+    remote = branches.get("remote", "origin")
+    reference = _reference(root, default, remote)
+
+    if reference is None:
+        return [
+            Violation(
+                "warning",
+                "prs.align",
+                f"cannot resolve {remote}/{default}; alignment not checked",
+            )
+        ]
+
+    result = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "--is-ancestor", reference, "HEAD"],
+        capture_output=True,
+        check=False,
+    )
+
+    if result.returncode == 0:
+        return []
+
+    if result.returncode == 1:
+        return [
+            Violation(
+                "error",
+                "prs.align",
+                f"{branch!r} does not contain {reference}; align it before opening a "
+                "pull request",
+            )
+        ]
+
+    return [
+        Violation(
+            "warning",
+            "prs.align",
+            f"cannot compare {branch!r} with {reference}; alignment not checked",
+        )
+    ]
+
+
 def new_range(root: Path, policy: dict[str, Any]) -> str | None:
     """The commits on this branch that the default branch lacks."""
     branch = policy["branch"]
