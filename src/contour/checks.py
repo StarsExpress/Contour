@@ -1001,4 +1001,13 @@ def check_merge_message(
     else:
         found.extend(_check_body(body, merges["message_body_required"], "merge"))
 
+    found.extend(
+        _agent_coauthor(
+            body,
+            policy,
+            rule=merges.get("agent_coauthor", "allow"),
+            key="merges.agent_coauthor",
+        )
+    )
+
     return found

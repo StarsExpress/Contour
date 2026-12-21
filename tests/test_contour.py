@@ -1185,6 +1185,58 @@ class CoauthorTest(unittest.TestCase):
 
         self.assertTrue(errors(checks.check_merge_message(message, squash)))
 
+    def merge_policy(self, rule: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"agent_coauthor": rule},
+                "commits": {"agents": [self.AGENT_EMAIL]},
+            },
+        )
+
+    def test_a_merge_message_follows_the_merge_rule(self) -> None:
+        required = self.merge_policy("require")
+        message = "Merge branch 'feat/x' into main\n\nWhat: x."
+
+        self.assertTrue(errors(checks.check_commit(message, required, is_merge=True)))
+        self.assertEqual(
+            checks.check_commit(
+                message + f"\n\nCo-authored-by: {self.AGENT}", required, is_merge=True
+            ),
+            [],
+        )
+
+    def test_a_sync_merge_skips_the_merge_rule(self) -> None:
+        required = self.merge_policy("require")
+
+        self.assertEqual(
+            checks.check_commit("Merge branch 'main' into dev", required, is_merge=True), []
+        )
+
+    def test_a_squash_landing_follows_the_merge_rule(self) -> None:
+        squash = policy.deep_merge(
+            self.merge_policy("require"),
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "prs": {"body_sections": []},
+            },
+        )
+
+        self.assertTrue(errors(checks.check_merge_message("feat: x.", squash)))
+        self.assertEqual(
+            checks.check_merge_message(
+                f"feat: x.\n\nCo-authored-by: {self.AGENT}", squash
+            ),
+            [],
+        )
+
+    def test_merge_agent_requires_the_list(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"merges": {"agent_coauthor": "require"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
     def test_agent_coauthor_requires_a_list_of_agents(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS, {"commits": {"agent_coauthor": "require"}}

@@ -82,6 +82,7 @@ DEFAULTS: dict[str, Any] = {
         "message_subject": "Merge branch '{source}' into {target}",
         "message_body_required": [],
         "coauthors": "allow",
+        "agent_coauthor": "allow",
         "agent_may_merge": "never",
     },
     "add_period": {
@@ -810,6 +811,40 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
                         f'unknown section "{value}"; accepted: {", ".join(allowed)}',
                     )
                 )
+
+    if merges.get("agent_coauthor") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation(
+                "error",
+                "merges.agent_coauthor",
+                'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    elif (
+        merges.get("agent_coauthor") == "require"
+        and not (policy.get("commits") or {}).get("agents")
+    ):
+        found.append(
+            Violation(
+                "error",
+                "merges.agent_coauthor",
+                'needs commits.agents when set to "require"',
+            )
+        )
+
+    elif (
+        merges.get("agent_coauthor") == "allow"
+        and not (policy.get("commits") or {}).get("agents")
+        and "agent_coauthor" in ((raw or {}).get("merges") or {})
+    ):
+        found.append(
+            Violation(
+                "warning",
+                "merges.agent_coauthor",
+                "commits.agents is empty, so allow cannot add a trailer",
+            )
+        )
 
     if merges.get("coauthors") not in ("allow", "require", "forbid"):
         found.append(
