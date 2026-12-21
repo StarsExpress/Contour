@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
@@ -161,6 +163,74 @@ def _skill_documents() -> Iterator[tuple[str, str]]:
     yield from _walk(root, "")
 
 
+def _api(command: list[str], cwd: Path) -> Any | None:
+    """Run a gh api command and parse JSON, or None when it does not answer."""
+    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        return None
+
+    try:
+        return json.loads(result.stdout)
+
+    except json.JSONDecodeError:
+        return None
+
+
+def requires_up_to_date(root: Path, default: str) -> bool | None:
+    """Whether GitHub requires a branch to be up to date, or None when it cannot be read."""
+    remote = subprocess.run(
+        ["git", "-C", str(root), "remote", "get-url", "origin"],
+        capture_output=True,
+        text=True,
+    )
+
+    if remote.returncode != 0 or "github.com" not in remote.stdout:
+        return None
+
+    if shutil.which("gh") is None:
+        return None
+
+    name = subprocess.run(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+
+    if name.returncode != 0:
+        return None
+
+    nwo = name.stdout.strip()
+    answers: list[bool] = []
+    rulesets = _api(["gh", "api", f"repos/{nwo}/rulesets"], root)
+
+    if rulesets is None:
+        return None
+
+    for entry in rulesets:
+        if entry.get("target") != "branch":
+            continue
+
+        detail = _api(["gh", "api", f"repos/{nwo}/rulesets/{entry.get('id')}"], root)
+
+        if detail is None:
+            continue
+
+        for rule in detail.get("rules", []):
+            if rule.get("type") == "required_status_checks":
+                parameters = rule.get("parameters") or {}
+                answers.append(parameters.get("strict_required_status_checks_policy") is True)
+
+    protection = _api(["gh", "api", f"repos/{nwo}/branches/{default}/protection"], root)
+
+    if protection is not None:
+        checks = protection.get("required_status_checks") or {}
+        answers.append(checks.get("strict") is True)
+
+    return any(answers)
+
+
 def _walk(node: Any, prefix: str) -> Iterator[tuple[str, str]]:
     for child in sorted(node.iterdir(), key=lambda item: item.name):
         relative = f"{prefix}{child.name}"
@@ -208,6 +278,11 @@ def init(
 
     if direct:
         policy["commits"]["allow_direct_to_default"] = True
+
+    up_to_date = requires_up_to_date(root, policy["branch"]["default"])
+
+    if up_to_date is not None:
+        policy["prs"]["align"] = "require" if up_to_date else "off"
 
     reports: list[Report] = []
     policy_file = policy_path(root)

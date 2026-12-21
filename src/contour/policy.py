@@ -69,6 +69,7 @@ DEFAULTS: dict[str, Any] = {
         "base": "default",
         "title": "commit_subject",
         "scope": "allow",
+        "align": "require",
         "body_sections": ["why", "what", "verification", "risk"],
     },
     "merges": {
@@ -546,6 +547,9 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 "must not be a snapshot branch; snapshot branches accept no pull requests",
             )
         )
+
+    if prs.get("align") not in ("off", "require"):
+        found.append(Violation("error", "prs.align", 'must be "off" or "require"'))
 
     if prs.get("scope") not in ("allow", "require", "forbid"):
         found.append(

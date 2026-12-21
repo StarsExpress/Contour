@@ -3,6 +3,16 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
+## [Unreleased]
+
+### Added
+
+- `prs.align`: `check --current` reports a branch that does not contain the default branch's head; `init` mirrors the GitHub ruleset.
+
+### Changed
+
+- A conflict is listed and left to the user; the skill says never to resolve one alone.
+
 ## [1.0.0] - 2026-12-18
 
 ### Added
