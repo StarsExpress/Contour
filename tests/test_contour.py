@@ -1003,7 +1003,7 @@ class CoauthorTest(unittest.TestCase):
             [],
         )
 
-    def test_forbid_rejects_only_the_agent_line(self) -> None:
+    def test_forbid_rejects_every_coauthor(self) -> None:
         forbidden = self.agent_policy("forbid")
         human = "A Person <a@example.com>"
 
@@ -1014,15 +1014,24 @@ class CoauthorTest(unittest.TestCase):
                 )
             )
         )
-        self.assertEqual(
-            checks.check_commit("feat: x.\n\n" + self.body(human), forbidden), []
+        self.assertTrue(
+            errors(checks.check_commit("feat: x.\n\n" + self.body(human), forbidden))
         )
+        self.assertEqual(checks.check_commit("feat: x.\n\n" + self.body(), forbidden), [])
 
-    def test_allow_ignores_the_trailer(self) -> None:
+    def test_allow_accepts_a_listed_agent(self) -> None:
         allowed = self.agent_policy("allow")
 
         self.assertEqual(
             checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), allowed), []
+        )
+
+    def test_allow_rejects_an_unlisted_agent(self) -> None:
+        allowed = self.agent_policy("allow")
+        human = "A Person <a@example.com>"
+
+        self.assertTrue(
+            errors(checks.check_commit("feat: x.\n\n" + self.body(human), allowed))
         )
 
     def test_a_pull_request_body_has_its_own_rule(self) -> None:
@@ -1072,21 +1081,31 @@ class CoauthorTest(unittest.TestCase):
 
         self.assertTrue(errors(policy.validate(broken)))
 
-    def test_an_empty_list_forbids_nothing(self) -> None:
+    def test_an_empty_list_with_allow_warns(self) -> None:
+        empty = policy.deep_merge(
+            policy.DEFAULTS,
+            {"commits": {"agent_coauthor": "allow", "agents": []}},
+        )
+
+        found = policy.validate(empty, {"commits": {"agent_coauthor": "allow"}})
+
+        self.assertTrue(
+            any(item.key == "commits.agent_coauthor" for item in found if item.level == "warning")
+        )
+        self.assertTrue(
+            errors(checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty))
+        )
+
+    def test_forbid_ignores_the_list(self) -> None:
         empty = policy.deep_merge(
             policy.DEFAULTS,
             {"commits": {"agent_coauthor": "forbid", "agents": []}},
         )
 
         self.assertTrue(
-            any(
-                item.key == "commits.agents" and item.level == "warning"
-                for item in policy.validate(empty)
-            )
+            errors(checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty))
         )
-        self.assertEqual(
-            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty), []
-        )
+        self.assertEqual(policy.validate(empty), [])
 
     def test_a_required_pr_rule_needs_the_agent_list(self) -> None:
         broken = policy.deep_merge(

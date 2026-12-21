@@ -335,17 +335,16 @@ def _agent_coauthor(
 ) -> list[Violation]:
     """The agent's own co-author trailer, by policy."""
     commits = policy["commits"]
-
-    if rule == "allow":
-        return []
-
     agents = {value.strip().lower() for value in commits.get("agents", [])}
     emails = _coauthor_emails(text)
 
-    if rule == "require":
-        if any(email in agents for email in emails):
-            return []
+    if rule == "forbid":
+        if emails:
+            return [Violation("error", key, "a co-author line is forbidden")]
 
+        return []
+
+    if rule == "require" and not any(email in agents for email in emails):
         return [
             Violation(
                 "error",
@@ -354,8 +353,10 @@ def _agent_coauthor(
             )
         ]
 
-    if any(email in agents for email in emails):
-        return [Violation("error", key, "the agent must not appear as a co-author")]
+    if any(email not in agents for email in emails):
+        return [
+            Violation("error", key, "the co-author is not one of commits.agents")
+        ]
 
     return []
 
