@@ -31,8 +31,8 @@ The policy is `.contour/policy.toml` at the repository root, written in TOML so 
 | `format` | `"conventional"` | `conventional` requires `<type>(<scope>): <summary>`; `free` requires only the subject length. |
 | `scope` | `"allow"` | Whether a conventional subject carries `(scope)`: `allow` (optional), `require` (every subject needs one) or `forbid` (no subject may have one). `scopes` lists the accepted values when a scope is present. |
 | `subject_max` | `72` | Maximum subject length in characters. |
-| `agent_coauthor` | `"allow"` | `allow`: only an email in `commits.agents` may appear; `require`: one of them must; `forbid`: no co-author line may appear, and the list is ignored. `prs.agent_coauthor` governs the pull-request body. |
-| `agents` | `[]` | Agent **email addresses** (no names), such as `claude@example.com`. The allowlist for `allow` and the candidate set for `require`; an empty list warns under `allow` and errors under `require`; `forbid` ignores it. |
+| `agent_coauthor` | `"allow"` | `allow`: only an email in `commits.agents` may appear, and an empty list permits any co-author with a warning; `require`: one of them must; `forbid`: no co-author line may appear, and the list is ignored. `prs.agent_coauthor` governs the pull-request body. |
+| `agents` | `[]` | Agent **email addresses** (no names), such as `claude@example.com`. The allowlist for `allow` and the candidate set for `require`; an empty list permits any co-author under `allow` (with a warning) and errors under `require`; `forbid` ignores it. |
 | `body_required` | `["why", "verification"]` | Sections the body must contain, labelled `Why:`, `What:`, `Verification:`, `Risk:` (case-insensitive). An empty list makes the body optional. |
 | `scopes` | `[]` | Allowed scopes. Empty means any scope, or none. |
 | `allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |

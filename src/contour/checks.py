@@ -338,6 +338,12 @@ def _agent_coauthor(
     agents = {value.strip().lower() for value in commits.get("agents", [])}
     emails = _coauthor_emails(text)
 
+    if rule == "allow":
+        if agents and any(email not in agents for email in emails):
+            return [Violation("error", key, "the co-author is not one of commits.agents")]
+
+        return []
+
     if rule == "forbid":
         if emails:
             return [Violation("error", key, "a co-author line is forbidden")]

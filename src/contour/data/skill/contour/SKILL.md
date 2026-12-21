@@ -65,7 +65,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 
 - Subject: `<type>(<scope>): <summary>` — at most `commits.subject_max` characters. `add_period.commit_subject` decides whether it ends with a period: `allow`, `forbid` or `require`.
 - Body: after one blank line, write the sections named by `commits.body_required`, labelled `Why:`, `What:`, `Verification:`, `Risk:`. `Verification` states what you ran and what it returned; `none` is an honest answer and invented results are never one.
-- Co-author line: `commits.agent_coauthor = "allow"` permits only an email listed in `commits.agents`; `"require"` demands one of them; `"forbid"` permits none at all. The same rule for the pull-request body is `prs.agent_coauthor`. A trailer is not prose and does not take a period.
+- Co-author line: `commits.agent_coauthor = "allow"` permits only an email listed in `commits.agents` (an empty list permits any and warns); `"require"` demands one of them; `"forbid"` permits none at all. The same rule for the pull-request body is `prs.agent_coauthor`. A trailer is not prose and does not take a period.
 - Language: `commits.language` (`en`, `zh-Hant`, `mixed`, or whatever the policy names). Code identifiers, paths and error strings stay verbatim.
 - Merge commits are commits. They use `merges.message_subject` and `merges.message_body_required` and obey the same language and length rules.
 - If the `contour` CLI is installed, run `contour check --commit HEAD` instead of judging the message yourself; for a draft that is not committed yet, write it to a file and run `contour check --message <file> --as commit`. If the CLI is not installed, apply the rules by hand and do not fabricate a passing check.

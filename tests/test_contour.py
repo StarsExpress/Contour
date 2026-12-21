@@ -1092,8 +1092,8 @@ class CoauthorTest(unittest.TestCase):
         self.assertTrue(
             any(item.key == "commits.agent_coauthor" for item in found if item.level == "warning")
         )
-        self.assertTrue(
-            errors(checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty))
+        self.assertEqual(
+            checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty), []
         )
 
     def test_forbid_ignores_the_list(self) -> None:
