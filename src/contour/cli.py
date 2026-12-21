@@ -27,6 +27,7 @@ from .checks import (
     is_sync_merge,
     merge_commit,
     new_range,
+    range_authors,
     range_commits,
     sync_state,
 )
@@ -121,6 +122,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--new",
         action="store_true",
         help="check the commits the default branch lacks",
+    )
+    check.add_argument(
+        "--range",
+        metavar="A..B",
+        help="the commits a squash landing covers, for merges.coauthors",
     )
 
 
@@ -415,8 +421,14 @@ def _policy_warnings(root: Path, policy: dict, raw: dict | None) -> list[Violati
     return found
 
 
-def _message_findings(args: argparse.Namespace, policy: dict) -> tuple[list[Violation], int | None]:
+def _message_findings(
+    root: Path, args: argparse.Namespace, policy: dict
+) -> tuple[list[Violation], int | None]:
     """Judge a message that has no commit yet; an exit code means it cannot be read."""
+    if args.range and args.kind != "merge":
+        print("contour: --range needs --message --as merge", file=sys.stderr)
+        return [], 2
+
     if args.branch or args.commit or args.current:
         print(
             "contour: --message combines with none of --branch, --commit, --current",
@@ -454,8 +466,22 @@ def _message_findings(args: argparse.Namespace, policy: dict) -> tuple[list[Viol
         return [], 2
 
     subject = text.strip("\n").splitlines()[0].strip() if text.strip() else ""
+    authors = None
 
-    return check_merge_message(text, policy, sync=is_sync_merge(subject, policy)), None
+    if args.range:
+        try:
+            authors = range_authors(root, args.range)
+
+        except RuntimeError as error:
+            print(f"contour: cannot read {args.range}: {error}", file=sys.stderr)
+            return [], 2
+
+    return (
+        check_merge_message(
+            text, policy, sync=is_sync_merge(subject, policy), authors=authors
+        ),
+        None,
+    )
 
 
 def _revision_findings(
@@ -546,8 +572,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         print("contour: --as needs --message", file=sys.stderr)
         return 2
 
+    if args.range and not args.message:
+        print("contour: --range needs --message --as merge", file=sys.stderr)
+        return 2
+
     if args.message:
-        found, code = _message_findings(args, policy)
+        found, code = _message_findings(root, args, policy)
 
         if code is not None:
             return code
