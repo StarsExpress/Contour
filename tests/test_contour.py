@@ -518,6 +518,7 @@ class InitTest(unittest.TestCase):
             }
 
             self.assertIn(".contour/policy.toml", created)
+            self.assertIn(".contour/FORMATS.md", created)
 
             self.assertIn(".agents/skills/contour/SKILL.md", created)
             self.assertIn(".agents/skills/contour/references/FORMATS.md", created)
@@ -548,12 +549,42 @@ class InitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".git").mkdir()
-            scaffold.init(root, with_skill=False, with_template=False, with_agents=False)
+            scaffold.init(
+                root,
+                with_skill=False,
+                with_template=False,
+                with_formats=False,
+                with_agents=False,
+            )
             files = sorted(
                 path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()
             )
 
             self.assertEqual(files, [".contour/policy.toml"])
+
+    def test_init_keeps_an_existing_formats_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            formats = root / ".contour" / "FORMATS.md"
+            formats.parent.mkdir(parents=True)
+            formats.write_text("# ours\n", encoding="utf-8")
+
+            scaffold.init(root)
+
+            self.assertEqual(formats.read_text(encoding="utf-8"), "# ours\n")
+
+    def test_the_formats_stub_follows_the_policy_labels(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="squash")
+            text = (root / ".contour" / "FORMATS.md").read_text(encoding="utf-8")
+
+            self.assertIn("### Why", text)
+            self.assertIn("### What", text)
+            self.assertIn("### Verification", text)
+            self.assertIn("### Risk", text)
 
     def test_init_can_skip_the_template_and_the_agent_blocks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1153,6 +1184,58 @@ class CoauthorTest(unittest.TestCase):
         message = "feat: x.\n\nCo-authored-by: A Person <a@e>"
 
         self.assertTrue(errors(checks.check_merge_message(message, squash)))
+
+    def merge_policy(self, rule: str) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"agent_coauthor": rule},
+                "commits": {"agents": [self.AGENT_EMAIL]},
+            },
+        )
+
+    def test_a_merge_message_follows_the_merge_rule(self) -> None:
+        required = self.merge_policy("require")
+        message = "Merge branch 'feat/x' into main\n\nWhat: x."
+
+        self.assertTrue(errors(checks.check_commit(message, required, is_merge=True)))
+        self.assertEqual(
+            checks.check_commit(
+                message + f"\n\nCo-authored-by: {self.AGENT}", required, is_merge=True
+            ),
+            [],
+        )
+
+    def test_a_sync_merge_skips_the_merge_rule(self) -> None:
+        required = self.merge_policy("require")
+
+        self.assertEqual(
+            checks.check_commit("Merge branch 'main' into dev", required, is_merge=True), []
+        )
+
+    def test_a_squash_landing_follows_the_merge_rule(self) -> None:
+        squash = policy.deep_merge(
+            self.merge_policy("require"),
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "prs": {"body_sections": []},
+            },
+        )
+
+        self.assertTrue(errors(checks.check_merge_message("feat: x.", squash)))
+        self.assertEqual(
+            checks.check_merge_message(
+                f"feat: x.\n\nCo-authored-by: {self.AGENT}", squash
+            ),
+            [],
+        )
+
+    def test_merge_agent_requires_the_list(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"merges": {"agent_coauthor": "require"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
 
     def test_agent_coauthor_requires_a_list_of_agents(self) -> None:
         broken = policy.deep_merge(

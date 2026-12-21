@@ -40,6 +40,7 @@ method = "merge"
 where = "github"
 message_subject = "Merged PR #{pr_number} into {target}."
 message_body_required = ["what"]
+agent_coauthor = "require"
 agent_may_merge = "on_request"
 
 # Whether a text ends with a period: allow, forbid or require.

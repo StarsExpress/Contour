@@ -3,6 +3,13 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
+## [Unreleased]
+
+### Added
+
+- `contour init` writes a starting `.contour/FORMATS.md` that mirrors the policy's labels; an existing file is kept.
+- `merges.agent_coauthor`, the same trailer rule for a merge or squash landing message.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

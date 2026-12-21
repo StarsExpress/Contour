@@ -27,7 +27,7 @@ scopes = []
 allow_direct_to_default = false
 allow_pr_to_default = true
 agent_coauthor = "allow"
-# agent emails only, no names
+# Agent emails only, no names.
 agents = []
 
 # What a pull request states, and where it targets.
@@ -56,6 +56,7 @@ where = "github"
 message_subject = "Merge branch '{source}' into {target}"
 message_body_required = []
 coauthors = "allow"
+agent_coauthor = "allow"
 agent_may_merge = "never"
 
 # How the trunk re-enters a long-lived side branch.

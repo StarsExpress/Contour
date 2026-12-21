@@ -125,7 +125,7 @@ dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 From a repository root:
 
 ```bash
-contour init                      # Policy + skill + PR template + AGENTS/CLAUDE pointers.
+contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
 contour init --only-policy        # Policy only, for a repository that keeps its own files.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
@@ -261,6 +261,7 @@ a silent default.
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
 | `commits.agent_coauthor` | `allow` | `allow` (only listed emails), `require` (one of them) or `forbid` (none); `commits.agents` lists the agent emails. |
 | `prs.agent_coauthor` | `allow` | The same rule for the pull-request body, independent of the commit rule. |
+| `merges.agent_coauthor` | `allow` | The same rule for the merge or squash landing message; sync merges are exempt. |
 | `merges.coauthors` | `allow` | `allow`, `require` or `forbid` co-author lines in a squash landing message. |
 | `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
 | `prs.scope` | `allow` | The same three-way rule for the pull-request title, independent of the commit rule. |
@@ -289,7 +290,7 @@ defaults as a copyable file ship as `references/policy.toml`.
 
 `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
 `AGENTS.md` and `CLAUDE.md`), and the skill tells an agent to read this repository's
-`.contour/policy.toml` before the first commit, then `.contour/FORMATS.md` when it exists — that file
+`.contour/policy.toml` before the first commit, then the starting `.contour/FORMATS.md` that `init` writes — that file
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 

@@ -343,6 +343,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         force=args.force,
         with_skill=not (args.no_skill or args.only_policy),
         with_template=not (args.no_template or args.only_policy),
+        with_formats=not args.only_policy,
         with_agents=not (args.no_agents or args.only_policy),
         dry_run=args.dry_run,
     )
@@ -352,8 +353,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     created = sum(1 for report in reports if report.action in ("created", "would create"))
     print(f"\n{created} file(s) created under {root}")
     if not args.dry_run:
-        print("next: edit .contour/policy.toml, then run `contour check`")
-        print("optional: write .contour/FORMATS.md to override the shipped examples")
+        print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
 
     return 0
 

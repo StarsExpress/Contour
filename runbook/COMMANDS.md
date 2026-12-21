@@ -35,8 +35,9 @@ contour init --no-template --no-agents   # skip the PR template and the agent po
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 
-`init` writes the policy (skipped when it exists), the skill at `.agents/skills/contour/` and
-`.claude/skills/contour/`, the pull-request template and the `AGENTS.md`/`CLAUDE.md` blocks. `--side long-lived` needs at least one `--long-lived`
+`init` writes the policy (skipped when it exists), a starting `.contour/FORMATS.md` (kept when it
+exists), the skill at `.agents/skills/contour/` and `.claude/skills/contour/`, the pull-request
+template and the `AGENTS.md`/`CLAUDE.md` blocks. `--side long-lived` needs at least one `--long-lived`
 name; without it the command exits 2 and writes nothing.
 
 ## One Step At A Time
