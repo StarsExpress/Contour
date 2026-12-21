@@ -125,7 +125,7 @@ dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 From a repository root:
 
 ```bash
-contour init                      # Policy + skill + PR template + AGENTS/CLAUDE pointers.
+contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
 contour init --only-policy        # Policy only, for a repository that keeps its own files.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
@@ -289,7 +289,7 @@ defaults as a copyable file ship as `references/policy.toml`.
 
 `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
 `AGENTS.md` and `CLAUDE.md`), and the skill tells an agent to read this repository's
-`.contour/policy.toml` before the first commit, then `.contour/FORMATS.md` when it exists — that file
+`.contour/policy.toml` before the first commit, then the starting `.contour/FORMATS.md` that `init` writes — that file
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 

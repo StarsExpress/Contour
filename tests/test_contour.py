@@ -518,6 +518,7 @@ class InitTest(unittest.TestCase):
             }
 
             self.assertIn(".contour/policy.toml", created)
+            self.assertIn(".contour/FORMATS.md", created)
 
             self.assertIn(".agents/skills/contour/SKILL.md", created)
             self.assertIn(".agents/skills/contour/references/FORMATS.md", created)
@@ -548,12 +549,42 @@ class InitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / ".git").mkdir()
-            scaffold.init(root, with_skill=False, with_template=False, with_agents=False)
+            scaffold.init(
+                root,
+                with_skill=False,
+                with_template=False,
+                with_formats=False,
+                with_agents=False,
+            )
             files = sorted(
                 path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()
             )
 
             self.assertEqual(files, [".contour/policy.toml"])
+
+    def test_init_keeps_an_existing_formats_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            formats = root / ".contour" / "FORMATS.md"
+            formats.parent.mkdir(parents=True)
+            formats.write_text("# ours\n", encoding="utf-8")
+
+            scaffold.init(root)
+
+            self.assertEqual(formats.read_text(encoding="utf-8"), "# ours\n")
+
+    def test_the_formats_stub_follows_the_policy_labels(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, method="squash")
+            text = (root / ".contour" / "FORMATS.md").read_text(encoding="utf-8")
+
+            self.assertIn("### Why", text)
+            self.assertIn("### What", text)
+            self.assertIn("### Verification", text)
+            self.assertIn("### Risk", text)
 
     def test_init_can_skip_the_template_and_the_agent_blocks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -15,6 +15,7 @@ from .policy import DEFAULTS, deep_merge, default_subject, policy_path
 SKILL_DIR = Path(".agents") / "skills" / "contour"
 CLAUDE_SKILL_DIR = Path(".claude") / "skills" / "contour"
 PR_TEMPLATE = Path(".github") / "pull_request_template.md"
+FORMATS_FILE = Path(".contour") / "FORMATS.md"
 AGENTS_FILE = Path("AGENTS.md")
 AGENTS_BEGIN = "<!-- contour:begin -->"
 AGENTS_END = "<!-- contour:end -->"
@@ -107,6 +108,37 @@ def render_policy(policy: dict[str, Any]) -> str:
 def _display_label(label: str) -> str:
     """A label as a heading reads, and as the checker normalizes it back."""
     return label.replace("_", " ").replace("-", " ").title()
+
+
+def render_formats(policy: dict[str, Any]) -> str:
+    """A starting .contour/FORMATS.md that mirrors the policy's own labels."""
+    commit_labels = [_display_label(label) for label in policy["commits"]["body_required"]]
+    pr_labels = [_display_label(label) for label in policy["prs"]["body_sections"]]
+    lines = [
+        "<!-- Contour: this file is yours. It overrides the shipped examples in the",
+        "skill's references/FORMATS.md; replace these examples with the repository's own. -->",
+        "",
+        "## Commit",
+        "",
+        "```",
+        f"{policy['branch']['types'][0]}: added a thing.",
+        "",
+        *[f"{label}: ..." for label in commit_labels],
+        "```",
+        "",
+        "## Pull request",
+        "",
+        "```",
+        f"{policy['branch']['types'][0]}: added a thing.",
+        "",
+    ]
+
+    for label in pr_labels:
+        lines.extend([f"### {label}", "...", ""])
+
+    lines.extend(["```", ""])
+
+    return "\n".join(lines)
 
 
 def render_pr_template(policy: dict[str, Any]) -> str:
@@ -255,10 +287,11 @@ def init(
     force: bool = False,
     with_skill: bool = True,
     with_template: bool = True,
+    with_formats: bool = True,
     with_agents: bool = True,
     dry_run: bool = False,
 ) -> list[Report]:
-    """Create the policy, the skill copies, the pull-request template and the agent pointers."""
+    """Create the policy, the formats stub, the skill copies, the template and the pointers."""
     if side == "long-lived" and not long_lived:
         raise ValueError("a long-lived side needs at least one long-lived branch name")
 
@@ -314,6 +347,17 @@ def init(
                 force=False,
                 dry_run=dry_run,
                 detail="existing template kept" if (root / PR_TEMPLATE).exists() else "",
+            )
+        )
+
+    if with_formats:
+        reports.append(
+            _write(
+                root / FORMATS_FILE,
+                render_formats(policy),
+                force=False,
+                dry_run=dry_run,
+                detail="existing formats kept" if (root / FORMATS_FILE).exists() else "",
             )
         )
 
