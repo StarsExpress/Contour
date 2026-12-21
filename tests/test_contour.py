@@ -1189,6 +1189,137 @@ class RangeAuthorsTest(unittest.TestCase):
         self.assertEqual(authors, ["A Person <a@example.com>"])
 
 
+class AdoptionFixTest(unittest.TestCase):
+    """Temporary branches, sync exemptions, a closed pipe and the strict adoption."""
+
+    def temporary_policy(self) -> dict:
+        return policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "branch": {
+                    "side": "long-lived",
+                    "long_lived": ["dev"],
+                    "temporary": "forbid",
+                }
+            },
+        )
+
+    def test_a_temporary_branch_is_refused(self) -> None:
+        found = checks.check_branch("feat/thing", self.temporary_policy())
+
+        self.assertTrue(any("branch.temporary" in item.message for item in found))
+
+    def test_a_long_lived_branch_is_still_accepted(self) -> None:
+        self.assertEqual(checks.check_branch("dev", self.temporary_policy()), [])
+
+    def test_temporary_warns_outside_a_long_lived_side(self) -> None:
+        warned = policy.deep_merge(
+            policy.DEFAULTS, {"branch": {"temporary": "forbid"}}
+        )
+
+        self.assertTrue(
+            any(
+                item.key == "branch.temporary" and item.level == "warning"
+                for item in policy.validate(warned)
+            )
+        )
+
+    def test_a_sync_exemption_must_be_a_long_lived_branch(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "branch": {"side": "long-lived", "long_lived": ["dev"]},
+                "sync": {"exempt": ["other"]},
+            },
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
+
+    def test_a_closed_pipe_returns_zero(self) -> None:
+        with mock.patch("contour.cli.cmd_show", side_effect=BrokenPipeError):
+            code = cli.main(["show"])
+
+        self.assertEqual(code, 0)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class SyncExemptionTest(unittest.TestCase):
+    """A long-lived branch named in sync.exempt is not reported."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+        self.git("branch", "dev")
+        self.git("commit", "-q", "--allow-empty", "-m", "feat: ahead")
+        self.policy = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "branch": {"side": "long-lived", "long_lived": ["dev"]},
+                "sync": {"after_merge": "fast-forward"},
+            },
+        )
+
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", "-C", str(self.root), *arguments], check=True, capture_output=True
+        )
+
+    def test_an_exempt_branch_is_not_reported(self) -> None:
+        found = checks.sync_state(self.root, self.policy)
+        self.assertTrue(any("behind" in item.message for item in found))
+
+        self.policy["sync"]["exempt"] = ["dev"]
+        self.assertEqual(checks.sync_state(self.root, self.policy), [])
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class StrictAdoptionTest(unittest.TestCase):
+    """The adoption warning does not become a failure under --strict."""
+
+    def test_strict_keeps_the_adoption_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder).resolve()
+            subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.com"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Test"], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-q", "--allow-empty", "-m", "seed"],
+                check=True,
+            )
+
+            (root / ".contour").mkdir()
+            (root / ".contour" / "policy.toml").write_text(
+                '[branch]\nside = "long-lived"\nlong_lived = ["dev"]\n',
+                encoding="utf-8",
+            )
+            errors_io = io.StringIO()
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+                errors_io
+            ):
+                code = cli.main(
+                    [
+                        "--root",
+                        str(root),
+                        "check",
+                        "--policy-ref",
+                        "HEAD",
+                        "--branch",
+                        "dev",
+                        "--strict",
+                    ]
+                )
+
+        self.assertEqual(code, 0)
+        self.assertIn("using the working tree", errors_io.getvalue())
+
+
 class SectionLabelTest(unittest.TestCase):
     """A heading, a label and the policy spelling meet through one normalizer."""
 

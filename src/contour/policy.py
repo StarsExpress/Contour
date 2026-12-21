@@ -52,6 +52,7 @@ DEFAULTS: dict[str, Any] = {
         "side": "short-lived",
         "long_lived": [],
         "snapshots": [],
+        "temporary": "allow",
         "naming": "{type}/{slug}",
         "types": ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"],
     },
@@ -96,6 +97,7 @@ DEFAULTS: dict[str, Any] = {
         "strategy": "merge",
         "cadence": "before_pr",
         "after_merge": "fast-forward",
+        "exempt": [],
     },
     "work": {
         "mode": "in-repo",
@@ -354,6 +356,42 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 'must be "short-lived", "long-lived" or "none"',
             )
         )
+
+    if branch.get("temporary") not in ("allow", "forbid"):
+        found.append(Violation("error", "branch.temporary", 'must be "allow" or "forbid"'))
+
+    elif branch.get("side") != "long-lived" and branch.get("temporary") == "forbid":
+        found.append(
+            Violation(
+                "warning",
+                "branch.temporary",
+                'has no effect unless branch.side = "long-lived"',
+            )
+        )
+
+    exempt = (policy.get("sync") or {}).get("exempt", [])
+
+    if not _is_str_list(exempt):
+        found.append(Violation("error", "sync.exempt", "must be a list of branch names"))
+
+    else:
+        if len(set(exempt)) != len(exempt):
+            found.append(Violation("error", "sync.exempt", "must not repeat the same branch"))
+
+        for name in exempt:
+            if not isinstance(name, str) or not BRANCH_NAME.match(name):
+                found.append(
+                    Violation("error", "sync.exempt", f"{name!r} is not a branch name")
+                )
+
+            elif name not in (branch.get("long_lived") or []):
+                found.append(
+                    Violation(
+                        "error",
+                        "sync.exempt",
+                        "must name a branch in branch.long_lived",
+                    )
+                )
 
     if not isinstance(branch.get("remote"), str) or not REMOTE_NAME.match(
         branch.get("remote", "")

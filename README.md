@@ -8,9 +8,9 @@
 <h1 align="center">Contour: Version Control Guide</h1>
 
 <p align="center">
-  <a href="#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
-  <a href="#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
+  <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
+  <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
+  <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
   <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version 1.0.0"></a>
@@ -26,11 +26,13 @@ Decide your project's version control styles:
 
 1. Side branches: what happens to them after a pull request merges.
    - Short-lived — agents delete them.
-   - Long-lived — agents fast-forward them to the target branch's HEAD.
+   - Long-lived — agents sync them to the target branch's HEAD.
 
 2. Summary & description: how to write commits and pull requests.
 
 3. Merge habit: merge commit, squash & merge, or rebase.
+
+4. Co-authors & trailers: whether a squash credits its authors, and whether an agent signs its work.
 
 The policy and the skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
@@ -78,15 +80,15 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 ## Install
 
-Three installs are supported, and nothing else. The package, the two plugins and `contour init`
+Three installments are supported, and nothing else. The package, the two plugins and `contour init`
 do different jobs:
 
 | You want | Use |
 |---|---|
-| the `contour` command | the Python package |
-| the policy, the pull-request template and the skill copies in one repository | `contour init`, which needs the package |
-| the skill in every repository, without `init` | the DeepSeek Harness plugin or the Claude Code plugin |
-| the command everywhere and the skill everywhere | the package and one plugin |
+| `contour` command | Python package |
+| Policy, the pull-request template and the skill copies in one repository | `contour init`, which needs the package |
+| Skill in every repository, without `init` | DeepSeek Harness plugin or Claude Code plugin |
+| Command everywhere and the skill everywhere | Package and one plugin |
 
 **As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
 
@@ -155,10 +157,10 @@ For a range, every finding starts with the short hash of the commit it belongs t
 
 | Exit code | Meaning |
 |---|---|
-| 0 | clean |
-| 1 | violations |
-| 2 | the checks could not run: no repository, no readable policy, or a policy that cannot be used |
-| 3 | a write that needs `--confirm` was asked for without it |
+| 0 | Clean |
+| 1 | Violations |
+| 2 | Checks could not run: no repository, no readable policy, or a policy that cannot be used |
+| 3 | A write that needs `--confirm` was asked for without it |
 
 Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
 step; start without it and turn it on once the repository is clean.
@@ -169,10 +171,10 @@ Two switches in `[commits]` decide which paths may put a change on the trunk:
 
 | `allow_direct_to_default` | `allow_pr_to_default` | Who may land |
 |---|---|---|
-| `false` (default) | `true` (default) | pull requests only; a side branch must exist |
-| `true` | `true` | both direct commits and pull requests |
-| `true` | `false` | direct commits only; a trunk-only repository |
-| `false` | `false` | neither, which `contour check` rejects |
+| `false` (default) | `true` (default) | Pull requests only: a side branch must exist |
+| `true` | `true` | Both direct commits and pull requests |
+| `true` | `false` | Direct commits only: a trunk-only repository |
+| `false` | `false` | Neither, which `contour check` rejects as an error|
 
 ```toml
 # Commit straight to main and never open a pull request for it.
@@ -251,6 +253,7 @@ a silent default.
 |---|---|---|
 | `branch.default` | `main` | The trunk branch name. Repositories name this differently; never assume it. |
 | `branch.side` | `short-lived` | One branch per change, deleted after merge; `long-lived` for branches that persist; `none` for a trunk-only repository. |
+| `branch.temporary` | `allow` | `allow` or `forbid` a branch outside `long_lived` when `side = long-lived`. |
 | `branch.snapshots` | `[]` | Branches kept as records; commits, pull requests and a pull-request base are refused, and one is never deleted. |
 | `branch.remote` | `origin` | The remote the sync check compares against. |
 | `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
