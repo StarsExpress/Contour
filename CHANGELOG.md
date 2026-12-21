@@ -3,7 +3,7 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-21
 
 ### Added
 
@@ -17,6 +17,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Changed
 
 - A conflict is listed and left to the user; the skill says never to resolve one alone.
+- Blusher is pinned to 1.0.0.
 
 ### Fixed
 
