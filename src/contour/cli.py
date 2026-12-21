@@ -557,7 +557,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 2
 
     policy, raw = loaded
-    findings = validate(policy)
+    findings = validate(policy, raw)
     errors = [item for item in findings if item.level == "error"]
 
     if errors:
@@ -664,7 +664,7 @@ def cmd_show(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    findings = validate(policy)
+    findings = validate(policy, raw)
     errors = [item for item in findings if item.level == "error"]
 
     if errors:

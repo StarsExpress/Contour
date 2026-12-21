@@ -3,13 +3,14 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-21
 
 ### Added
 
 - `prs.align`: `check --current` reports a branch that does not contain the default branch's head; `init` mirrors the GitHub ruleset.
 - `commits.agent_coauthor` and `commits.agents`, for the agent's own co-author trailer; `agents` holds emails and acts as a candidate set.
 - `prs.agent_coauthor`, a separate switch for the pull-request body.
+- `allow` on either trailer key is an allowlist when `commits.agents` is set; an empty list permits any co-author and warns.
 - `branch.temporary`, to refuse a branch outside `long_lived` under a long-lived side.
 - `sync.exempt`, to leave one deliberately lagging long-lived branch alone.
 - `merges.coauthors`, for the authors a squash landing must credit; `--range A..B` supplies them.
@@ -17,6 +18,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Changed
 
 - A conflict is listed and left to the user; the skill says never to resolve one alone.
+- Blusher is pinned to 1.0.0.
 
 ### Fixed
 

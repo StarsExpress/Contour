@@ -291,7 +291,7 @@ def _is_str_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
-def validate(policy: dict[str, Any]) -> list[Violation]:
+def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[Violation]:
     """Return every structural and semantic problem in *policy*."""
     found: list[Violation] = []
     expected = {"contour", *_SECTION_KEYS}
@@ -577,6 +577,8 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
     if not isinstance(commits.get("allow_direct_to_default"), bool):
         found.append(Violation("error", "commits.allow_direct_to_default", "must be true or false"))
 
+    raw_commits = (raw or {}).get("commits") or {}
+
     if commits.get("agent_coauthor") not in ("allow", "require", "forbid"):
         found.append(
             Violation(
@@ -604,6 +606,19 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
             )
         )
 
+    if (
+        commits.get("agent_coauthor") == "allow"
+        and not agents
+        and ("agent_coauthor" in raw_commits or "agents" in raw_commits)
+    ):
+        found.append(
+            Violation(
+                "warning",
+                "commits.agent_coauthor",
+                'commits.agents is empty, so allow cannot add a trailer',
+            )
+        )
+
     if not isinstance(commits.get("allow_pr_to_default"), bool):
         found.append(Violation("error", "commits.allow_pr_to_default", "must be true or false"))
 
@@ -623,6 +638,19 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 "error",
                 "prs.agent_coauthor",
                 'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    if (
+        prs.get("agent_coauthor") == "allow"
+        and not (policy.get("commits") or {}).get("agents")
+        and "agent_coauthor" in ((raw or {}).get("prs") or {})
+    ):
+        found.append(
+            Violation(
+                "warning",
+                "prs.agent_coauthor",
+                'commits.agents is empty, so allow cannot add a trailer',
             )
         )
 
@@ -782,15 +810,6 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                         f'unknown section "{value}"; accepted: {", ".join(allowed)}',
                     )
                 )
-
-    if commits.get("agent_coauthor") == "forbid" and not agents:
-        found.append(
-            Violation(
-                "warning",
-                "commits.agents",
-                'is empty, so agent_coauthor = "forbid" forbids nothing',
-            )
-        )
 
     if merges.get("coauthors") not in ("allow", "require", "forbid"):
         found.append(

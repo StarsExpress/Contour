@@ -13,7 +13,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version 1.0.0"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -94,9 +94,9 @@ do different jobs:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.0.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.0.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
 ```
 
 > [!WARNING]
@@ -259,7 +259,7 @@ a silent default.
 | `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
-| `commits.agent_coauthor` | `allow` | `allow`, `require` or `forbid` the agent's `Co-authored-by:` line; `commits.agents` lists the agent emails. |
+| `commits.agent_coauthor` | `allow` | `allow` (only listed emails), `require` (one of them) or `forbid` (none); `commits.agents` lists the agent emails. |
 | `prs.agent_coauthor` | `allow` | The same rule for the pull-request body, independent of the commit rule. |
 | `merges.coauthors` | `allow` | `allow`, `require` or `forbid` co-author lines in a squash landing message. |
 | `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
