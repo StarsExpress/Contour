@@ -34,6 +34,7 @@ base = "default"
 title = "commit_subject"
 scope = "allow"
 align = "require"
+agent_coauthor = "allow"
 body_sections = ["why", "what", "verification", "risk"]
 
 # Whether a text ends with a period: allow, forbid or require.

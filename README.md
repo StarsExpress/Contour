@@ -257,6 +257,7 @@ a silent default.
 | `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
 | `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
 | `commits.agent_coauthor` | `allow` | `allow`, `require` or `forbid` the agent's `Co-authored-by:` line; `commits.agents` names it. |
+| `prs.agent_coauthor` | `allow` | The same rule for the pull-request body, independent of the commit rule. |
 | `merges.coauthors` | `allow` | `allow`, `require` or `forbid` co-author lines in a squash landing message. |
 | `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
 | `prs.scope` | `allow` | The same three-way rule for the pull-request title, independent of the commit rule. |

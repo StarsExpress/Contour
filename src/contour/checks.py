@@ -310,10 +310,11 @@ def _squash_coauthors(
     return []
 
 
-def _agent_coauthor(text: str, policy: dict[str, Any], key: str) -> list[Violation]:
+def _agent_coauthor(
+    text: str, policy: dict[str, Any], *, rule: str, key: str
+) -> list[Violation]:
     """The agent's own co-author trailer, by policy."""
     commits = policy["commits"]
-    rule = commits.get("agent_coauthor", "allow")
 
     if rule == "allow":
         return []
@@ -409,7 +410,14 @@ def check_commit(
     else:
         found.extend(_check_commit_subject(subject, policy))
         found.extend(_check_body(body, commits["body_required"], "commit"))
-        found.extend(_agent_coauthor(body, policy, "commits.agent_coauthor"))
+        found.extend(
+            _agent_coauthor(
+                body,
+                policy,
+                rule=commits.get("agent_coauthor", "allow"),
+                key="commits.agent_coauthor",
+            )
+        )
 
     found.extend(_check_language(subject, body, commits["language"]))
     return found
@@ -888,7 +896,14 @@ def check_pr_text(title: str, body: str, policy: dict[str, Any]) -> list[Violati
 
     found.extend(_check_sections(body, prs["body_sections"], "prs"))
     found.extend(_body_period(body, periods))
-    found.extend(_agent_coauthor(body, policy, "prs.agent_coauthor"))
+    found.extend(
+        _agent_coauthor(
+            body,
+            policy,
+            rule=prs.get("agent_coauthor", "allow"),
+            key="prs.agent_coauthor",
+        )
+    )
 
     return found
 

@@ -76,7 +76,7 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 - Title: the commit subject you would use for the squashed or merged result. `prs.title = "conventional"` keeps it conventional even when `commits.format = "free"`; `"free"` drops the template and keeps only `add_period.pr_title`.
 - Body sections: `prs.body_sections`. `What` is two to four bullets of intent, not a file-by-file recount of the diff — the diff already shows that.
 - Check it before you open it: write the title on the first line, the body after it, and run `contour check --message <file> --as pr`. A section that has a heading and nothing under it fails, and the template's HTML comments do not count as text.
-- The `commits.agent_coauthor` rule also applies to the pull-request body; put the trailer on its own line at the end.
+- `prs.agent_coauthor` governs the pull-request body on its own: with `require`, end the body with the agent's `Co-authored-by:` line; with `forbid`, leave it out.
 - Mark the pull request ready only when it is; if tests did not run or CI is red, put that in `Verification` instead of describing it as green.
 - If aligning, merging or rebasing produces a conflict, list the conflicting paths, stop, and let the user decide how to resolve them in this session. Never resolve a conflict on your own.
 

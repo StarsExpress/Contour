@@ -9,6 +9,7 @@ All notable changes to Contour are recorded here. The format follows
 
 - `prs.align`: `check --current` reports a branch that does not contain the default branch's head; `init` mirrors the GitHub ruleset.
 - `commits.agent_coauthor` and `commits.agents`, for the agent's own co-author trailer.
+- `prs.agent_coauthor`, a separate switch for the pull-request body.
 - `merges.coauthors`, for the authors a squash landing must credit; `--range A..B` supplies them.
 
 ### Changed

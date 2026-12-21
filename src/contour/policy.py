@@ -72,6 +72,7 @@ DEFAULTS: dict[str, Any] = {
         "title": "commit_subject",
         "scope": "allow",
         "align": "require",
+        "agent_coauthor": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
     "merges": {
@@ -570,6 +571,27 @@ def validate(policy: dict[str, Any]) -> list[Violation]:
                 "error",
                 "prs.base",
                 "must not be a snapshot branch; snapshot branches accept no pull requests",
+            )
+        )
+
+    if prs.get("agent_coauthor") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation(
+                "error",
+                "prs.agent_coauthor",
+                'must be "allow", "require" or "forbid"',
+            )
+        )
+
+    if (
+        prs.get("agent_coauthor") == "require"
+        and not (policy.get("commits") or {}).get("agents")
+    ):
+        found.append(
+            Violation(
+                "error",
+                "prs.agent_coauthor",
+                'needs commits.agents when set to "require"',
             )
         )
 

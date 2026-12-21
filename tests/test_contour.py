@@ -1024,14 +1024,36 @@ class CoauthorTest(unittest.TestCase):
             checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), allowed), []
         )
 
-    def test_a_pull_request_body_follows_the_same_rule(self) -> None:
-        required = self.agent_policy("require")
-        prs = policy.deep_merge(required, {"prs": {"body_sections": []}})
-
-        self.assertTrue(errors(checks.check_pr_text("feat: x.", self.body(), prs)))
-        self.assertEqual(
-            checks.check_pr_text("feat: x.", self.body(self.AGENT), prs), []
+    def test_a_pull_request_body_has_its_own_rule(self) -> None:
+        required = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "commits": {"agents": [self.AGENT]},
+                "prs": {"agent_coauthor": "require", "body_sections": []},
+            },
         )
+
+        self.assertTrue(errors(checks.check_pr_text("feat: x.", self.body(), required)))
+        self.assertEqual(
+            checks.check_pr_text("feat: x.", self.body(self.AGENT), required), []
+        )
+
+    def test_the_pull_request_rule_is_independent_of_the_commit_rule(self) -> None:
+        commits_forbid = policy.deep_merge(
+            self.agent_policy("forbid"),
+            {"prs": {"agent_coauthor": "allow", "body_sections": []}},
+        )
+
+        self.assertEqual(
+            checks.check_pr_text("feat: x.", self.body(self.AGENT), commits_forbid), []
+        )
+
+    def test_a_required_pr_rule_needs_the_agent_list(self) -> None:
+        broken = policy.deep_merge(
+            policy.DEFAULTS, {"prs": {"agent_coauthor": "require"}}
+        )
+
+        self.assertTrue(errors(policy.validate(broken)))
 
     def test_a_squash_landing_requires_its_authors(self) -> None:
         squash = policy.deep_merge(
