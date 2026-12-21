@@ -26,11 +26,13 @@ Decide your project's version control styles:
 
 1. Side branches: what happens to them after a pull request merges.
    - Short-lived — agents delete them.
-   - Long-lived — agents fast-forward them to the target branch's HEAD.
+   - Long-lived — agents sync them to the target branch's HEAD.
 
 2. Summary & description: how to write commits and pull requests.
 
 3. Merge habit: merge commit, squash & merge, or rebase.
+
+4. Co-authors & trailers: whether a squash credits its authors, and whether an agent signs its work.
 
 The policy and the skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
