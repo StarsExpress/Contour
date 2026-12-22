@@ -80,7 +80,7 @@ error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (ty
 
 ## Install
 
-Three installments are supported, and nothing else. The package, the two plugins and `contour init`
+Three installs are supported, and nothing else. The package, the two plugins and `contour init`
 do different jobs:
 
 | You want | Use |
@@ -102,24 +102,32 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
 > [!WARNING]
 > Do not `pip install contour` from PyPI: that name belongs to an unrelated project.
 
-**As a DeepSeek Harness plugin** — the skill, globally. A repository copy written by `contour init`
-also works:
+**As a DeepSeek Harness plugin** — the skill, globally, without cloning this repository:
 
-```bash
-dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
+```text
+# Pin a tag (easy to read):
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.1.0&path:/plugin"
+
+# Pin a commit (cannot move):
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
 ```
 
-**As a Claude Code plugin** — the same skill, through the marketplace manifest at the repository root:
+Replace the tag or the full commit hash with the release you want. pnpm reads the `plugin/` subdirectory
+from its own store, so `git` must be on `PATH`, but no clone or `cd` is needed and nothing is written
+into the repository you are working in.
 
-```bash
+**As a Claude Code plugin** — the same skill, through the marketplace manifest at the repository root.
+Type these inside Claude Code, not in a shell:
+
+```text
 /plugin marketplace add StarsExpress/Contour
 /plugin install contour@contour
 ```
 
 > [!IMPORTANT]
-> The package is the checker, the CLI and the skill text `contour init` writes into a repository; a
-> bundle registers that skill globally and creates nothing itself. Install both when agents should find
-> it without being told, or let the skill's fallback copy the files when the CLI is absent.
+> A plugin registers the skill and writes nothing into a repository. The policy, `.contour/FORMATS.md`
+> and the pull-request template come from `contour init` in the package, or from the skill's fallback,
+> which copies the shared scaffold after the user agrees.
 
 ## Use
 
