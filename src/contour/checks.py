@@ -33,6 +33,7 @@ BULLET_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
 LABEL_SEPARATOR = re.compile(r"[ _-]+")
 COAUTHOR_LINE = re.compile(r"^Co-authored-by:\s*(.+?)\s*$", re.IGNORECASE)
+PERIOD_ENDINGS = (".", "。")
 TITLE_SUFFIX = re.compile(r" \(#\d+\)$")
 HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
 LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
@@ -469,10 +470,10 @@ def _check_commit_subject(
     found: list[Violation] = []
     period = policy["add_period"][period_key]
 
-    if period == "forbid" and subject.endswith("."):
+    if period == "forbid" and subject.endswith(PERIOD_ENDINGS):
         found.append(Violation("error", key, "must not end with a period"))
 
-    elif period == "require" and not subject.endswith("."):
+    elif period == "require" and not subject.endswith(PERIOD_ENDINGS):
         found.append(Violation("error", key, "must end with a period"))
 
     if commit_format != "conventional":
@@ -532,7 +533,7 @@ def _period_violations(text: str, rule: str, key: str) -> list[Violation]:
     if not stripped or rule == "allow":
         return []
 
-    ends_with_period = stripped.endswith(".")
+    ends_with_period = stripped.endswith(PERIOD_ENDINGS)
 
     if rule == "forbid" and ends_with_period:
         return [Violation("error", key, "must not end with a period")]

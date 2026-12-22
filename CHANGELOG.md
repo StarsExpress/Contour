@@ -11,7 +11,8 @@ All notable changes to Contour are recorded here. The format follows
 
 - `contour init --no-pr` (and `--side none`): forbid pull requests, commit straight to the trunk, skip the pull-request template and omit the inert `[prs]`, `[merges]` and `[sync]` sections.
 
-- `contour init` writes a starting `.contour/FORMATS.md` that mirrors the policy's labels; an existing file is kept.
+- `add_period` accepts `。` as well as `.`, and the scaffold applies the paragraph rule to every language and to the squash landing body.
+- `contour init` writes a starting `.contour/FORMATS.md` from the policy; an existing file is kept. It carries commit, merge (or squash) and pull-request examples in the policy's language, plus branch names, and follows `add_period` and the scope rules.
 - `merges.agent_coauthor`, the same trailer rule for a merge or squash landing message.
 
 ### Changed
