@@ -126,6 +126,7 @@ From a repository root:
 
 ```bash
 contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
+contour init --no-pr              # No pull requests: commit straight to the trunk.
 contour init --only-policy        # Policy only, for a repository that keeps its own files.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.

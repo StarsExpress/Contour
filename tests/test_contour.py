@@ -562,6 +562,68 @@ class InitTest(unittest.TestCase):
 
             self.assertEqual(files, [".contour/policy.toml"])
 
+    def test_init_no_pr_writes_a_trunk_only_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, no_pr=True)
+            effective = policy.load(root)
+            rendered = (root / ".contour" / "policy.toml").read_text(encoding="utf-8")
+
+            self.assertEqual(effective["branch"]["side"], "none")
+            self.assertTrue(effective["commits"]["allow_direct_to_default"])
+            self.assertFalse(effective["commits"]["allow_pr_to_default"])
+
+            self.assertEqual(policy.validate(effective), [])
+            self.assertNotIn("[prs]", rendered)
+            self.assertNotIn("[merges]", rendered)
+            self.assertNotIn("[sync]", rendered)
+
+            self.assertFalse((root / ".github" / "pull_request_template.md").exists())
+            formats = (root / ".contour" / "FORMATS.md").read_text(encoding="utf-8")
+            self.assertNotIn("## Pull request", formats)
+
+    def test_side_none_implies_the_two_switches(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, side="none")
+            effective = policy.load(root)
+
+            self.assertTrue(effective["commits"]["allow_direct_to_default"])
+            self.assertFalse(effective["commits"]["allow_pr_to_default"])
+
+    def test_a_fresh_init_is_clean_under_strict(self) -> None:
+        for options in ({}, {"direct": True}, {"no_pr": True}, {"method": "squash"}):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / ".git").mkdir()
+                scaffold.init(root, **options)
+                effective = policy.load(root)
+                raw = (root / ".contour" / "policy.toml").read_text(encoding="utf-8")
+
+                import tomllib
+
+                self.assertEqual(
+                    policy.validate(effective, tomllib.loads(raw)), [], options
+                )
+
+    def test_no_pr_conflicts_with_a_side(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            errors_io = io.StringIO()
+
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(
+                errors_io
+            ):
+                code = cli.main(
+                    ["--root", str(root), "init", "--no-pr", "--side", "short-lived"]
+                )
+
+            self.assertEqual(code, 2)
+            self.assertIn("--no-pr", errors_io.getvalue())
+
     def test_init_keeps_an_existing_formats_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

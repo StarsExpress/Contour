@@ -30,6 +30,7 @@ Blusher.
 PYTHONPATH=src python3 -m contour init                       # short-lived side branches
 PYTHONPATH=src python3 -m contour init --side long-lived --long-lived dev
 contour init --direct                    # allow commits on the trunk; side and PR settings unchanged
+contour init --no-pr                     # forbid pull requests; trunk-only policy, no PR template
 contour init --only-policy               # write only .contour/policy.toml
 contour init --no-template --no-agents   # skip the PR template and the agent pointers
 PYTHONPATH=src python3 -m contour init --dry-run
@@ -37,7 +38,8 @@ PYTHONPATH=src python3 -m contour init --dry-run
 
 `init` writes the policy (skipped when it exists), a starting `.contour/FORMATS.md` (kept when it
 exists), the skill at `.agents/skills/contour/` and `.claude/skills/contour/`, the pull-request
-template and the `AGENTS.md`/`CLAUDE.md` blocks. `--side long-lived` needs at least one `--long-lived`
+template and the `AGENTS.md`/`CLAUDE.md` blocks. `--no-pr` forbids pull requests, commits straight to
+the trunk, and leaves the template and the `[prs]`, `[merges]` and `[sync]` sections out. `--side long-lived` needs at least one `--long-lived`
 name; without it the command exits 2 and writes nothing.
 
 ## One Step At A Time

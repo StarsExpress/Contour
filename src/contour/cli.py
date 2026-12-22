@@ -68,12 +68,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scaffold.add_argument("--default-branch", help="name of the trunk branch (default: main)")
     scaffold.add_argument(
-        "--side", choices=("short-lived", "long-lived"), help="side-branch lifecycle"
+        "--side",
+        choices=("short-lived", "long-lived", "none"),
+        help="side-branch lifecycle",
     )
     scaffold.add_argument(
         "--direct",
         action="store_true",
         help="allow commits straight to the trunk; side and PR settings stay as given",
+    )
+    scaffold.add_argument(
+        "--no-pr",
+        action="store_true",
+        help="forbid pull requests and commit straight to the trunk",
     )
 
     scaffold.add_argument(
@@ -326,6 +333,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
 
+    if args.no_pr and (args.side in ("short-lived", "long-lived") or args.long_lived):
+        print(
+            "contour: --no-pr has no pull requests; drop --side and --long-lived",
+            file=sys.stderr,
+        )
+        return 2
+
     if args.side == "long-lived" and not args.long_lived:
         print(
             "contour: --side long-lived needs at least one --long-lived NAME",
@@ -340,6 +354,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         long_lived=args.long_lived,
         method=args.method,
         direct=args.direct,
+        no_pr=args.no_pr,
         force=args.force,
         with_skill=not (args.no_skill or args.only_policy),
         with_template=not (args.no_template or args.only_policy),
