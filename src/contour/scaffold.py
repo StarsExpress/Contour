@@ -72,6 +72,11 @@ def render_policy(policy: dict[str, Any]) -> str:
         ("work", "Where an agent writes files before a human reviews them."),
         ("archive", "A plain copy of the default branch, refreshed at the moments you choose."),
     ]
+
+    if not policy["commits"].get("allow_pr_to_default", True):
+        omitted = ("prs", "merges", "sync")
+        sections = [item for item in sections if item[0] not in omitted]
+
     lines = [
         "# Contour policy - how this repository wants version control done.",
         "#",
@@ -85,7 +90,13 @@ def render_policy(policy: dict[str, Any]) -> str:
         lines.append(f"# {blurb}")
         lines.append(f"[{name}]")
         for key, value in policy[name].items():
+            if key == "agent_coauthor" and value == "allow":
+                continue
+
             if name == "commits" and key == "agents":
+                if not value:
+                    continue
+
                 lines.append("# Agent emails only, no names.")
 
             if name == "merges" and key == "message_subject" and value == "":
@@ -126,17 +137,23 @@ def render_formats(policy: dict[str, Any]) -> str:
         *[f"{label}: ..." for label in commit_labels],
         "```",
         "",
-        "## Pull request",
-        "",
-        "```",
-        f"{policy['branch']['types'][0]}: added a thing.",
-        "",
     ]
 
-    for label in pr_labels:
-        lines.extend([f"### {label}", "...", ""])
+    if policy["commits"].get("allow_pr_to_default", True):
+        lines.extend(
+            [
+                "## Pull request",
+                "",
+                "```",
+                f"{policy['branch']['types'][0]}: added a thing.",
+                "",
+            ]
+        )
 
-    lines.extend(["```", ""])
+        for label in pr_labels:
+            lines.extend([f"### {label}", "...", ""])
+
+        lines.extend(["```", ""])
 
     return "\n".join(lines)
 
@@ -285,6 +302,7 @@ def init(
     method: str | None = None,
     direct: bool = False,
     force: bool = False,
+    no_pr: bool = False,
     with_skill: bool = True,
     with_template: bool = True,
     with_formats: bool = True,
@@ -308,6 +326,18 @@ def init(
     if method:
         policy["merges"]["method"] = method
         policy["merges"]["message_subject"] = default_subject(method)
+
+    if no_pr:
+        policy["branch"]["side"] = "none"
+        policy["commits"]["allow_direct_to_default"] = True
+        policy["commits"]["allow_pr_to_default"] = False
+
+    if policy["branch"]["side"] == "none":
+        policy["commits"]["allow_direct_to_default"] = True
+        policy["commits"]["allow_pr_to_default"] = False
+
+    if not policy["commits"]["allow_pr_to_default"]:
+        with_template = False
 
     if policy["merges"]["method"] == "squash" and policy["branch"]["side"] == "long-lived":
         policy["sync"]["after_merge"] = "reset"
