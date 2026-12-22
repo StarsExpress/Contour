@@ -293,6 +293,7 @@ def _emit(
 ) -> int:
     errors = [item for item in violations if item.level == "error"]
     warnings = [item for item in violations if item.level == "warning"]
+    notes = [item for item in violations if item.level == "note"]
     failed = bool(errors) or (strict and bool(warnings))
 
     if as_json:
@@ -301,6 +302,7 @@ def _emit(
             "root": str(root),
             "errors": len(errors),
             "warnings": len(warnings),
+            "notes": len(notes),
             "violations": [item.__dict__ for item in violations],
         }
         if checked is not None:
@@ -319,7 +321,11 @@ def _emit(
             print(f"checked {checked} commit(s)")
 
         if violations:
-            print(f"\n{len(errors)} error(s), {len(warnings)} warning(s)")
+            summary = f"\n{len(errors)} error(s), {len(warnings)} warning(s)"
+            if notes:
+                summary += f", {len(notes)} note(s)"
+
+            print(summary)
 
         else:
             print("no violations")
@@ -579,7 +585,13 @@ def cmd_check(args: argparse.Namespace) -> int:
         for item in findings:
             print(item.render())
 
-        print(f"\n{len(errors)} error(s), {len(findings) - len(errors)} warning(s)")
+        warnings = [item for item in findings if item.level == "warning"]
+        notes = [item for item in findings if item.level == "note"]
+        summary = f"\n{len(errors)} error(s), {len(warnings)} warning(s)"
+        if notes:
+            summary += f", {len(notes)} note(s)"
+
+        print(summary)
         return 2
 
     violations = findings + _policy_warnings(root, policy, raw)

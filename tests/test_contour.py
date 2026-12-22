@@ -1208,7 +1208,7 @@ class CoauthorTest(unittest.TestCase):
 
         self.assertTrue(errors(policy.validate(broken)))
 
-    def test_an_empty_list_with_allow_warns(self) -> None:
+    def test_an_empty_list_with_allow_is_a_note(self) -> None:
         empty = policy.deep_merge(
             policy.DEFAULTS,
             {"commits": {"agent_coauthor": "allow", "agents": []}},
@@ -1217,11 +1217,51 @@ class CoauthorTest(unittest.TestCase):
         found = policy.validate(empty, {"commits": {"agent_coauthor": "allow"}})
 
         self.assertTrue(
-            any(item.key == "commits.agent_coauthor" for item in found if item.level == "warning")
+            any(item.key == "commits.agent_coauthor" for item in found if item.level == "note")
         )
         self.assertEqual(
             checks.check_commit("feat: x.\n\n" + self.body(self.AGENT), empty), []
         )
+
+    def test_a_note_does_not_fail_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            (root / ".contour").mkdir()
+            (root / ".contour" / "policy.toml").write_text(
+                '[commits]\nagent_coauthor = "allow"\n', encoding="utf-8"
+            )
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(
+                io.StringIO()
+            ):
+                code = cli.main(["--root", str(root), "check", "--strict"])
+
+            self.assertEqual(code, 0)
+            self.assertIn("note:", output.getvalue())
+            self.assertIn("1 note(s)", output.getvalue())
+
+    def test_a_note_appears_in_the_json_counts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            (root / ".contour").mkdir()
+            (root / ".contour" / "policy.toml").write_text(
+                '[commits]\nagent_coauthor = "allow"\n', encoding="utf-8"
+            )
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(
+                io.StringIO()
+            ):
+                code = cli.main(["--root", str(root), "check", "--json"])
+
+            payload = json.loads(output.getvalue())
+
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["warnings"], 0)
+            self.assertEqual(payload["notes"], 1)
 
     def test_forbid_ignores_the_list(self) -> None:
         empty = policy.deep_merge(
