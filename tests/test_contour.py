@@ -624,6 +624,40 @@ class InitTest(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("--no-pr", errors_io.getvalue())
 
+    def test_a_default_init_matches_the_shared_scaffold(self) -> None:
+        assets = ROOT / "skills" / "contour" / "references" / "scaffold"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root)
+            pairs = (
+                (".contour/policy.toml", "policy.toml"),
+                (".contour/FORMATS.md", "FORMATS.md"),
+                (".github/pull_request_template.md", "pull_request_template.md"),
+            )
+
+            for written, shared in pairs:
+                self.assertEqual(
+                    (root / written).read_text(encoding="utf-8"),
+                    (assets / shared).read_text(encoding="utf-8"),
+                )
+
+    def test_the_shared_scaffold_matches_its_renderers(self) -> None:
+        assets = ROOT / "skills" / "contour" / "references" / "scaffold"
+
+        self.assertEqual(
+            (assets / "policy.toml").read_text(encoding="utf-8"),
+            scaffold.render_policy(policy.DEFAULTS),
+        )
+        self.assertEqual(
+            (assets / "FORMATS.md").read_text(encoding="utf-8"),
+            scaffold.render_formats(policy.DEFAULTS),
+        )
+        self.assertEqual(
+            (assets / "pull_request_template.md").read_text(encoding="utf-8"),
+            scaffold.render_pr_template(policy.DEFAULTS),
+        )
+
     def test_init_keeps_an_existing_formats_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
