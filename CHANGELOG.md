@@ -7,6 +7,8 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Added
 
+- A `/contour-init` Claude Code command and a skill fallback that copies `references/policy.toml` and `references/FORMATS.md` when the CLI is absent.
+
 - `contour init --no-pr` (and `--side none`): forbid pull requests, commit straight to the trunk, skip the pull-request template and omit the inert `[prs]`, `[merges]` and `[sync]` sections.
 
 - `contour init` writes a starting `.contour/FORMATS.md` that mirrors the policy's labels; an existing file is kept.
