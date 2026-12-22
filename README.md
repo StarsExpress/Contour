@@ -118,7 +118,8 @@ dsh plugin --profile web add ./plugin    # Or install plugin/ from Plugins page.
 
 > [!IMPORTANT]
 > The package is the checker, the CLI and the skill text `contour init` writes into a repository; a
-> bundle registers that skill globally. Install both when agents should find it without being told.
+> bundle registers that skill globally and creates nothing itself. Install both when agents should find
+> it without being told, or let the skill's fallback copy the files when the CLI is absent.
 
 ## Use
 
@@ -343,6 +344,7 @@ live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
 | `plugin/` | DeepSeek Harness bundle that registers the skill globally |
 | `assets/` | The vector logo and its PNG fallback; the plugin icon is under `.claude-plugin/` |
 | `.claude-plugin/` | Claude Code plugin and marketplace manifests |
+| `commands/` | Claude Code slash commands, such as `/contour-init` |
 | `runbook/` | How this repository works, read on demand |
 | `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
 | `tests/` | Unit suite, one page per script in `runbook/tests/` |

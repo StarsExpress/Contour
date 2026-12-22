@@ -23,7 +23,8 @@ The three groups worth knowing:
   `.contour/formats.md` name is a warning, and the new one is silent. A range also reports
   its count, and a shallow clone with a missing base exits 2 with the `fetch-depth: 0` hint.
 - **Surfaces** — `check`, `show`, `work start/status/apply/discard`, `archive sync/status`, the skill
-  copies and the bundle. An unusable policy is here too: an unknown table, a broken file and a wrong type
+  copies and the bundle. A plugin without the CLI is covered by the skill's fallback and the
+  `/contour-init` command. An unusable policy is here too: an unknown table, a broken file and a wrong type
   all exit 2 before anything is judged. Section labels are here too: a natural heading matches a
   hyphenated label, an empty commit section fails, and a label inside a fence does not count. The
   CI surface is here too: `--policy-ref` reads a revision, a sync merge owes no body, and a squash

@@ -12,7 +12,7 @@ Contour records how **this repository** wants version control done. The rules li
 1. Find the repository root: the nearest ancestor directory containing `.git`.
 2. Read `<root>/.contour/policy.toml`.
 3. Read `<root>/.contour/FORMATS.md` when it exists, or `<root>/.contour/formats.md` (the name `v0.1.0` repositories use) when it does not; either holds this repository's own worked examples and wins over `references/FORMATS.md`. Read it before the first commit.
-4. If the policy is missing, use the defaults in the table below, keep working, and mention once that the repository has no Contour policy and that `contour init` creates one. Do not stop and do not block on it.
+4. If the policy is missing, prefer `contour init` (ask before running it). Without the CLI, offer the fallback: copy `references/policy.toml` to `<root>/.contour/policy.toml`, and create `.contour/FORMATS.md` from `references/FORMATS.md`, only after the user agrees. Never write `.contour/` files unasked. If the user declines, use the defaults in the table below, keep working, and mention once that the repository has no Contour policy.
 
 Reading the file is one cheap call. Guessing is not cheaper: the values decide the shape of the branch, the commit, and the pull request you are about to create.
 
