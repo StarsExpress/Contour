@@ -1518,6 +1518,134 @@ class StrictAdoptionTest(unittest.TestCase):
         self.assertIn("using the working tree", errors_io.getvalue())
 
 
+class FormatsScaffoldTest(unittest.TestCase):
+    """The scaffolded examples pass the policy they were rendered from."""
+
+    def render(self, **overrides: dict) -> tuple[str, dict]:
+        effective = policy.deep_merge(policy.DEFAULTS, overrides)
+
+        return scaffold.render_formats(effective), effective
+
+    def commit_block(self, text: str) -> str:
+        return text.split("## Commit")[1].split("```")[1].strip("\n")
+
+    def pr_block(self, text: str) -> tuple[str, str]:
+        block = text.split("## Pull request")[1].split("```")[1].strip("\n")
+        lines = block.splitlines()
+
+        return lines[0], "\n".join(lines[1:])
+
+    def test_the_default_examples_pass_their_own_check(self) -> None:
+        text, effective = self.render()
+        title, body = self.pr_block(text)
+
+        self.assertEqual(checks.check_commit(self.commit_block(text), effective), [])
+        self.assertEqual(checks.check_pr_text(title, body, effective), [])
+
+    def test_a_forbidden_period_is_respected(self) -> None:
+        text, effective = self.render(add_period={"commit_subject": "forbid"})
+        block = self.commit_block(text)
+
+        self.assertFalse(block.splitlines()[0].endswith("."))
+        self.assertEqual(checks.check_commit(block, effective), [])
+
+    def test_a_required_scope_is_shown(self) -> None:
+        text, effective = self.render(commits={"scope": "require"})
+
+        self.assertIn("feat(scope):", text)
+        self.assertEqual(checks.check_commit(self.commit_block(text), effective), [])
+
+    def test_the_named_language_is_used(self) -> None:
+        text, effective = self.render(commits={"language": "zh-Hant"})
+
+        self.assertIn("新增一個功能", text)
+        self.assertEqual(checks.check_commit(self.commit_block(text), effective), [])
+
+    def test_the_merge_block_follows_the_method(self) -> None:
+        merge, _ = self.render()
+        self.assertIn("## Merge commit", merge)
+
+        squash, _ = self.render(
+            merges={"method": "squash", "message_subject": "{title}"}
+        )
+        self.assertIn("## Squash landing", squash)
+        self.assertNotIn("## Merge commit", squash)
+
+        rebase, _ = self.render(merges={"method": "rebase", "message_subject": ""})
+        self.assertNotIn("## Merge commit", rebase)
+        self.assertNotIn("## Squash landing", rebase)
+
+    def test_every_language_and_period_passes(self) -> None:
+        for language in ("en", "zh-Hant", "mixed"):
+            for period in ("allow", "require", "forbid"):
+                for method in ("merge", "squash"):
+                    overrides = {
+                        "merges": {
+                            "method": method,
+                            "message_subject": "{title}"
+                            if method == "squash"
+                            else "Merge branch '{source}' into {target}",
+                        },
+                        "add_period": {
+                            key: period
+                            for key in (
+                                "commit_subject",
+                                "merge_subject",
+                                "title",
+                                "pr_title",
+                                "pr_paragraph",
+                                "pr_quote",
+                                "pr_bullet",
+                            )
+                        },
+                        "commits": {"language": language},
+                    }
+                    effective = policy.deep_merge(policy.DEFAULTS, overrides)
+                    rendered = scaffold.render_formats(effective)
+                    heading = (
+                        "## Squash landing" if method == "squash" else "## Merge commit"
+                    )
+                    merge = rendered.split(heading)[1].split("```")[1].strip("\n")
+                    title, body = self.pr_block(rendered)
+
+                    context = (language, period, method)
+
+                    self.assertEqual(
+                        checks.check_commit(self.commit_block(rendered), effective),
+                        [],
+                        context,
+                    )
+                    self.assertEqual(
+                        checks.check_pr_text(title, body, effective), [], context
+                    )
+                    self.assertEqual(
+                        checks.check_merge_message(merge, effective), [], context
+                    )
+
+    def test_a_full_width_period_satisfies_require(self) -> None:
+        effective = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "add_period": {"pr_paragraph": "require"},
+                "prs": {"body_sections": ["why"]},
+            },
+        )
+
+        self.assertEqual(
+            checks.check_pr_text("feat: x", "### Why\n中文。\n", effective), []
+        )
+
+    def test_a_trunk_only_policy_has_no_pr_or_branch_block(self) -> None:
+        text, _ = self.render(
+            branch={"side": "none"},
+            commits={"allow_pr_to_default": False, "allow_direct_to_default": True},
+        )
+
+        self.assertNotIn("## Pull request", text)
+        self.assertNotIn("## Merge commit", text)
+        self.assertNotIn("## Branch names", text)
+
+
 class SectionLabelTest(unittest.TestCase):
     """A heading, a label and the policy spelling meet through one normalizer."""
 

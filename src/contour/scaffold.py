@@ -23,6 +23,8 @@ CLAUDE_FILE = Path("CLAUDE.md")
 CLAUDE_BEGIN = "<!-- contour:begin -->"
 CLAUDE_END = "<!-- contour:end -->"
 
+PERIOD_ENDINGS = (".", "。")
+
 SECTION_HINTS = {
     "why": "The problem this solves, in the reader's terms. Not the patch.",
     "what": "Two to four bullets of intent. Skip anything the diff already shows.",
@@ -30,6 +32,40 @@ SECTION_HINTS = {
     "risk": "What could break, and how to undo this.",
     "refs": "Issues, prior art, or related changes.",
     "why_now": "Why this lands now rather than later.",
+}
+
+
+FORMAT_WORDING = {
+    "en": {
+        "summary": "added a thing",
+        "why": "the problem this solves.",
+        "what": "the intent, in one line.",
+        "verification": "the command run and its outcome.",
+        "risk": "what could break, and how to undo it.",
+        "merge_body": "the change, in one line.",
+        "why_now": "why this lands now.",
+        "branch": "describes the change.",
+    },
+    "zh-Hant": {
+        "summary": "新增一個功能",
+        "why": "這個改動解決的問題。",
+        "what": "這個改動的意圖，一句話。",
+        "verification": "跑過的指令與結果。",
+        "risk": "可能壞掉的地方，以及如何回復。",
+        "merge_body": "這個改動，一句話。",
+        "why_now": "為什麼現在合併。",
+        "branch": "描述這個改動。",
+    },
+    "mixed": {
+        "summary": "added a thing",
+        "why": "這個改動解決的問題。",
+        "what": "the intent, in one line.",
+        "verification": "跑過的指令與結果。",
+        "risk": "可能壞掉的地方，以及如何回復。",
+        "merge_body": "the change, in one line.",
+        "why_now": "why this lands now.",
+        "branch": "describes the change.",
+    },
 }
 
 
@@ -121,10 +157,89 @@ def _display_label(label: str) -> str:
     return label.replace("_", " ").replace("-", " ").title()
 
 
+def _with_period(text: str, rule: str) -> str:
+    """Return the text with the period the policy asks for."""
+    text = text.rstrip()
+
+    if rule == "forbid":
+        return text[:-1] if text.endswith(PERIOD_ENDINGS) else text
+
+    return text if text.endswith(PERIOD_ENDINGS) else text + "."
+
+
+def _format_text(label: str, language: str) -> str:
+    wording = FORMAT_WORDING.get(language, FORMAT_WORDING["en"])
+
+    return wording.get(label, "...")
+
+
+def _subject(
+    policy: dict[str, Any],
+    *,
+    scope_rule: str,
+    period_key: str,
+    language: str,
+) -> str:
+    types = policy["branch"]["types"][0]
+    scopes = policy["commits"]["scopes"]
+    scope = ""
+
+    if scope_rule == "require":
+        scope = "(" + (scopes[0] if scopes else "scope") + ")"
+
+    text = _format_text("summary", language)
+
+    return _with_period(f"{types}{scope}: {text}", policy["add_period"][period_key])
+
+
+def _merge_subject(policy: dict[str, Any], language: str) -> str:
+    branch = policy["branch"]
+    naming = branch["naming"]
+    sample = naming.replace("{type}", branch["types"][0]).replace("{slug}", "thing")
+    title = _subject(
+        policy,
+        scope_rule=policy["prs"]["scope"],
+        period_key="title",
+        language=language,
+    )
+    values = {
+        "source": sample,
+        "target": branch["default"],
+        "pr_number": "42",
+        "title": title,
+    }
+    subject = policy["merges"]["message_subject"]
+
+    for token, value in values.items():
+        subject = subject.replace("{" + token + "}", value)
+
+    if policy["merges"]["method"] == "squash":
+        return subject
+
+    rule = policy["add_period"]["merge_subject"]
+
+    if rule == "require" and not subject.endswith(PERIOD_ENDINGS):
+        return subject + "."
+
+    if rule == "forbid" and subject.endswith(PERIOD_ENDINGS):
+        return subject[:-1]
+
+    return subject
+
+
 def render_formats(policy: dict[str, Any]) -> str:
     """A starting .contour/FORMATS.md that mirrors the policy's own labels."""
-    commit_labels = [_display_label(label) for label in policy["commits"]["body_required"]]
-    pr_labels = [_display_label(label) for label in policy["prs"]["body_sections"]]
+    branch = policy["branch"]
+    commits = policy["commits"]
+    prs = policy["prs"]
+
+    language = commits.get("language", "en")
+    allow_pr = commits.get("allow_pr_to_default", True)
+    commit_labels = [_display_label(label) for label in commits["body_required"]]
+    commit_body = [
+        f"{label}: {_format_text(label.replace('-', '_').lower(), language)}"
+        for label in commit_labels
+    ]
     lines = [
         "<!-- Contour: this file is yours. It overrides the shipped examples in the",
         "skill's references/FORMATS.md; replace these examples with the repository's own. -->",
@@ -132,28 +247,66 @@ def render_formats(policy: dict[str, Any]) -> str:
         "## Commit",
         "",
         "```",
-        f"{policy['branch']['types'][0]}: added a thing.",
+        _subject(
+            policy,
+            scope_rule=commits.get("scope", "allow"),
+            period_key="commit_subject",
+            language=language,
+        ),
         "",
-        *[f"{label}: ..." for label in commit_labels],
+        *commit_body,
         "```",
         "",
     ]
 
-    if policy["commits"].get("allow_pr_to_default", True):
-        lines.extend(
-            [
-                "## Pull request",
-                "",
-                "```",
-                f"{policy['branch']['types'][0]}: added a thing.",
-                "",
-            ]
-        )
+    if allow_pr and policy["merges"]["method"] != "rebase":
+        merge_body = policy["merges"]["message_body_required"]
+        method = policy["merges"]["method"]
+        heading = "## Squash landing" if method == "squash" else "## Merge commit"
+        lines.extend([heading, "", "```", _merge_subject(policy, language), ""])
 
-        for label in pr_labels:
-            lines.extend([f"### {label}", "...", ""])
+        if method == "squash":
+            for label in prs["body_sections"]:
+                text = _with_period(
+                    _format_text(label.replace("-", "_"), language),
+                    policy["add_period"]["pr_paragraph"],
+                )
+                lines.extend([f"### {_display_label(label)}", text, ""])
+
+        else:
+            for label in merge_body:
+                lines.append(f"{_display_label(label)}: {_format_text(label, language)}")
 
         lines.extend(["```", ""])
+
+    if allow_pr:
+        title = _subject(
+            policy,
+            scope_rule=prs.get("scope", "allow"),
+            period_key="pr_title",
+            language=language,
+        )
+        lines.extend(["## Pull request", "", "```", title, ""])
+
+        for label in prs["body_sections"]:
+            text = _with_period(
+                _format_text(label.replace("-", "_"), language),
+                policy["add_period"]["pr_paragraph"],
+            )
+            lines.extend([f"### {_display_label(label)}", text, ""])
+
+        lines.extend(["```", ""])
+
+    if branch.get("side") != "none":
+        naming = branch["naming"]
+        sample = naming.replace("{type}", branch["types"][0]).replace("{slug}", "thing")
+        names = [branch["default"]]
+
+        for name in [sample, *branch.get("long_lived", [])]:
+            if name not in names:
+                names.append(name)
+
+        lines.extend(["## Branch names", "", "```", *names, "```", ""])
 
     return "\n".join(lines)
 
