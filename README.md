@@ -173,7 +173,8 @@ For a range, every finding starts with the short hash of the commit it belongs t
 | 3 | A write that needs `--confirm` was asked for without it |
 
 Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
-step; start without it and turn it on once the repository is clean.
+step; start without it and turn it on once the repository is clean. A `note:` line is informational:
+`--strict` never promotes it, and it does not change the exit code.
 
 ### How a change lands
 

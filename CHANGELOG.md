@@ -17,6 +17,7 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Changed
 
+- `agent_coauthor = "allow"` with an empty `commits.agents` is a `note`, not a warning, so it never fails `--strict`; `--json` reports the count under `notes`.
 - A fresh `init` is clean under `check` and `--strict`: the generated policy omits the neutral agent keys and the sections that cannot take effect.
 
 ## [1.1.0] - 2026-12-21

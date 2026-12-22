@@ -141,7 +141,7 @@ def branch_pattern(policy: dict[str, Any]) -> re.Pattern[str]:
 class Violation:
     """One policy or history finding."""
 
-    level: str  # one of "error" or "warning".
+    level: str  # one of "error", "warning" or "note".
     key: str
     message: str
     commit: str | None = None
@@ -614,9 +614,9 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
     ):
         found.append(
             Violation(
-                "warning",
+                "note",
                 "commits.agent_coauthor",
-                'commits.agents is empty, so allow cannot add a trailer',
+                "commits.agents is empty, so allow does not restrict the co-author",
             )
         )
 
@@ -649,9 +649,9 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
     ):
         found.append(
             Violation(
-                "warning",
+                "note",
                 "prs.agent_coauthor",
-                'commits.agents is empty, so allow cannot add a trailer',
+                "commits.agents is empty, so allow does not restrict the co-author",
             )
         )
 
@@ -840,9 +840,9 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
     ):
         found.append(
             Violation(
-                "warning",
+                "note",
                 "merges.agent_coauthor",
-                "commits.agents is empty, so allow cannot add a trailer",
+                "commits.agents is empty, so allow does not restrict the co-author",
             )
         )
 
