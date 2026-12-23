@@ -7,7 +7,7 @@
 
 <h1 align="center">Contour: Version Control Governance</h1>
 
-<p align="center"><em>One file for how a repository does version control — commits, pull requests, merges and branches — read by agents, checked by CI.</em></p>
+<p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges and branches. Read by agents, checked by CI.</em></p>
 
 <p align="center">
   <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
@@ -304,11 +304,10 @@ defaults as a copyable file ship as `references/policy.toml`.
 
 ## The skill
 
-`contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
-`AGENTS.md` and `CLAUDE.md`), and the skill tells an agent to read this repository's
-`.contour/policy.toml` before the first commit, then the starting `.contour/FORMATS.md` that `init` writes — that file
-holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
-another repository or an earlier session.
+1. `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
+`AGENTS.md` and `CLAUDE.md`).
+2. The skill tells an agent to read this repository's `.contour/policy.toml` before the first commit.
+3. The starting `.contour/FORMATS.md` which `init` writes — that file holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from another repository or an earlier session.
 
 An existing `AGENTS.md` or `CLAUDE.md` keeps its text; `init` only appends a marked block between
 `<!-- contour:begin -->` and `<!-- contour:end -->`, and its report names every existing file it changed
@@ -324,7 +323,7 @@ An existing `AGENTS.md` or `CLAUDE.md` keeps its text; `init` only appends a mar
 > - A skill:
 >   - States the rules and how to follow them.
 >   - It is therefore read before the agent acts.
->   - The rule is present while the commit subject, the pull-request title and body, or the merge
+>   - Rules are present while the commit subject, the pull-request title and body, or the merge
 >     message is being written: **decisions happen here.**
 >
 > Git hands a hook the message through `commit-msg` when it writes a commit, a local merge included;
