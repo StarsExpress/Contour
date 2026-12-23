@@ -78,15 +78,15 @@ When a sync is refused, read the reason rather than retrying. A sandbox denial p
 - Body sections: `prs.body_sections`. `What` is two to four bullets of intent, not a file-by-file recount of the diff — the diff already shows that.
 - Check it before you open it: write the title on the first line, the body after it, and run `contour check --message <file> --as pr`. A section that has a heading and nothing under it fails, and the template's HTML comments do not count as text.
 - `prs.agent_coauthor` governs the pull-request body on its own: with `require`, end the body with the agent's `Co-authored-by:` line; with `forbid`, leave it out.
-- Mark the pull request ready only when it is; if tests did not run or CI is red, put that in `Verification` instead of describing it as green.
+- `prs.draft`: with `require`, open it as a draft (`gh pr create --draft`); with `forbid`, open it ready for review; with `allow`, follow the user's instruction. You never mark a draft ready — only a human does. If tests did not run or CI is red, put that in `Verification` instead of describing it as green.
 - If aligning, merging or rebasing produces a conflict, list the conflicting paths, stop, and let the user decide how to resolve them in this session. Never resolve a conflict on your own.
 
 ### Before merging
 
 - Method `merges.method`; where `merges.where`.
 - `merges.agent_may_merge` decides whether you perform the merge:
-  - `"never"` (or `false`) — stop at the pull request and say it is ready. Do not merge it, do not self-approve, and do not report it as merged.
-  - `"on_request"` — stop the same way, and merge only the pull request the user names (number or URL) and explicitly asks you to merge in this session. Never merge a different one, never merge unasked, and never treat "looks good" as an instruction.
+  - `"never"` (or `false`) — stop at the pull request and say it is ready. Do not merge it, do not self-approve, and do not report it as merged. If the pull request is still a draft, say so and say a human must mark it ready first.
+  - `"on_request"` — stop the same way, and merge only the pull request the user names (number or URL) and explicitly asks you to merge in this session. Never merge a different one, never merge unasked, and never treat "looks good" as an instruction. A draft still is not merged: say it is a draft and that a human must mark it ready.
   - `"always"` (or `true`) — merge when the checks are green and the policy message is ready.
 
 How a change lands, by method and place:

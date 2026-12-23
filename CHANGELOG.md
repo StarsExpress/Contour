@@ -7,6 +7,8 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Added
 
+- `prs.draft`: `require` opens a pull request as a draft, `forbid` opens it ready; the agent never marks a draft ready. Skill-only, because the checker cannot see host state.
+
 - A `/contour-init` Claude Code command and a skill fallback that copies `references/scaffold/` — the same policy, formats and pull-request template `init` writes — when the CLI is absent.
 
 - `contour init --no-pr` (and `--side none`): forbid pull requests, commit straight to the trunk, skip the pull-request template and omit the inert `[prs]`, `[merges]` and `[sync]` sections.

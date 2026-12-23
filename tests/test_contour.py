@@ -1812,6 +1812,36 @@ class PolicyValidationTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("commits.language", output)
 
+    def test_prs_draft_accepts_each_value(self) -> None:
+        for value in ("allow", "require", "forbid"):
+            with self.subTest(value=value):
+                self.write(f'[prs]\ndraft = "{value}"\n')
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("prs.draft", output)
+
+    def test_an_unknown_draft_value_is_an_error(self) -> None:
+        self.write('[prs]\ndraft = "someday"\n')
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("prs.draft", output)
+
+    def test_a_missing_draft_means_allow(self) -> None:
+        loaded = policy.deep_merge(policy.DEFAULTS, {"prs": {}})
+
+        self.assertEqual(loaded["prs"]["draft"], "allow")
+
+    def test_a_neutral_draft_is_omitted_from_init(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root)
+            text = (root / ".contour" / "policy.toml").read_text(encoding="utf-8")
+
+        self.assertNotIn("draft =", text)
+
     def test_show_refuses_a_policy_with_errors(self) -> None:
         self.write("[foo]\nbar = 1\n")
         errors = io.StringIO()
