@@ -33,6 +33,7 @@ contour init --direct                    # allow commits on the trunk; side and 
 contour init --no-pr                     # forbid pull requests; trunk-only policy, no PR template
 contour init --only-policy               # write only .contour/policy.toml
 contour init --no-template --no-agents   # skip the PR template and the agent pointers
+contour init --stealth                   # only .contour/ files, ignored in this clone only
 PYTHONPATH=src python3 -m contour init --dry-run
 ```
 
@@ -40,7 +41,10 @@ PYTHONPATH=src python3 -m contour init --dry-run
 exists), the skill at `.agents/skills/contour/` and `.claude/skills/contour/`, the pull-request
 template and the `AGENTS.md`/`CLAUDE.md` blocks. `--no-pr` forbids pull requests, commits straight to
 the trunk, and leaves the template and the `[prs]`, `[merges]` and `[sync]` sections out. `--side long-lived` needs at least one `--long-lived`
-name; without it the command exits 2 and writes nothing.
+name; without it the command exits 2 and writes nothing. `--stealth` writes only `.contour/policy.toml`, `.contour/FORMATS.md` and a
+`.contour/.gitignore` containing `*`, so the folder ignores itself, and prints a reminder that the policy
+should mirror the project's conventions and that hiding files is not a substitute for its disclosure
+rules.
 
 ## One Step At A Time
 

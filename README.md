@@ -91,6 +91,7 @@ do different jobs:
 |---|---|
 | `contour` command | Python package |
 | Policy, the pull-request template and the skill copies in one repository | `contour init`, which needs the package |
+| Just the policy for a project you do not own, ignored by its own `.gitignore` | `contour init --stealth`, which needs the package |
 | Skill in every repository, without `init` | DeepSeek Harness plugin or Claude Code plugin |
 | Command everywhere and the skill everywhere | Package and one plugin |
 

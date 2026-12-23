@@ -792,6 +792,120 @@ class InitTest(unittest.TestCase):
         self.assertIn("## Changes", rendered)
 
 
+class StealthTest(unittest.TestCase):
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+        (self.root / ".git").mkdir()
+
+    def init(self, *extra: str) -> tuple[int, str]:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(["--root", str(self.root), "init", "--stealth", *extra])
+
+        return code, output.getvalue()
+
+    def test_stealth_writes_only_the_contour_directory(self) -> None:
+        code, _ = self.init()
+
+        self.assertEqual(code, 0)
+        files = sorted(
+            path.relative_to(self.root).as_posix()
+            for path in self.root.rglob("*")
+            if path.is_file() and ".git" not in path.parts
+        )
+
+        self.assertEqual(
+            files,
+            [".contour/.gitignore", ".contour/FORMATS.md", ".contour/policy.toml"],
+        )
+        self.assertFalse((self.root / "AGENTS.md").exists())
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        self.assertFalse((self.root / ".github").exists())
+        self.assertFalse((self.root / ".agents").exists())
+        self.assertFalse((self.root / ".claude").exists())
+
+    def test_stealth_hides_the_contour_directory_from_git(self) -> None:
+        self.init()
+        gitignore = (self.root / ".contour" / ".gitignore").read_text(encoding="utf-8")
+
+        self.assertEqual(gitignore, "*\n")
+
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+        status = subprocess.run(
+            ["git", "-C", str(self.root), "status", "--short"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(status.stdout.strip(), "")
+
+    def test_stealth_is_idempotent(self) -> None:
+        self.init()
+        code, output = self.init()
+
+        self.assertEqual(code, 0)
+        self.assertIn("already ignores everything", output)
+        gitignore = (self.root / ".contour" / ".gitignore").read_text(encoding="utf-8")
+
+        self.assertEqual(gitignore.count("*"), 1)
+
+    def test_stealth_dry_run_reports_the_gitignore(self) -> None:
+        code, output = self.init("--dry-run")
+
+        self.assertEqual(code, 0)
+        self.assertIn(".contour/policy.toml", output)
+        self.assertIn(".contour/.gitignore", output)
+        self.assertFalse((self.root / ".contour").exists())
+
+    def test_stealth_prints_the_disclosure_reminder(self) -> None:
+        code, output = self.init()
+
+        self.assertEqual(code, 0)
+        self.assertIn("never pushed", output)
+        self.assertIn("disclosure", output)
+
+    def test_stealth_skips_an_already_tracked_contour_directory(self) -> None:
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.email", "t@example.com"], check=True
+        )
+        subprocess.run(
+            ["git", "-C", str(self.root), "config", "user.name", "T"], check=True
+        )
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / "policy.toml").write_text("x\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", str(self.root), "add", ".contour/policy.toml"], check=True
+        )
+
+        code, output = self.init()
+
+        self.assertEqual(code, 0)
+        self.assertIn("NOT hidden", output)
+        self.assertIn("already tracked", output)
+        self.assertNotIn("is ignored by its own .gitignore", output)
+        self.assertFalse((self.root / ".contour" / ".gitignore").exists())
+
+    def test_stealth_keeps_an_existing_gitignore(self) -> None:
+        (self.root / ".contour").mkdir()
+        (self.root / ".contour" / ".gitignore").write_text("*.tmp\n", encoding="utf-8")
+
+        code, output = self.init()
+
+        self.assertEqual(code, 0)
+        self.assertIn("NOT hidden", output)
+        self.assertIn("existing .gitignore kept", output)
+        self.assertNotIn("is ignored by its own .gitignore", output)
+        self.assertEqual(
+            (self.root / ".contour" / ".gitignore").read_text(encoding="utf-8"),
+            "*.tmp\n",
+        )
+
+
 class UnbornHeadTest(unittest.TestCase):
     """A repository with no commit has nothing to check, not a traceback."""
 

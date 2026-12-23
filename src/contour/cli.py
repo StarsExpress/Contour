@@ -43,7 +43,7 @@ from .policy import (
     read_raw,
     validate,
 )
-from .scaffold import init
+from .scaffold import GITIGNORE_FILE, init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
 
 
@@ -111,6 +111,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scaffold.add_argument(
         "--only-policy", action="store_true", help="write only .contour/policy.toml"
+    )
+    scaffold.add_argument(
+        "--stealth",
+        action="store_true",
+        help="write only the .contour/ files and ignore them in this clone",
     )
     scaffold.add_argument(
         "--dry-run", action="store_true", help="report what would change without writing"
@@ -361,11 +366,12 @@ def cmd_init(args: argparse.Namespace) -> int:
         method=args.method,
         direct=args.direct,
         no_pr=args.no_pr,
+        stealth=args.stealth,
         force=args.force,
-        with_skill=not (args.no_skill or args.only_policy),
-        with_template=not (args.no_template or args.only_policy),
+        with_skill=not (args.no_skill or args.only_policy or args.stealth),
+        with_template=not (args.no_template or args.only_policy or args.stealth),
         with_formats=not args.only_policy,
-        with_agents=not (args.no_agents or args.only_policy),
+        with_agents=not (args.no_agents or args.only_policy or args.stealth),
         dry_run=args.dry_run,
     )
     for report in reports:
@@ -383,6 +389,37 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     if not args.dry_run:
         print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
+
+    if args.stealth:
+        hide = next(
+            (report for report in reports if report.path == root / GITIGNORE_FILE),
+            None,
+        )
+        hidden = hide is not None and (
+            hide.action in ("created", "would create")
+            or "already ignores everything" in hide.detail
+        )
+
+        if hidden and args.dry_run:
+            print(
+                "stealth: .contour/ would be ignored by its own .gitignore and is never pushed"
+            )
+
+        elif hidden:
+            print("stealth: .contour/ is ignored by its own .gitignore and is never pushed")
+
+        else:
+            reason = hide.detail if hide is not None else "no hide report"
+            print(f"stealth: .contour/ is NOT hidden: {reason}")
+            print(
+                "stealth: add a `*` line to .contour/.gitignore, or untrack the "
+                "folder; nothing was pushed"
+            )
+
+        print(
+            "mirror the project's own conventions in the policy, and follow "
+            "its disclosure rules for AI help"
+        )
 
     return 0
 

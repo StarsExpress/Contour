@@ -16,6 +16,7 @@ SKILL_DIR = Path(".agents") / "skills" / "contour"
 CLAUDE_SKILL_DIR = Path(".claude") / "skills" / "contour"
 PR_TEMPLATE = Path(".github") / "pull_request_template.md"
 FORMATS_FILE = Path(".contour") / "FORMATS.md"
+GITIGNORE_FILE = Path(".contour") / ".gitignore"
 AGENTS_FILE = Path("AGENTS.md")
 AGENTS_BEGIN = "<!-- contour:begin -->"
 AGENTS_END = "<!-- contour:end -->"
@@ -459,6 +460,7 @@ def init(
     direct: bool = False,
     force: bool = False,
     no_pr: bool = False,
+    stealth: bool = False,
     with_skill: bool = True,
     with_template: bool = True,
     with_formats: bool = True,
@@ -500,6 +502,11 @@ def init(
 
     if direct:
         policy["commits"]["allow_direct_to_default"] = True
+
+    if stealth:
+        with_skill = False
+        with_template = False
+        with_agents = False
 
     up_to_date = requires_up_to_date(root, policy["branch"]["default"])
 
@@ -559,7 +566,45 @@ def init(
             )
         )
 
+    if stealth:
+        reports.append(_hide_contour(root, dry_run=dry_run))
+
     return reports
+
+
+def _hide_contour(root: Path, *, dry_run: bool) -> Report:
+    """Ignore .contour/ with its own .gitignore, leaving the clone's .git alone."""
+    gitignore = root / GITIGNORE_FILE
+
+    tracked = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--cached", ".contour/"],
+        capture_output=True,
+        text=True,
+    )
+
+    if tracked.returncode == 0 and tracked.stdout.strip():
+        return Report(
+            "skipped", gitignore, ".contour/ is already tracked; the ignore rule has no effect"
+        )
+
+    if gitignore.is_file():
+        existing = gitignore.read_text(encoding="utf-8")
+
+        if any(line.strip() == "*" for line in existing.splitlines()):
+            return Report("skipped", gitignore, "already ignores everything")
+
+        return Report(
+            "skipped",
+            gitignore,
+            "existing .gitignore kept; it does not ignore everything",
+        )
+
+    if dry_run:
+        return Report("would create", gitignore, "ignores .contour/ in this clone")
+
+    gitignore.parent.mkdir(parents=True, exist_ok=True)
+    gitignore.write_text("*\n", encoding="utf-8")
+    return Report("created", gitignore, "ignores .contour/ in this clone")
 
 
 def _block_report(path: Path, block: str, begin: str, *, dry_run: bool) -> Report:

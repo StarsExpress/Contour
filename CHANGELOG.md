@@ -7,6 +7,8 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Added
 
+- `contour init --stealth`: write only `.contour/` files and ignore the folder with its own `.gitignore`, for projects you do not own.
+
 - `prs.draft`: `require` opens a pull request as a draft, `forbid` opens it ready; the agent never marks a draft ready. Skill-only, because the checker cannot see host state.
 
 - A `/contour-init` Claude Code command and a skill fallback that copies `references/scaffold/` — the same policy, formats and pull-request template `init` writes — when the CLI is absent.
