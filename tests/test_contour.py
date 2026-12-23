@@ -865,7 +865,7 @@ class StealthTest(unittest.TestCase):
         code, output = self.init()
 
         self.assertEqual(code, 0)
-        self.assertIn("never pushed", output)
+        self.assertIn("stays untracked", output)
         self.assertIn("disclosure", output)
 
     def test_stealth_skips_an_already_tracked_contour_directory(self) -> None:
