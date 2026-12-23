@@ -3,26 +3,32 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-23
 
 ### Added
 
-- `contour init --stealth`: write only `.contour/` files and ignore the folder with its own `.gitignore`, for projects you do not own.
-
+- `contour init --stealth`: write only `.contour/policy.toml`, `.contour/FORMATS.md` and a `.contour/.gitignore` containing `*`, so a project you do not own never tracks Contour; the closing line says `NOT hidden` when the folder is already tracked or an existing `.gitignore` is partial.
 - `prs.draft`: `require` opens a pull request as a draft, `forbid` opens it ready; the agent never marks a draft ready. Skill-only, because the checker cannot see host state.
-
+- `merges.agent_coauthor`: the same trailer rule for a merge or squash landing message.
 - A `/contour-init` Claude Code command and a skill fallback that copies `references/scaffold/` — the same policy, formats and pull-request template `init` writes — when the CLI is absent.
-
 - `contour init --no-pr` (and `--side none`): forbid pull requests, commit straight to the trunk, skip the pull-request template and omit the inert `[prs]`, `[merges]` and `[sync]` sections.
-
-- `add_period` accepts `。` as well as `.`, and the scaffold applies the paragraph rule to every language and to the squash landing body.
 - `contour init` writes a starting `.contour/FORMATS.md` from the policy; an existing file is kept. It carries commit, merge (or squash) and pull-request examples in the policy's language, plus branch names, and follows `add_period` and the scope rules.
-- `merges.agent_coauthor`, the same trailer rule for a merge or squash landing message.
+- `add_period` accepts `。` as well as `.`, and the scaffold applies the paragraph rule to every language and to the squash landing body.
+- `--json` reports a `notes` count.
 
 ### Changed
 
-- `agent_coauthor = "allow"` with an empty `commits.agents` is a `note`, not a warning, so it never fails `--strict`; `--json` reports the count under `notes`.
+- `agent_coauthor = "allow"` with an empty `commits.agents` is a `note`, not a warning, so it never fails `--strict`.
 - A fresh `init` is clean under `check` and `--strict`: the generated policy omits the neutral agent keys and the sections that cannot take effect.
+- `init` names an existing `AGENTS.md` or `CLAUDE.md` it appends to, and lists every updated file.
+- The README leads with governance: a subtitle, a lifecycle table, a pull-request example, the five public repositories using Contour, and a three-step quickstart.
+- The DeepSeek Harness install is a no-clone `git+...#<tag>&path:/plugin` install; the plugin descriptions share the coverage sentence.
+- CI re-checks the pull-request text when its body is edited.
+
+### Fixed
+
+- The stealth closing line no longer claims a folder is hidden when it is already tracked or its `.gitignore` does not cover it.
+- The formats scaffold applies the paragraph period in every language and in the squash body.
 
 ## [1.1.0] - 2026-12-21
 

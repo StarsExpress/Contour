@@ -402,11 +402,11 @@ def cmd_init(args: argparse.Namespace) -> int:
 
         if hidden and args.dry_run:
             print(
-                "stealth: .contour/ would be ignored by its own .gitignore and is never pushed"
+                "stealth: .contour/ would be ignored by its own .gitignore and stay untracked"
             )
 
         elif hidden:
-            print("stealth: .contour/ is ignored by its own .gitignore and is never pushed")
+            print("stealth: .contour/ is ignored by its own .gitignore and stays untracked")
 
         else:
             reason = hide.detail if hide is not None else "no hide report"

@@ -1,6 +1,6 @@
 {
   "name": "@contour/dsh-plugin-contour",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "One file to govern a repository's version control without a gate: commits, pull requests, merges and branches. Read by agents, checked by CI.",
   "type": "module",

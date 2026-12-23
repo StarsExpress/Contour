@@ -15,7 +15,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.2.0-blue" alt="Version 1.2.0"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -23,6 +23,8 @@
 > *Contour, little by little, shapes a figure.*  
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
+
+**New in 1.2.0:** [stealth mode](#stealth-mode-a-repository-you-do-not-own), for repositories you do not own.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -39,9 +41,6 @@ Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
 installation. Pull-request and merge procedures use `gh` and assume GitHub; branch, commit and
 sync checks work in any clone.
-
-Contour states these decisions where agents read them, and `contour check` reports where a branch, a
-commit or the policy departs from them. It never blocks an agent.
 
 > [!NOTE]
 > **Three readers, one file.** A human before opening a pull request, `contour check` in CI and the
@@ -75,33 +74,58 @@ error: prs.agent_coauthor: missing a "Co-authored-by:" line for one of the liste
 2 error(s), 0 warning(s)
 ```
 
-## Quickstart
+## Stealth mode: a repository you do not own
 
-1. Install a plugin from [Install](#install); no clone is needed.
-2. Tell the agent: "set up Contour in this repository". It asks before writing, then copies the shared
-   `.contour/policy.toml`, `.contour/FORMATS.md` and the pull-request template.
-3. Edit the policy with the agent; `contour check --strict` from the package reports what still departs.
+Follow a project's conventions without adding a tracked file to it. From your clone:
+
+```console
+$ contour init --stealth
+$ git status --porcelain
+$
+```
+
+```text
+.contour/
+├── .gitignore     # "*": the folder ignores itself.
+├── policy.toml    # The project's conventions, as you describe them.
+└── FORMATS.md     # Worked examples.
+```
+
+No pull-request template, no skill copy, no `AGENTS.md` or `CLAUDE.md` block, and nothing under `.git/`.
+
+1. **Install a plugin** ([Install](#install)). Stealth writes no pointer into the repository, so the
+   globally installed skill is what tells your agent to read the policy.
+2. **Match the project.** The starting policy holds Contour's defaults, not theirs. Ask your agent:
+   "Edit `.contour/policy.toml` to match this project's `CONTRIBUTING.md`, pull-request template and
+   recent history."
+3. **Check your own work** with `contour check --current`. Their CI never sees your policy.
+
+> [!IMPORTANT]
+> Stealth keeps Contour's files out of the project. It does not replace the project's disclosure rules
+> for AI help. Follow them.
+
+| Good to know | |
+|---|---|
+| New clone or `git worktree` | Starts without `.contour/`: run `init --stealth` again, or copy the folder |
+| `git clean -x` | Deletes `.contour/`, your edits included |
+| `git add -f` | Still stages the files |
+| Project already tracks `.contour/` | Nothing can be hidden; the command says `NOT hidden` |
+| `.contour/.gitignore` already exists | It is kept; if it does not contain `*`, the command says `NOT hidden` |
 
 ## Install
 
-Three installs are supported, and nothing else. The package, the two plugins and `contour init`
-do different jobs:
+Three installs are supported, and nothing else. The package is the CLI and the checker; the plugins
+register the skill globally. A plugin writes nothing into a repository: the policy, `.contour/FORMATS.md`
+and the pull-request template come from `contour init`, or from the skill's fallback, which copies the
+shared scaffold after the user agrees.
 
-| You want | Use |
-|---|---|
-| `contour` command | Python package |
-| Policy, the pull-request template and the skill copies in one repository | `contour init`, which needs the package |
-| Just the policy for a project you do not own, ignored by its own `.gitignore` | `contour init --stealth`, which needs the package |
-| Skill in every repository, without `init` | DeepSeek Harness plugin or Claude Code plugin |
-| Command everywhere and the skill everywhere | Package and one plugin |
-
-**As a Python package** — pinned to a tag, so rules change only when you decide. Either `uv` or `pip` works:
+**As a Python package** — pinned to a tag, so rules change only when you decide:
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.2.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.2.0"
 ```
 
 > [!WARNING]
@@ -111,15 +135,14 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.1.0"
 
 ```text
 # Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.1.0&path:/plugin"
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.2.0&path:/plugin"
 
 # Pin a commit (cannot move):
 dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
 ```
 
 Replace the tag or the full commit hash with the release you want. pnpm reads the `plugin/` subdirectory
-from its own store, so `git` must be on `PATH`, but no clone or `cd` is needed and nothing is written
-into the repository you are working in.
+from its own store, so `git` must be on `PATH`, but no clone or `cd` is needed.
 
 **As a Claude Code plugin** — the same skill, through the marketplace manifest at the repository root.
 Type these inside Claude Code, not in a shell:
@@ -129,10 +152,9 @@ Type these inside Claude Code, not in a shell:
 /plugin install contour@contour
 ```
 
-> [!IMPORTANT]
-> A plugin registers the skill and writes nothing into a repository. The policy, `.contour/FORMATS.md`
-> and the pull-request template come from `contour init` in the package, or from the skill's fallback,
-> which copies the shared scaffold after the user agrees.
+After installing a plugin, tell your agent "set up Contour in this repository": it asks before writing,
+copies the shared `.contour/policy.toml`, `.contour/FORMATS.md` and pull-request template, then you edit
+the policy together and `contour check --strict` reports what still departs.
 
 ## Use
 
@@ -142,33 +164,20 @@ From a repository root:
 contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
 contour init --no-pr              # No pull requests: commit straight to the trunk.
 contour init --only-policy        # Policy only, for a repository that keeps its own files.
+contour init --stealth            # Only .contour/, ignored by its own .gitignore; for projects you don't own.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
-
 contour check --current           # Current branch and HEAD commit.
 contour check --new               # Commits this branch has that the default branch lacks.
-# Every commit in the range, oldest first.
-contour check --commit origin/main..HEAD --strict
-
+contour check --commit origin/main..HEAD --strict   # Every commit in the range, oldest first.
 contour check --sync              # Long-lived branches can fast-forward to the trunk.
-contour check --message draft.txt --as commit   # A message with no commit yet.
+contour check --message draft.txt --as commit       # A message with no commit yet.
 contour show --json               # Effective policy, defaults resolved.
 contour hook install              # Opt in: check the message before a commit exists.
 ```
 
-In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base
-is missing and the command exits 2.
-
-The command prints one line per finding, then a summary:
-
-```text
-error: commit.subject: 78 characters exceeds subject_max 72
-
-1 error(s), 0 warning(s)
-```
-
-For a range, every finding starts with the short hash of the commit it belongs to
-(`a1b2c3d: error: ...`), and a `checked N commit(s)` line follows the findings.
+In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base is
+missing and the command exits 2.
 
 | Exit code | Meaning |
 |---|---|
@@ -192,20 +201,8 @@ Two switches in `[commits]` decide which paths may put a change on the trunk:
 | `true` | `false` | Direct commits only: a trunk-only repository |
 | `false` | `false` | Neither, which `contour check` rejects as an error|
 
-```toml
-# Commit straight to main and never open a pull request for it.
-[branch]
-side = "none"
-
-[commits]
-allow_direct_to_default = true
-allow_pr_to_default = false
-```
-
-`contour init --direct` only flips `allow_direct_to_default`; the side and pull-request settings stay
-as given. Under `merges.method = "squash"` with a long-lived branch, `sync.after_merge = "reset"`
-points the branch at the trunk after the squash, because a squash makes a fast-forward impossible;
-`contour init --method squash --side long-lived ...` writes it for you. Run `contour check --current` on the trunk to confirm the policy agrees with where you are.
+`contour init --direct` flips only `allow_direct_to_default`; the side and pull-request settings stay
+as given.
 
 ### In CI
 
@@ -229,143 +226,57 @@ so the branch cannot relax the rule it is judged by:
     PR_BODY: ${{ github.event.pull_request.body }}
 ```
 
-If the base commit has no `.contour/policy.toml` yet, `--policy-ref` uses the working tree's policy
-for that one adoption pull request, with a warning, so the pull request that adds the policy is judged
-by it. When neither side has a policy it uses the built-in defaults; from the second pull request the
-base is the authority.
-
-`fetch-depth: 0` is what makes the base commit readable; the title and body go through `env`, never
-pasted into a `run:` line, because a pull request title is attacker-controlled text. From a source
-checkout, prefix each command with `PYTHONPATH=src`. `.github/workflows/ci.yml` runs this recipe on
-every pull request.
+`--policy-ref "$BASE_SHA"` reads the policy from the base commit, and the title and body arrive through
+`env` rather than a `run:` line because a pull-request title is attacker-controlled text. On the pull
+request that first adds the policy, the base has none, so `--policy-ref` judges by the working tree's
+copy and warns.
 
 ### Where an agent works
 
-`work.mode` chooses the surface:
-
-- **`in-repo`** (default) — the agent edits tracked files. Git sees every write.
-- **`detached`** — `contour work start` unpacks the base commit into `work.dir` with no `.git`;
-  `contour work apply --confirm` copies it back, skipping any file the human changed since the base.
-  `contour work status` is the review surface, and `contour work discard` throws the copy away.
-  `contour work start` keeps `work.dir` out of `git status` through the clone's `.git/info/exclude`,
-  and it clears the directory only when it is empty or already carries Contour's marker.
+`work.mode` is `in-repo` (default, every write is tracked) or `detached`, where `contour work start`
+unpacks the base commit into `work.dir`, `contour work apply --confirm` copies it back, and `contour
+work discard` throws the copy away.
 
 ### Keeping an archive
 
-`archive.enabled = true` asks for a plain copy of `branch.default` in `archive.dir`, refreshed on the
-events named by `archive.events` (`commit`, `pr_open`, `pr_merge`). `contour archive sync` clears the
-directory and writes the branch over it; `contour archive status` compares the copy with the branch and
-exits 1 on drift. A sync refuses to clear a filesystem root, a home directory or a parent of one, or a
-directory that contains the repository, anything inside `.git`, and any directory that is not empty
-unless Contour wrote its `.contour-managed` marker there. Point `archive.dir` at a directory of its own.
+`archive.enabled = true` mirrors `branch.default` into `archive.dir`. **`contour archive sync` clears
+the directory and writes the branch over it**, so point `archive.dir` at a directory of its own.
 
 ## Configure
 
-Settings live in `.contour/policy.toml` at the repository root. Every key is optional; `contour show`
-prints the merged result, and `contour check` reports what is invalid — an unknown key is an error, not
-a silent default.
+Settings live in `.contour/policy.toml` at the repository root. Every key is optional, an unknown key is
+an error, and `contour show` prints the merged result. The keys a repository sets most often:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `branch.default` | `main` | The trunk branch name. Repositories name this differently; never assume it. |
-| `branch.side` | `short-lived` | One branch per change, deleted after merge; `long-lived` for branches that persist; `none` for a trunk-only repository. |
-| `branch.temporary` | `allow` | `allow` or `forbid` a branch outside `long_lived` when `side = long-lived`. |
-| `branch.snapshots` | `[]` | Branches kept as records; commits, pull requests and a pull-request base are refused, and one is never deleted. |
-| `branch.remote` | `origin` | The remote the sync check compares against. |
-| `branch.long_lived` | `[]` | The long-lived branches agents work on (`["dev"]`). Required with `side = "long-lived"`. |
-| `commits.format` | `conventional` | `<type>(<scope>): <summary>`, or `free` for length only. |
-| `commits.body_required` | `["why", "verification"]` | Sections the body must contain; extra sections are allowed. |
-| `commits.agent_coauthor` | `allow` | `allow` (only listed emails), `require` (one of them) or `forbid` (none); `commits.agents` lists the agent emails. |
-| `prs.agent_coauthor` | `allow` | The same rule for the pull-request body, independent of the commit rule. |
-| `merges.agent_coauthor` | `allow` | The same rule for the merge or squash landing message; sync merges are exempt. |
-| `merges.coauthors` | `allow` | `allow`, `require` or `forbid` co-author lines in a squash landing message. |
-| `commits.scope` | `allow` | `allow`, `require` or `forbid`; whether a conventional subject carries `(scope)`. |
-| `prs.scope` | `allow` | The same three-way rule for the pull-request title, independent of the commit rule. |
-| `prs.align` | `require` | Whether `check --current` requires the branch to contain `<remote>/<default>`. |
-| `prs.draft` | `allow` | `require` opens the pull request as a draft, `forbid` opens it ready; the agent never marks it ready. |
-| `add_period.commit_subject` | `"allow"` | `allow`, `forbid` or `require`; the same table covers `merge_subject`, `title`, `pr_paragraph`, `pr_quote` and `pr_bullet`. |
-| `commits.allow_direct_to_default` | `false` | Whether commits may land on the trunk without a side branch. |
-| `commits.allow_pr_to_default` | `true` | Whether pull requests may target the trunk; at least one of the two must be true. |
-| `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template; any lowercase label works. |
-| `merges.method` / `merges.where` | `merge` / `github` | How a change lands, and where. |
-| `merges.message_subject` | `Merge branch '{source}' into {target}` (squash: `{title}`) | Landing subject; `{source}`, `{target}`, `{pr_number}`, `{title}`. |
+| `branch.default` | `main` | The trunk branch name; never assume it. |
+| `branch.side` | `short-lived` | `short-lived` (one branch per change), `long-lived`, or `none` (trunk-only). |
+| `branch.long_lived` | `[]` | The long-lived branches agents work on; required with `side = "long-lived"`. |
+| `commits.agent_coauthor` | `allow` | `allow` (only listed emails), `require` (one of them) or `forbid` (none); `commits.agents` lists the emails. |
+| `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
+| `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `sync.after_merge` | `"fast-forward"` | After a merge, fast-forward the long-lived branch to the trunk's new head. |
-| `work.mode` | `in-repo` | `in-repo`, or `detached` with `work.dir`. |
-| `archive.enabled` | `false` | Mirror the trunk into `archive.dir`. |
 
-`contour init --side long-lived --long-lived dev` writes a policy with a long-lived branch; without
-`--long-lived` it exits 2 and writes nothing. `contour init --direct` only sets
-`allow_direct_to_default = true` and leaves the side and pull-request settings alone. `merges.message_subject` accepts `{pr_number}`, so
-`Merge PR #{pr_number} into {target}.` is a valid template as well as the branch form.
-
-A literal brace in `merges.message_subject` is written `{{` or `}}`; a single unmatched brace is an
-error. The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
-defaults as a copyable file ship as `references/policy.toml`.
+The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
+defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
+--side long-lived --long-lived dev`, `contour init --method squash`, `contour init --direct`.
 
 ## The skill
 
-1. `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/` (with a block in
-`AGENTS.md` and `CLAUDE.md`).
-2. The skill tells an agent to read this repository's `.contour/policy.toml` before the first commit.
-3. The starting `.contour/FORMATS.md` which `init` writes — that file holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from another repository or an earlier session.
+`contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/`, plus a marked block in
+`AGENTS.md` and `CLAUDE.md` (`--no-agents` skips both; an existing file keeps its text and gets the
+block appended). The skill tells an agent to read `.contour/policy.toml` before the first commit, then
+the repository's `.contour/FORMATS.md`, which holds its own worked examples and wins over the shipped
+ones.
 
-An existing `AGENTS.md` or `CLAUDE.md` keeps its text; `init` only appends a marked block between
-`<!-- contour:begin -->` and `<!-- contour:end -->`, and its report names every existing file it changed
-(`--no-agents` skips both).
-
-> [!IMPORTANT]
-> **Why a skill and not a hook: different questions answered.**
-> - A hook:
->   - Says whether the last attempt was right.
->   - It therefore runs after the fact.
->   - Sees the command an agent already assembled, **and has to infer the message from it.**
->
-> - A skill:
->   - States the rules and how to follow them.
->   - It is therefore read before the agent acts.
->   - Rules are present while the commit subject, the pull-request title and body, or the merge
->     message is being written: **decisions happen here.**
->
-> Git hands a hook the message through `commit-msg` when it writes a commit, a local merge included;
-> a pull-request title and body have no such channel, and reading them out of `gh` arguments is the
-> fragile part.
->
-> **So Contour's product is a skill, and the hook stays a supplement:** it catches what the skill
-> can't reach — an agent that forgot, or a context that was compacted — and hook speaks only when it can
-> judge reliably. `contour hook install` is that supplement, and it is opt-in.
-
-The two rules agents get wrong most often:
-
-- **`long-lived`** means work on a branch named in `branch.long_lived` (the one the user names, when
-  several are listed); do not invent another long-lived branch. A branch following `branch.naming` is
-  opened only when the user asks for a temporary one.
-- **`agent_may_merge = "on_request"`** means stop at the ready pull request. Merge only the pull request
-  the user names and explicitly asks for; never merge a different one, never merge unasked.
+Contour's product is a skill, not a hook: a hook runs after the fact and has to infer the message from
+the command it sees, while a skill states the rules before the agent acts. `contour hook install` is
+the opt-in supplement for the commit a skill cannot reach.
 
 ## Development
 
-```bash
-python3 scripts/check.py          # Everything CI runs.
-python3 scripts/check.py --fast   # What the mid-turn hook runs.
-```
-
-How this repository is organized, the commands worth running, and the rules a change must not break
-live in [`runbook/`](runbook/README.md); `AGENTS.md` is the entry point.
-
-## Layout
-
-| Path | What it is |
-|---|---|
-| `src/contour/` | Product: policy model, checks, scaffold, workspace, archive, CLI |
-| `skills/contour/` | Canonical skill text; three generated copies mirror it |
-| `plugin/` | DeepSeek Harness bundle that registers the skill globally |
-| `assets/` | The vector logo and its PNG fallback; the plugin icon is under `.claude-plugin/` |
-| `.claude-plugin/` | Claude Code plugin and marketplace manifests |
-| `commands/` | Claude Code slash commands, such as `/contour-init` |
-| `runbook/` | How this repository works, read on demand |
-| `tools/gate/` | This repository's own PostToolUse loop and Stop gate; never ships |
-| `tests/` | Unit suite, one page per script in `runbook/tests/` |
+Contributors: how this repository is organized and what to run live in [`runbook/`](runbook/README.md),
+entered through `AGENTS.md`; `python3 scripts/check.py --fast` is the mid-turn check.
 
 ## Design notes
 
