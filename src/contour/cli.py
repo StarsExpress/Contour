@@ -113,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--only-policy", action="store_true", help="write only .contour/policy.toml"
     )
     scaffold.add_argument(
+        "--stealth",
+        action="store_true",
+        help="write only the .contour/ files and ignore them in this clone",
+    )
+    scaffold.add_argument(
         "--dry-run", action="store_true", help="report what would change without writing"
     )
 
@@ -361,11 +366,12 @@ def cmd_init(args: argparse.Namespace) -> int:
         method=args.method,
         direct=args.direct,
         no_pr=args.no_pr,
+        stealth=args.stealth,
         force=args.force,
-        with_skill=not (args.no_skill or args.only_policy),
-        with_template=not (args.no_template or args.only_policy),
+        with_skill=not (args.no_skill or args.only_policy or args.stealth),
+        with_template=not (args.no_template or args.only_policy or args.stealth),
         with_formats=not args.only_policy,
-        with_agents=not (args.no_agents or args.only_policy),
+        with_agents=not (args.no_agents or args.only_policy or args.stealth),
         dry_run=args.dry_run,
     )
     for report in reports:
@@ -383,6 +389,12 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     if not args.dry_run:
         print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
+        if args.stealth:
+            print("stealth: .contour/ is ignored by its own .gitignore and is never pushed")
+            print(
+                "mirror the project's own conventions in the policy, and follow "
+                "its disclosure rules for AI help"
+            )
 
     return 0
 
