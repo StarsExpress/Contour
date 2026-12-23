@@ -2,7 +2,7 @@
   "name": "contour",
   "displayName": "Contour",
   "version": "1.1.0",
-  "description": "One file for how a repository does version control — commits, pull requests, merges and branches — read by agents, checked by CI.",
+  "description": "One file to govern a repository's version control without a gate: commits, pull requests, merges and branches. Read by agents, checked by CI.",
   "author": {
     "name": "StarsExpress"
   },
