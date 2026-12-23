@@ -885,7 +885,9 @@ class StealthTest(unittest.TestCase):
         code, output = self.init()
 
         self.assertEqual(code, 0)
+        self.assertIn("NOT hidden", output)
         self.assertIn("already tracked", output)
+        self.assertNotIn("is ignored by its own .gitignore", output)
         self.assertFalse((self.root / ".contour" / ".gitignore").exists())
 
     def test_stealth_keeps_an_existing_gitignore(self) -> None:
@@ -895,7 +897,9 @@ class StealthTest(unittest.TestCase):
         code, output = self.init()
 
         self.assertEqual(code, 0)
+        self.assertIn("NOT hidden", output)
         self.assertIn("existing .gitignore kept", output)
+        self.assertNotIn("is ignored by its own .gitignore", output)
         self.assertEqual(
             (self.root / ".contour" / ".gitignore").read_text(encoding="utf-8"),
             "*.tmp\n",

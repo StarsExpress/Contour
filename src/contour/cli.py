@@ -43,7 +43,7 @@ from .policy import (
     read_raw,
     validate,
 )
-from .scaffold import init
+from .scaffold import GITIGNORE_FILE, init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
 
 
@@ -389,12 +389,37 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     if not args.dry_run:
         print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
-        if args.stealth:
-            print("stealth: .contour/ is ignored by its own .gitignore and is never pushed")
+
+    if args.stealth:
+        hide = next(
+            (report for report in reports if report.path == root / GITIGNORE_FILE),
+            None,
+        )
+        hidden = hide is not None and (
+            hide.action in ("created", "would create")
+            or "already ignores everything" in hide.detail
+        )
+
+        if hidden and args.dry_run:
             print(
-                "mirror the project's own conventions in the policy, and follow "
-                "its disclosure rules for AI help"
+                "stealth: .contour/ would be ignored by its own .gitignore and is never pushed"
             )
+
+        elif hidden:
+            print("stealth: .contour/ is ignored by its own .gitignore and is never pushed")
+
+        else:
+            reason = hide.detail if hide is not None else "no hide report"
+            print(f"stealth: .contour/ is NOT hidden: {reason}")
+            print(
+                "stealth: add a `*` line to .contour/.gitignore, or untrack the "
+                "folder; nothing was pushed"
+            )
+
+        print(
+            "mirror the project's own conventions in the policy, and follow "
+            "its disclosure rules for AI help"
+        )
 
     return 0
 

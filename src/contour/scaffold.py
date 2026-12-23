@@ -593,7 +593,11 @@ def _hide_contour(root: Path, *, dry_run: bool) -> Report:
         if any(line.strip() == "*" for line in existing.splitlines()):
             return Report("skipped", gitignore, "already ignores everything")
 
-        return Report("skipped", gitignore, "existing .gitignore kept")
+        return Report(
+            "skipped",
+            gitignore,
+            "existing .gitignore kept; it does not ignore everything",
+        )
 
     if dry_run:
         return Report("would create", gitignore, "ignores .contour/ in this clone")
