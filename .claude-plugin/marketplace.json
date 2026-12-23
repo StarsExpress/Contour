@@ -7,8 +7,8 @@
     {
       "name": "contour",
       "source": "./",
-      "description": "A repository's version-control policy, as a file and a skill."
+      "description": "One file for how a repository does version control — commits, pull requests, merges and branches — read by agents, checked by CI."
     }
   ],
-  "description": "Contour: how a repository wants version control done."
+  "description": "One file for how a repository does version control — commits, pull requests, merges and branches."
 }

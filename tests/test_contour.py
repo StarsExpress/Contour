@@ -3173,6 +3173,15 @@ class SyncStateTest(unittest.TestCase):
 class PolicyTemplateTest(unittest.TestCase):
     """The shipped template is generated from the defaults, so it cannot drift."""
 
+    def test_the_readme_lifecycle_table_names_every_policy_section(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        sections = [
+            name for name, value in policy.DEFAULTS.items() if isinstance(value, dict)
+        ]
+        missing = [name for name in sections if f"[{name}]" not in readme]
+
+        self.assertEqual(missing, [])
+
     def test_the_shipped_template_matches_the_defaults(self) -> None:
         path = ROOT / "skills" / "contour" / "references" / "policy.toml"
         self.assertEqual(

@@ -5,7 +5,9 @@
   </picture>
 </p>
 
-<h1 align="center">Contour: Version Control Guide</h1>
+<h1 align="center">Contour: Version Control Governance</h1>
+
+<p align="center"><em>One file for how a repository does version control — commits, pull requests, merges and branches — read by agents, checked by CI.</em></p>
 
 <p align="center">
   <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
@@ -22,61 +24,63 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-Decide your project's version control styles:
+Every stage of a change lives in the same `.contour/policy.toml`:
 
-1. Side branches: what happens to them after a pull request merges.
-   - Short-lived — agents delete them.
-   - Long-lived — agents sync them to the target branch's HEAD.
+| Stage of a change | Policy section | Declares | Checked by |
+|---|---|---|---|
+| Branch | `[branch]` | Trunk name, short- or long-lived work, naming, snapshots, temporary branches | `check --branch`, `check --current` |
+| Commit | `[commits]`, `[add_period]` | Format, scope, required body, language, the agent signature | `check --commit`, `check --new`, `check --current` |
+| Pull request | `[prs]` | Base, title, body sections, alignment, draft or ready, the agent signature | `check --message --as pr` |
+| Merge | `[merges]` | Method, where, the landing message, who may land, squash co-authors | `check --message --as merge` |
+| Sync | `[sync]` | Catch-up after a merge, branches left alone on purpose | `check --sync` |
+| Workspace & archive | `[work]`, `[archive]` | Detached edits before review, record branches | `contour work status`, `contour archive status` |
 
-2. Summary & description: how to write commits and pull requests.
-
-3. Merge habit: merge commit, squash & merge, or rebase.
-
-4. Co-authors & trailers: whether a squash credits its authors, and whether an agent signs its work.
-
-The policy and the skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
+Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
-installation.
+installation. Pull-request and merge procedures use `gh` and assume GitHub; branch, commit and
+sync checks work in any clone.
 
 Contour states these decisions where agents read them, and `contour check` reports where a branch, a
 commit or the policy departs from them. It never blocks an agent.
 
 > [!NOTE]
-> **The need for Contour**
->
-> A linter can check a message. It can't say what this repository calls its trunk, whether work happens
-> on one branch per change or on a shared branch, which sections a pull request must carry, or whether
-> an agent may press Merge. Contour states these in one file and validates them:
->
-> | Question | Where the answer lives |
-> |---|---|
-> | What is the trunk called? | `branch.default` |
-> | One branch per change, or a shared one? | `branch.side`, `branch.long_lived` |
-> | What must a commit body contain? | `commits.body_required` |
-> | Which sections must a pull request carry? | `prs.body_sections` |
-> | How does a change land, and may an agent land it? | `merges.method`, `merges.where`, `merges.agent_may_merge` |
-> | Must the side branch catch up after a merge? | `sync.after_merge` |
->
-> The policy is TOML, every key is optional, and a missing key takes a documented default. The same
-> file is read by a human before opening a pull request, by `contour check` in CI, and by the `contour`
-> skill before an agent's first commit — so the three cannot disagree.
+> **Three readers, one file.** A human before opening a pull request, `contour check` in CI and the
+> `contour` skill before an agent's first commit read the same TOML, so they cannot disagree. A linter
+> checks a message; it cannot say what this repository calls its trunk, which sections a pull request
+> must carry, how a merge lands, or whether an agent may press Merge.
+
+Contour is used in [Primer](https://github.com/StarsExpress/Primer),
+[Blusher](https://github.com/StarsExpress/Blusher), [Eyeliner](https://github.com/StarsExpress/Eyeliner),
+[LinesShines](https://github.com/StarsExpress/LinesShines) and
+[Faraway's Way](https://github.com/StarsExpress/Faraway-s-Way) — every combination of short- or
+long-lived branches with merge or squash.
 
 A policy, and what `check` says about it:
 
 ```toml
-[branch]
-default = "main"
-side = "long-lived"
-long_lived = ["dev"]
-naming = "{type}/{slug}"
+[commits]
+agents = ["noreply@deepseek.com"]
+agent_coauthor = "require"
+
+[prs]
+agent_coauthor = "require"
+body_sections = ["why", "what", "verification", "risk"]
 ```
 
 ```text
-$ contour check --branch "Feature/Thing"
-error: branch: 'Feature/Thing' does not follow branch.naming '{type}/{slug}' (type one of feat, fix, refactor, chore, docs, test, perf, build, ci; e.g. 'feat/contour-check')
+$ contour check --message pr.md --as pr
+error: prs.body: missing required section "risk"
+error: prs.agent_coauthor: missing a "Co-authored-by:" line for one of the listed agents
 
-1 error(s), 0 warning(s)
+2 error(s), 0 warning(s)
 ```
+
+## Quickstart
+
+1. Install a plugin from [Install](#install); no clone is needed.
+2. Tell the agent: "set up Contour in this repository". It asks before writing, then copies the shared
+   `.contour/policy.toml`, `.contour/FORMATS.md` and the pull-request template.
+3. Edit the policy with the agent; `contour check --strict` from the package reports what still departs.
 
 ## Install
 
