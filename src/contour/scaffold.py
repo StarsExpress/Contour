@@ -570,7 +570,10 @@ def _block_report(path: Path, block: str, begin: str, *, dry_run: bool) -> Repor
         return Report("skipped", path, "Contour block already present")
 
     separator = "" if not existing or existing.endswith("\n\n") else "\n\n"
-    return _write(path, existing + separator + block, force=True, dry_run=dry_run)
+    detail = "existing file, Contour block appended" if existing else ""
+    return _write(
+        path, existing + separator + block, force=True, dry_run=dry_run, detail=detail
+    )
 
 
 def _write(path: Path, text: str, *, force: bool, dry_run: bool, detail: str = "") -> Report:

@@ -310,6 +310,10 @@ defaults as a copyable file ship as `references/policy.toml`.
 holds the repository's own worked examples and wins over the shipped ones. Nothing is carried over from
 another repository or an earlier session.
 
+An existing `AGENTS.md` or `CLAUDE.md` keeps its text; `init` only appends a marked block between
+`<!-- contour:begin -->` and `<!-- contour:end -->`, and its report names every existing file it changed
+(`--no-agents` skips both).
+
 > [!IMPORTANT]
 > **Why a skill and not a hook: different questions answered.**
 > - A hook:

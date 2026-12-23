@@ -545,6 +545,37 @@ class InitTest(unittest.TestCase):
             claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
             self.assertEqual(claude.count(scaffold.CLAUDE_BEGIN), 1)
 
+    def test_init_names_an_existing_file_it_appends(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            (root / "AGENTS.md").write_text("# ours\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("# ours\n", encoding="utf-8")
+
+            reports = scaffold.init(root)
+            agents = next(report for report in reports if report.path.name == "AGENTS.md")
+            claude = next(report for report in reports if report.path.name == "CLAUDE.md")
+
+            self.assertEqual(agents.action, "updated")
+            self.assertIn("existing file, Contour block appended", agents.detail)
+            self.assertEqual(claude.action, "updated")
+            self.assertIn("existing file, Contour block appended", claude.detail)
+            self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8").count("# ours"), 1)
+            self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8").count("# ours"), 1)
+
+    def test_init_reports_updated_files_in_the_closing_line(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            (root / "AGENTS.md").write_text("# ours\n", encoding="utf-8")
+            output = io.StringIO()
+
+            with contextlib.redirect_stdout(output):
+                code = cli.main(["--root", str(root), "init"])
+
+            self.assertEqual(code, 0)
+            self.assertIn("updated 1 existing file(s): AGENTS.md", output.getvalue())
+
     def test_init_only_policy_writes_nothing_else(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

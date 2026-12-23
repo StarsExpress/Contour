@@ -373,6 +373,14 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     created = sum(1 for report in reports if report.action in ("created", "would create"))
     print(f"\n{created} file(s) created under {root}")
+    updated = [
+        report.path.relative_to(root).as_posix()
+        for report in reports
+        if report.action in ("updated", "would update")
+    ]
+    if updated:
+        print(f"updated {len(updated)} existing file(s): " + ", ".join(updated))
+
     if not args.dry_run:
         print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
 
