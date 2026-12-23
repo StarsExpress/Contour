@@ -74,6 +74,7 @@ DEFAULTS: dict[str, Any] = {
         "scope": "allow",
         "align": "require",
         "agent_coauthor": "allow",
+        "draft": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
     "merges": {
@@ -669,6 +670,11 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
 
     if prs.get("align") not in ("off", "require"):
         found.append(Violation("error", "prs.align", 'must be "off" or "require"'))
+
+    if prs.get("draft") not in ("allow", "require", "forbid"):
+        found.append(
+            Violation("error", "prs.draft", 'must be "allow", "require" or "forbid"')
+        )
 
     if prs.get("scope") not in ("allow", "require", "forbid"):
         found.append(

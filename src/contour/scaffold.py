@@ -129,6 +129,9 @@ def render_policy(policy: dict[str, Any]) -> str:
             if key == "agent_coauthor" and value == "allow":
                 continue
 
+            if key == "draft" and value == "allow":
+                continue
+
             if name == "commits" and key == "agents":
                 if not value:
                     continue
