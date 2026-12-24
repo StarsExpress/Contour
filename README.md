@@ -256,6 +256,8 @@ an error, and `contour show` prints the merged result. The keys a repository set
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
 | `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
+| `prs.single_attempted_address_max_steps` | `5` | Most fix-and-push steps in one attempt at addressing a review. |
+| `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses them. |
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init

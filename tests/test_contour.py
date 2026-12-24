@@ -1966,6 +1966,59 @@ class PolicyValidationTest(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 self.assertNotIn("prs.draft", output)
 
+    def test_prs_agent_may_address_review_accepts_each_value(self) -> None:
+        for value in ("never", "on_request", "always"):
+            with self.subTest(value=value):
+                self.write(f'[prs]\nagent_may_address_review = "{value}"\n')
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("prs.agent_may_address_review", output)
+
+    def test_the_review_step_limit_accepts_a_positive_integer(self) -> None:
+        for value in ("1", "5", "20"):
+            with self.subTest(value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("single_attempted_address_max_steps", output)
+
+    def test_zero_or_a_negative_review_step_limit_is_an_error(self) -> None:
+        for value in ("0", "-2"):
+            with self.subTest(value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 2)
+                self.assertIn("single_attempted_address_max_steps", output)
+
+    def test_a_string_or_boolean_review_step_limit_is_an_error(self) -> None:
+        for value in ('"5"', "true"):
+            with self.subTest(value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 2)
+                self.assertIn("single_attempted_address_max_steps", output)
+
+    def test_the_default_review_step_limit_is_five(self) -> None:
+        loaded = policy.deep_merge(policy.DEFAULTS, {"prs": {}})
+
+        self.assertEqual(loaded["prs"]["single_attempted_address_max_steps"], 5)
+
+    def test_an_unknown_review_value_is_an_error(self) -> None:
+        self.write('[prs]\nagent_may_address_review = "sometimes"\n')
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("prs.agent_may_address_review", output)
+
+    def test_a_missing_review_value_means_on_request(self) -> None:
+        loaded = policy.deep_merge(policy.DEFAULTS, {"prs": {}})
+
+        self.assertEqual(loaded["prs"]["agent_may_address_review"], "on_request")
+
     def test_an_unknown_draft_value_is_an_error(self) -> None:
         self.write('[prs]\ndraft = "someday"\n')
         code, output, _ = self.run_check()
