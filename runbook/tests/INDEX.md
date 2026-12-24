@@ -8,5 +8,7 @@ One page per test script. A new script needs its page here and a row in the tabl
 | If you are about to... | Read |
 |---|---|
 | Change the policy model, a branch or commit check, the scaffold, the CLI or the detached workspace | [TEST_CONTOUR.md](TEST_CONTOUR.md) |
+| Change the hook, plugin, skill copies, bundle or the basic exit-code contract | [TEST_SURFACES.md](TEST_SURFACES.md) |
+| Add a shared test helper | [SUPPORT.md](SUPPORT.md) |
 | Change the gate hook, its decision, its state or its JSON | [TEST_GATE.md](TEST_GATE.md) |
 | Change the runbook's shape, this table or the test-to-page rule | [TEST_RUNBOOK.md](TEST_RUNBOOK.md) |
