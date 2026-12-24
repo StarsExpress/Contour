@@ -34,7 +34,7 @@ QUOTE_LINE = re.compile(r"^\s*>\s?(.*)$")
 LABEL_SEPARATOR = re.compile(r"[ _-]+")
 COAUTHOR_LINE = re.compile(r"^Co-authored-by:\s*(.+?)\s*$", re.IGNORECASE)
 PERIOD_ENDINGS = (".", "。")
-TITLE_SUFFIX = re.compile(r" \(#\d+\)$")
+TITLE_SUFFIX = re.compile(r" \(#\d{1,6}\)$")
 HEADING_HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*$")
 LABEL_HEAD = re.compile(r"^\s*(?P<name>[A-Za-z][A-Za-z0-9 _-]*?)\s*[:：]\s*(?P<rest>.*)$")
 SECTION_LABEL = re.compile(
@@ -414,9 +414,9 @@ def is_sync_merge(subject: str, policy: dict[str, Any]) -> bool:
 
 
 def check_commit(
-    message: str, policy: dict[str, Any], *, is_merge: bool = False
+    message: str, policy: dict[str, Any], *, is_merge: bool = False, landed: bool = False
 ) -> list[Violation]:
-    """Validate one commit message; the caller says whether it is a merge."""
+    """Validate one commit message; the caller says whether it is a merge and has landed."""
     lines = message.strip("\n").splitlines()
 
     if not lines or not lines[0].strip():
@@ -427,12 +427,17 @@ def check_commit(
     commits = policy["commits"]
     found: list[Violation] = []
 
-    if len(subject) > commits["subject_max"]:
+    measured = subject
+
+    if landed and policy["merges"]["method"] == "squash":
+        measured = TITLE_SUFFIX.sub("", subject)
+
+    if not is_merge and len(measured) > commits["subject_max"]:
         found.append(
             Violation(
                 "error",
                 "commit.subject",
-                f"{len(subject)} characters exceeds subject_max {commits['subject_max']}",
+                f"{len(measured)} characters exceeds subject_max {commits['subject_max']}",
             )
         )
 
@@ -451,7 +456,9 @@ def check_commit(
             )
         )
 
-    found.extend(_check_language(subject, body, commits["language"]))
+    if not is_merge:
+        found.extend(_check_language(subject, body, commits["language"]))
+
     return found
 
 
@@ -789,6 +796,41 @@ def _reference(root: Path, name: str, remote: str = "origin") -> str | None:
     return None
 
 
+def default_refs(root: Path, policy: dict[str, Any]) -> list[str]:
+    """The default branch's refs that can show a squash landed; none under other methods."""
+    if policy["merges"]["method"] != "squash":
+        return []
+
+    branch = policy["branch"]
+    default = branch["default"]
+    found: list[str] = []
+
+    for candidate in (f"{branch.get('remote', 'origin')}/{default}", default):
+        try:
+            git(root, "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}")
+
+        except RuntimeError:
+            continue
+
+        found.append(candidate)
+
+    return found
+
+
+def on_default(root: Path, rev: str, references: list[str]) -> bool:
+    """Whether any of *references* already contains *rev*, so the commit has landed."""
+    for reference in references:
+        try:
+            git(root, "merge-base", "--is-ancestor", rev, reference)
+
+        except RuntimeError:
+            continue
+
+        return True
+
+    return False
+
+
 def _same_tree(root: Path, left: str, right: str) -> bool:
     """Whether two revisions hold the same content, whatever their history."""
     result = subprocess.run(
@@ -954,14 +996,29 @@ def check_merge_message(
     merges = policy["merges"]
     method = merges["method"]
 
-    if method == "rebase":
-        return []
-
     lines = message.strip("\n").splitlines()
     subject = lines[0].strip() if lines else ""
     body = "\n".join(lines[1:]).strip()
-    pattern = merge_pattern(policy)
+
+    commits = policy["commits"]
     found: list[Violation] = []
+    measured = TITLE_SUFFIX.sub("", subject) if method == "squash" else subject
+
+    if len(measured) > commits["subject_max"]:
+        found.append(
+            Violation(
+                "error",
+                "commit.subject",
+                f"{len(measured)} characters exceeds subject_max {commits['subject_max']}",
+            )
+        )
+
+    found.extend(_check_language(subject, body, commits["language"]))
+
+    if method == "rebase":
+        return found
+
+    pattern = merge_pattern(policy)
 
     if not sync:
         match = pattern.match(subject)

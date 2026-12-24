@@ -3,6 +3,17 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
+## [Unreleased]
+
+### Fixed
+
+- `check --message --as merge` applies `subject_max` and `commits.language` to merge and squash landings, and a rebase policy's merge commits keep both checks; a squash's ` (#<n>)` does not count toward the limit, in `--as merge` or once the commit is on the default branch.
+
+### Changed
+
+- Under `agent_may_address_review = "always"`, a bot comment is trusted only with a REST `user.login` of `github-actions[bot]` and a `<!-- claude-review -->` body, and a person's write access is read from the collaborators endpoint; the rest are reported and awaited.
+- A new review does not reset `prs.single_attempted_address_max_steps`.
+
 ## [1.3.0] - 2026-12-24
 
 ### Added

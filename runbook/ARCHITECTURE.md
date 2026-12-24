@@ -82,7 +82,8 @@ each policy section; a merge subject defaults per method (`merge` the branch tem
 `rebase` none), and a squash body is the pull-request body. With `sync.after_merge = "fast-forward"`, `contour check --sync` also compares every
 long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
-never rewrites history.
+never rewrites history. Under `squash`, a commit the local or remote-tracking
+default branch already contains has landed, and its trailing ` (#<n>)` does not count toward `subject_max`.
 
 ## The Two Places an Agent Can Work
 
