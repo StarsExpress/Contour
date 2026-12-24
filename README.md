@@ -15,7 +15,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.2.0-blue" alt="Version 1.2.0"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.3.0-blue" alt="Version 1.3.0"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -24,7 +24,7 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-**New in 1.2.0:** [stealth mode](#stealth-mode-a-repository-you-do-not-own), for repositories you do not own.
+**New in 1.3.0:** two [policy keys](#configure) that decide whether an agent addresses review findings and how many fix-and-push steps one attempt may take.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -123,9 +123,9 @@ shared scaffold after the user agrees.
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.2.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.2.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.0"
 ```
 
 > [!WARNING]
@@ -135,7 +135,7 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.2.0"
 
 ```text
 # Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.2.0&path:/plugin"
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.3.0&path:/plugin"
 
 # Pin a commit (cannot move):
 dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"

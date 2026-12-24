@@ -3,12 +3,16 @@
 All notable changes to Contour are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/), and versions follow semver.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-24
 
 ### Added
 
 - `prs.agent_may_address_review` (`never`/`on_request`/`always`; default `on_request`): whether an agent addresses review findings or reports them and stops.
 - `prs.single_attempted_address_max_steps` (default `5`): the most fix-and-push steps in one attempt at addressing a review.
+
+### Changed
+
+- The generated policy and the shipped templates include both keys; use a v1.3.0 or later CLI with a scaffold from this release.
 
 ## [1.2.0] - 2026-12-23
 
