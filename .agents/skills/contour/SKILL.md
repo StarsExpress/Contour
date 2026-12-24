@@ -99,7 +99,7 @@ How a change lands, by method and place:
 | `squash` | `gh pr merge <n> --squash --subject "<subject>" --body "<body>"` | `git merge --squash <source>` then `git commit -m "<subject>" -m "<body>"` |
 | `rebase` | `gh pr merge <n> --rebase` | `git rebase <target>` |
 
-The CLI flags keep the landing message under policy control; the web button uses GitHub's own wording, which no file in this repository can govern. When the message matters, use the CLI. Under `rebase` there is no landing message to write, and each replayed commit is judged by the `commits` rules.
+The CLI flags keep the landing message under policy control. GitHub's button and `gh pr merge` without `--subject` use GitHub's own wording by default; to control the message, use `gh pr merge --subject --body`. `check --message --as merge` does not check the subject length. Under `rebase` there is no landing message to write, and each replayed commit is judged by the `commits` rules.
 
 - `branch.side = "short-lived"` — delete the branch once merged (`gh pr merge --delete-branch`, or `git branch -d`), and remove any worktree created for it. Never delete a branch listed in `branch.snapshots`, even when it matches the short-lived pattern; it is a record.
 - `sync.after_merge = "fast-forward"` (the default) — as soon as the merge lands, fast-forward the long-lived branch to the default branch's new HEAD: `git switch <long-lived>`, `git merge --ff-only <remote>/<default>`, `git push <remote> <long-lived>`. Never use a merge commit or a force push here; if `--ff-only` refuses, stop and report the divergence instead of resolving it yourself. `contour check --sync` reports a branch that still lags the default branch, so run it after the push. With `"none"`, leaving the branch behind is allowed.
