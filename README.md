@@ -7,7 +7,7 @@
 
 <h1 align="center">Contour: Version Control Governance</h1>
 
-<p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges and branches. Read by agents, checked by CI.</em></p>
+<p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges, branches, and code review reactions. Read by agents, checked by CI.</em></p>
 
 <p align="center">
   <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
@@ -36,6 +36,7 @@ Every stage of a change lives in the same `.contour/policy.toml`:
 | Merge | `[merges]` | Method, where, the landing message, who may land, squash co-authors | `check --message --as merge` |
 | Sync | `[sync]` | Catch-up after a merge, branches left alone on purpose | `check --sync` |
 | Workspace & archive | `[work]`, `[archive]` | Detached edits before review, record branches | `contour work status`, `contour archive status` |
+| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one attempt may take | `contour show` (advisory; not gated) |
 
 Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
@@ -200,6 +201,10 @@ Two switches in `[commits]` decide which paths may put a change on the trunk:
 | `true` | `true` | Both direct commits and pull requests |
 | `true` | `false` | Direct commits only: a trunk-only repository |
 | `false` | `false` | Neither, which `contour check` rejects as an error|
+
+GitHub's button and `gh pr merge` without `--subject` use GitHub's own wording by default; to control
+the message, use `gh pr merge --subject --body`. `check --message --as merge` does not check the subject
+length.
 
 `contour init --direct` flips only `allow_direct_to_default`; the side and pull-request settings stay
 as given.
