@@ -32,6 +32,8 @@ title = "commit_subject"
 scope = "forbid"
 align = "require"
 agent_coauthor = "require"
+agent_may_address_review = "on_request"
+single_attempted_address_max_steps = 5
 body_sections = ["summary", "changes", "verification", "caveats"]
 
 # How a change lands, and whether an agent may land it.
