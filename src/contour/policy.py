@@ -74,6 +74,8 @@ DEFAULTS: dict[str, Any] = {
         "scope": "allow",
         "align": "require",
         "agent_coauthor": "allow",
+        "agent_may_address_review": "on_request",
+        "single_attempted_address_max_steps": 5,
         "draft": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
@@ -670,6 +672,25 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
 
     if prs.get("align") not in ("off", "require"):
         found.append(Violation("error", "prs.align", 'must be "off" or "require"'))
+
+    steps = prs.get("single_attempted_address_max_steps")
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps < 1:
+        found.append(
+            Violation(
+                "error",
+                "prs.single_attempted_address_max_steps",
+                "must be an integer of at least 1",
+            )
+        )
+
+    if prs.get("agent_may_address_review") not in ("never", "on_request", "always"):
+        found.append(
+            Violation(
+                "error",
+                "prs.agent_may_address_review",
+                'must be "never", "on_request" or "always"',
+            )
+        )
 
     if prs.get("draft") not in ("allow", "require", "forbid"):
         found.append(

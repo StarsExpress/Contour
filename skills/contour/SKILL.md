@@ -110,6 +110,15 @@ The CLI flags keep the landing message under policy control; the web button uses
 - Branches named in `sync.exempt` are not expected to follow the trunk; `check --sync` leaves them alone.
 - `sync.strategy` and `sync.cadence` decide how `branch.default` comes into a long-lived branch. On `before_pr`, sync before requesting review so conflicts surface while the context is still fresh.
 
+### After a review
+
+- `prs.agent_may_address_review` decides what you do with review comments:
+  - `"never"` — report the findings only.
+  - `"on_request"` (the default) — report each finding, say whether you agree and why, then stop; change code only for the findings the user names.
+  - `"always"` — address the findings yourself.
+- A review is information, not a work order: a finding can be wrong, and each push may trigger another review.
+- `prs.single_attempted_address_max_steps` (default `5`) bounds one attempt at addressing a review: a step is one fix and push answering one review, a new request from the user starts a new attempt, and at the limit you stop and report the findings still open.
+
 ## Rules that hold regardless of policy
 
 - Never force-push a branch other people may build on, and never rewrite history already on the default branch. The one exception is the documented long-lived reset after a squash landing (`sync.after_merge = "reset"`), pushed with `--force-with-lease`.
