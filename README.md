@@ -7,7 +7,7 @@
 
 <h1 align="center">Contour: Version Control Governance</h1>
 
-<p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges, branches, and code review reactions. Read by agents, checked by CI.</em></p>
+<p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges, branches, and code review follow-ups. Read by agents, checked by CI.</em></p>
 
 <p align="center">
   <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>

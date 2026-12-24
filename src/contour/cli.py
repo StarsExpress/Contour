@@ -22,12 +22,14 @@ from .checks import (
     align_state,
     commit_message,
     current_branch,
+    default_refs,
     has_head,
     git,
     is_shallow,
     is_sync_merge,
     merge_commit,
     new_range,
+    on_default,
     range_authors,
     range_commits,
     sync_state,
@@ -566,15 +568,22 @@ def _revision_findings(
         if ".." in rev:
             entries = range_commits(root, rev)
             found: list[Violation] = []
+            references = default_refs(root, policy)
 
             for short, message, merged in entries:
-                hits = check_commit(message, policy, is_merge=merged)
+                landed = on_default(root, short, references)
+                hits = check_commit(message, policy, is_merge=merged, landed=landed)
                 found.extend(replace(item, commit=short) for item in hits)
 
             return found, None, len(entries)
 
         message = commit_message(root, rev)
-        found = check_commit(message, policy, is_merge=merge_commit(root, rev))
+        found = check_commit(
+            message,
+            policy,
+            is_merge=merge_commit(root, rev),
+            landed=on_default(root, rev, default_refs(root, policy)),
+        )
 
         return found, None, 1
 

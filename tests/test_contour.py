@@ -376,6 +376,104 @@ class CommitTest(unittest.TestCase):
         message = "Merge PR #42 into main.\n\nWhat: x.\nWhy now: y.\n"
         self.assertEqual(checks.check_merge_message(message, with_pr), [])
 
+    def test_a_merge_subject_over_the_limit_is_reported(self) -> None:
+        message = "Merge branch '" + "x" * 80 + "' into main"
+        found = checks.check_merge_message(message, self.policy)
+
+        self.assertTrue(any(item.key == "commit.subject" for item in found))
+
+    def test_a_merge_subject_over_the_limit_is_not_reported_twice(self) -> None:
+        message = "Merge branch '" + "x" * 80 + "' into main"
+        found = checks.check_commit(message, self.policy, is_merge=True)
+
+        self.assertEqual(
+            len([item for item in found if item.key == "commit.subject"]), 1
+        )
+
+    def test_a_merge_message_applies_the_language_rule(self) -> None:
+        message = "Merge 分支 into main"
+        found = checks.check_merge_message(message, self.policy)
+
+        self.assertTrue(any(item.key == "commit.language" for item in found))
+
+    def test_a_rebase_merge_commit_keeps_the_length_and_language_checks(self) -> None:
+        rebase = policy.deep_merge(
+            policy.DEFAULTS, {"merges": {"method": "rebase", "message_subject": ""}}
+        )
+        long = "Merge branch '" + "x" * 80 + "' into main"
+
+        self.assertTrue(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_commit(long, rebase, is_merge=True)
+            )
+        )
+        self.assertTrue(
+            any(
+                item.key == "commit.language"
+                for item in checks.check_commit("Merge 分支 into main", rebase, is_merge=True)
+            )
+        )
+
+    def test_a_squash_suffix_does_not_count_toward_the_length(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "commits": {"subject_max": 20, "body_required": []},
+                "prs": {"body_sections": []},
+            },
+        )
+        ok = "feat: " + "a" * 13 + ". (#12)"
+        over = "feat: " + "a" * 14 + ". (#12)"
+
+        self.assertFalse(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_merge_message(ok, squash)
+            )
+        )
+        self.assertFalse(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_commit(ok, squash, landed=True)
+            )
+        )
+        self.assertTrue(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_merge_message(over, squash)
+            )
+        )
+        self.assertTrue(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_commit(over, squash, landed=True)
+            )
+        )
+
+    def test_a_squash_suffix_counts_before_the_commit_lands(self) -> None:
+        squash = policy.deep_merge(
+            policy.DEFAULTS,
+            {"merges": {"method": "squash"}, "commits": {"subject_max": 20}},
+        )
+        subject = "feat: " + "a" * 13 + ". (#12)"
+
+        self.assertTrue(
+            any(item.key == "commit.subject" for item in checks.check_commit(subject, squash))
+        )
+
+    def test_a_squash_suffix_has_a_bounded_length(self) -> None:
+        squash = policy.deep_merge(policy.DEFAULTS, {"merges": {"method": "squash"}})
+        subject = "feat: a (#" + "1" * 80 + ")"
+
+        self.assertTrue(
+            any(
+                item.key == "commit.subject"
+                for item in checks.check_commit(subject, squash, landed=True)
+            )
+        )
+
     def test_a_merge_subject_rejects_an_unknown_placeholder(self) -> None:
         broken = policy.deep_merge(
             policy.DEFAULTS, {"merges": {"message_subject": "Merge {pr} into {target}"}}
@@ -2136,6 +2234,41 @@ def make_git_repo(directory: Path, *, mode: str = "detached") -> Path:
     policy_file.parent.mkdir(parents=True, exist_ok=True)
     policy_file.write_text(f'[work]\nmode = "{mode}"\ndir = ".contour/work"\n', encoding="utf-8")
     return directory
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class SquashLandingCliTest(unittest.TestCase):
+    """The suffix is exempt only for a commit the default branch contains."""
+
+    def test_only_a_landed_commit_is_exempt(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = make_git_repo(Path(temporary))
+            (root / ".contour" / "policy.toml").write_text(
+                '[merges]\nmethod = "squash"\nmessage_subject = "{title}"\n'
+                "[commits]\nsubject_max = 20\nbody_required = []\n",
+                encoding="utf-8",
+            )
+            message = "feat: " + "a" * 13 + ". (#12)"
+
+            def run(*args: str) -> None:
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+            def judge() -> int:
+                command = [sys.executable, "-m", "contour", "check", "--commit", "HEAD"]
+                environment = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+
+                return subprocess.run(
+                    command, cwd=root, env=environment, capture_output=True, check=False
+                ).returncode
+
+            run("switch", "-q", "-c", "feat/x")
+            run("commit", "-q", "--allow-empty", "-m", message)
+            self.assertEqual(judge(), 1)
+
+            run("switch", "-q", "main")
+            run("update-ref", "refs/remotes/origin/main", "HEAD")
+            run("merge", "-q", "--ff-only", "feat/x")
+            self.assertEqual(judge(), 0)
 
 
 @unittest.skipUnless(shutil.which("git"), "git is not installed")
