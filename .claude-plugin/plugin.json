@@ -1,7 +1,7 @@
 {
   "name": "contour",
   "displayName": "Contour",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "One file to govern a repository's version control without a gate: commits, pull requests, merges and branches. Read by agents, checked by CI.",
   "author": {
     "name": "StarsExpress"

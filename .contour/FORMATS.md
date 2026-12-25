@@ -14,22 +14,36 @@ differently depending on who wrote it.
 
 Verification: python3 scripts/check.py -> all checks passed; contour check ->
 no violations.
+
+Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 ```
 
-A subject may end in a period, and the summary may read as past tense; this repository's policy does
+A subject ends in a period, and the summary may read as past tense; this repository's policy does
 not require the imperative mood. `Why` explains the problem, not the patch. `Verification` names the
-command and its outcome.
+command and its outcome. An agent's commit, pull request and merge message end with its
+`Co-authored-by:` line.
 
 ## Merge commit
 
 ```
-Merge PR #42 into main.
+Merged PR #42 into main.
 
 What: lands the runbook, the gate and the policy model.
+
+Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 ```
 
 `merges.method = "merge"` and the subject follows `merges.message_subject` exactly: `{pr_number}` is the pull request's number, not the branch's, and the period is part of the template.
 `What` is the only required section here; add `Why now` only when the timing needs explaining.
+
+## Sync merge
+
+```
+Merge branch 'main' into dev.
+```
+
+A sync merge subject ends with a period too, which git's default does not: pass it yourself with
+`git merge -m "Merge branch 'main' into dev." origin/main`.
 
 ## Pull request
 
@@ -50,6 +64,8 @@ differently depending on who wrote it.
 
 ### Caveats
 The date check accepts an invalid day such as 31 April, which is left for a later change.
+
+Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 ```
 
 The first line is the title and everything after it is the body. The headings are this repository's

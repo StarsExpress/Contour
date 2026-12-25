@@ -13,7 +13,7 @@ One page per test script. A new script needs its page here and a row in the tabl
 | Change the pull-request text, `check --message` arguments or an `--as` draft | [TEST_LANDING.md](TEST_LANDING.md) |
 | Change `contour init`, `--stealth`, the policy, pull-request and formats files it writes, or the old `.contour/formats.md` name warning | [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md) |
 | Change `contour work` or `contour archive` | [TEST_WORKSPACE.md](TEST_WORKSPACE.md) |
-| Change the hook, plugin, skill copies, bundle or the basic exit-code contract | [TEST_SURFACES.md](TEST_SURFACES.md) |
+| Change the hook, plugin, skill copies, the skill version line, the notice `check` prints, bundle or the basic exit-code contract | [TEST_SURFACES.md](TEST_SURFACES.md) |
 | Add a shared test helper | [SUPPORT.md](SUPPORT.md) |
 | Change the gate hook, its decision, its state or its JSON | [TEST_GATE.md](TEST_GATE.md) |
 | Change the runbook's shape, this table or the test-to-page rule | [TEST_RUNBOOK.md](TEST_RUNBOOK.md) |

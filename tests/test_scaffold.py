@@ -108,6 +108,55 @@ class InitTest(unittest.TestCase):
 
             self.assertEqual(files, [".contour/policy.toml"])
 
+    def test_init_only_skill_refreshes_the_copies_and_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            scaffold.init(root, with_template=False, with_formats=False, with_agents=False)
+
+            def snapshot() -> dict[str, str]:
+                return {
+                    path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+                    for path in root.rglob("*")
+                    if path.is_file()
+                }
+
+            policy_file = root / ".contour" / "policy.toml"
+            with policy_file.open("a", encoding="utf-8") as handle:
+                handle.write("# mine\n")
+
+            expected = snapshot()
+            (root / ".agents/skills/contour/SKILL.md").write_text("stale\n", encoding="utf-8")
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = cli.main(["--root", str(root), "init", "--only-skill", "--force"])
+
+            self.assertEqual(code, 0)
+            self.assertEqual(snapshot(), expected)
+
+    def test_init_only_skill_rejects_a_contradicting_flag(self) -> None:
+        flags = (
+            ["--only-policy"],
+            ["--no-skill"],
+            ["--stealth"],
+            ["--default-branch", "trunk"],
+            ["--side", "none"],
+            ["--long-lived", "dev"],
+            ["--method", "squash"],
+            ["--direct"],
+            ["--no-pr"],
+        )
+        for flag in flags:
+            with self.subTest(flag=flag), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / ".git").mkdir()
+
+                with contextlib.redirect_stderr(io.StringIO()):
+                    code = cli.main(["--root", str(root), "init", "--only-skill", *flag])
+
+                self.assertEqual(code, 2)
+                self.assertEqual([path.name for path in root.iterdir()], [".git"])
+
     def test_init_no_pr_writes_a_trunk_only_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
