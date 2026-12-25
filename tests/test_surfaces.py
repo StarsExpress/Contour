@@ -134,3 +134,7 @@ class CliExitCodeTest(unittest.TestCase):
                 code = cli.main(["--root", str(root), "check", "--branch", "main"])
 
         self.assertEqual(code, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
