@@ -14,11 +14,8 @@ The generated examples are here too: every shipped example passes its own check,
 follows `merges.method`, a full-width period satisfies `add_period`, a trunk-only policy gets no pull
 request or branch block, and the old `.contour/formats.md` name warns while the new one is silent.
 
-Some cases in `tests/test_contour.py` still call `scaffold.init` or `scaffold.render_policy` — inside
-`DefaultPolicyTest`, `PolicyValidationTest`, `DefaultsImmutabilityTest` and `PolicyTemplateTest` — and
-stay there for a later split. Some of them judge scaffold output directly: `test_render_round_trips`,
-`test_a_neutral_draft_is_omitted_from_init` and `test_the_shipped_template_matches_the_defaults`. The
-policy rules themselves live in [TEST_CONTOUR.md](TEST_CONTOUR.md).
+Some cases in `tests/test_policy.py` also call `scaffold.init` or `scaffold.render_policy`. They and the
+policy rules themselves live in [TEST_POLICY.md](TEST_POLICY.md).
 
 A test that needs a repository builds one in a temporary directory and removes it afterwards; nothing
 here reads this checkout's own history.
