@@ -66,6 +66,12 @@ flowchart TD
 - **Warnings are not errors.** `--strict` promotes them, and that is the documented tightening step.
 - **Exit codes are the contract**: 0 clean, 1 violations, 2 cannot run, 3 a write that needs
   `--confirm`. A 2 or a 3 is never reported as clean.
+- **`check` names the skill version it expects, on stderr.** One line at the start of every run, in
+  every mode, `--json` and the commit-msg hook included. It is a notice, not a finding: the exit code,
+  the `--strict` result, the counts and every stdout byte are what they were. The skill carries
+  `Contour skill version` under its title, and an agent that sees a newer number stops and asks for
+  the skill to be updated, because an installed skill cannot learn a new rule but it does run the
+  check.
 
 `checks.py` is where the policy meets Git: a branch name against `branch.naming` and its types, a
 commit message against `commits.format`, language and body sections, and a range of history against
@@ -115,6 +121,11 @@ The worked examples have a repository-level override: `.contour/FORMATS.md`, whe
 instead of `references/FORMATS.md`; a repository that predates the rename keeps `.contour/formats.md`,
 which the skill still reads and `contour check` warns about. It is the only skill-adjacent file that is not a generated copy —
 it states *this* repository's shapes, while the shipped reference stays generic.
+
+A repository that carries its own copies refreshes them with `contour init --only-skill --force`, which
+rewrites whichever of `.agents/skills/contour/` and `.claude/skills/contour/` exist and touches nothing
+else. This applies with a plugin installed too, because a repository copy can take precedence over the
+bundled skill; a plugin-only or stealth checkout has no copy and only moves its pin.
 
 ## The Check Pipeline
 

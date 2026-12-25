@@ -461,6 +461,8 @@ def init(
     force: bool = False,
     no_pr: bool = False,
     stealth: bool = False,
+    with_policy: bool = True,
+    only_existing_skills: bool = False,
     with_skill: bool = True,
     with_template: bool = True,
     with_formats: bool = True,
@@ -508,29 +510,33 @@ def init(
         with_template = False
         with_agents = False
 
-    up_to_date = requires_up_to_date(root, policy["branch"]["default"])
+    up_to_date = requires_up_to_date(root, policy["branch"]["default"]) if with_policy else None
 
     if up_to_date is not None:
         policy["prs"]["align"] = "require" if up_to_date else "off"
 
     reports: list[Report] = []
-    policy_file = policy_path(root)
-    reports.append(
-        _write(
-            policy_file,
-            render_policy(policy),
-            force=force,
-            dry_run=dry_run,
-            detail="edit this file; it is the authority",
+    if with_policy:
+        reports.append(
+            _write(
+                policy_path(root),
+                render_policy(policy),
+                force=force,
+                dry_run=dry_run,
+                detail="edit this file; it is the authority",
+            )
         )
-    )
 
     if with_skill:
+        skill_dirs = [
+            path
+            for path in (SKILL_DIR, CLAUDE_SKILL_DIR)
+            if not only_existing_skills or (root / path).is_dir()
+        ]
+
         for relative, text in _skill_documents():
-            reports.append(_write(root / SKILL_DIR / relative, text, force=force, dry_run=dry_run))
-            reports.append(
-                _write(root / CLAUDE_SKILL_DIR / relative, text, force=force, dry_run=dry_run)
-            )
+            for path in skill_dirs:
+                reports.append(_write(root / path / relative, text, force=force, dry_run=dry_run))
 
     if with_template:
         reports.append(

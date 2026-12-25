@@ -45,7 +45,7 @@ from .policy import (
     read_raw,
     validate,
 )
-from .scaffold import GITIGNORE_FILE, init
+from .scaffold import CLAUDE_SKILL_DIR, GITIGNORE_FILE, SKILL_DIR, init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
 
 
@@ -113,6 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scaffold.add_argument(
         "--only-policy", action="store_true", help="write only .contour/policy.toml"
+    )
+
+    scaffold.add_argument(
+        "--only-skill",
+        action="store_true",
+        help="with --force, refresh only the skill copies the repository already has",
     )
     scaffold.add_argument(
         "--stealth",
@@ -360,6 +366,45 @@ def cmd_init(args: argparse.Namespace) -> int:
         )
         return 2
 
+    if args.only_skill and (args.only_policy or args.no_skill or args.stealth):
+        print(
+            "contour: --only-skill cannot be combined with --only-policy, --no-skill or --stealth",
+            file=sys.stderr,
+        )
+        return 2
+
+    shapes_policy = (
+        args.default_branch,
+        args.side,
+        args.long_lived,
+        args.method,
+        args.direct,
+        args.no_pr,
+    )
+    if args.only_skill and any(shapes_policy):
+        print(
+            "contour: --only-skill writes no policy; drop --default-branch, --side, "
+            "--long-lived, --method, --direct and --no-pr",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.only_skill and not args.force:
+        print(
+            "contour: --only-skill needs --force, so a copy never mixes two versions",
+            file=sys.stderr,
+        )
+        return 2
+
+    skill_dirs = (SKILL_DIR, CLAUDE_SKILL_DIR)
+    if args.only_skill and not any((root / path).is_dir() for path in skill_dirs):
+        print(
+            "contour: --only-skill found no repository skill copy to refresh; "
+            "a plugin install is updated through its pin",
+            file=sys.stderr,
+        )
+        return 2
+
     reports = init(
         root,
         default_branch=args.default_branch,
@@ -371,9 +416,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         stealth=args.stealth,
         force=args.force,
         with_skill=not (args.no_skill or args.only_policy or args.stealth),
-        with_template=not (args.no_template or args.only_policy or args.stealth),
-        with_formats=not args.only_policy,
-        with_agents=not (args.no_agents or args.only_policy or args.stealth),
+        with_policy=not args.only_skill,
+        only_existing_skills=args.only_skill,
+        with_template=not (args.no_template or args.only_policy or args.only_skill or args.stealth),
+        with_formats=not (args.only_policy or args.only_skill),
+        with_agents=not (args.no_agents or args.only_policy or args.only_skill or args.stealth),
         dry_run=args.dry_run,
     )
     for report in reports:
@@ -389,7 +436,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     if updated:
         print(f"updated {len(updated)} existing file(s): " + ", ".join(updated))
 
-    if not args.dry_run:
+    if not (args.dry_run or args.only_skill):
         print("next: edit .contour/policy.toml and .contour/FORMATS.md, then run `contour check`")
 
     if args.stealth:
@@ -621,7 +668,23 @@ def cmd_hook(args: argparse.Namespace) -> int:
     return 2
 
 
+def skill_version_notice() -> str:
+    """The one line a parsed check names, so a stale skill pin stops being silent.
+
+    The CLI cannot see which skill an agent loaded, so this is a notice rather than a finding: an
+    error would fail every run, CI included.
+    """
+    return (
+        f"contour {__version__}: the loaded contour skill must be {__version__} or later; "
+        "one without a version line is older. If yours is older, stop and ask the user to "
+        "update it; do not run an update unprompted. The user can run contour init --only-skill "
+        "--force for skills/contour copies in the repository (this overwrites them), and update "
+        "any installed plugin pin."
+    )
+
+
 def cmd_check(args: argparse.Namespace) -> int:
+    print(skill_version_notice(), file=sys.stderr)
     root = _root(args)
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)

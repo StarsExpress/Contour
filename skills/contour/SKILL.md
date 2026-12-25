@@ -5,7 +5,11 @@ description: Follow this repository's version-control conventions for commits, b
 
 # Contour
 
+Contour skill version: 1.4.0
+
 Contour records how **this repository** wants version control done. The rules live in `.contour/policy.toml`; they belong to the project, not to you and not to your usual defaults. Read them instead of applying general best practice, and never carry values over from another repository or an earlier session.
+
+`contour check` prints the skill version it expects as its first line on stderr. When that version is newer than the line above, compare the numbers part by part (major, then minor, then patch) instead of as text, stop, and ask the user to update the skill. Do not update it yourself unprompted. If the repository holds skill copies, ask the user to run `contour init --only-skill --force`, or run it only after they agree: it overwrites those copies, local edits included. It rewrites whichever of `.agents/skills/contour/` and `.claude/skills/contour/` exist and nothing else. A repository copy can take precedence over a plugin's skill, so moving the pin alone may leave the old one loaded. If a plugin is installed, move its pin too. A stealth or plugin-only setup has no copy, so only the pin moves. A skill newer than the CLI is fine. Stop the same way when `.contour/policy.toml` has a key that `references/POLICY.md` does not list: this skill predates the policy, and guessing what the key means is how a rule gets applied wrong.
 
 ## Load the policy
 
@@ -13,6 +17,7 @@ Contour records how **this repository** wants version control done. The rules li
 2. Read `<root>/.contour/policy.toml`.
 3. Read `<root>/.contour/FORMATS.md` when it exists, or `<root>/.contour/formats.md` (the name `v0.1.0` repositories use) when it does not; either holds this repository's own worked examples and wins over `references/FORMATS.md`. Read it before the first commit.
 4. If the policy is missing, prefer `contour init` (ask before running it). Without the CLI, offer the fallback: copy `references/scaffold/policy.toml`, `FORMATS.md` and `pull_request_template.md` to `.contour/policy.toml`, `.contour/FORMATS.md` and `.github/pull_request_template.md`, only after the user agrees; those are the same files `contour init` writes. The plugin already provides the skill globally, so no repository skill copy is needed; `--side`, `--method` and `--no-pr` still need the CLI or a manual edit. Never write `.contour/` files unasked. If you also add the pointer block to `AGENTS.md` or `CLAUDE.md`, append it between `<!-- contour:begin -->` and `<!-- contour:end -->`, only when that marker is absent, and never replace the file's own text; name each file that will change before you write it. If the user declines, use the defaults in the table below, keep working, and mention once that the repository has no Contour policy.
+5. If the `contour` CLI is installed, run `contour check` now, before creating a branch or changing a file, and compare the version it names with the line at the top.
 
 To use Contour in a project the user does not own without leaving tracked files, offer the stealth route: write only `.contour/policy.toml`, `.contour/FORMATS.md` and a `.contour/.gitignore` containing `*`, and skip the pull-request template and the pointer block, so this clone never tracks `.contour/`. Say that the policy should mirror the project's real conventions, and that hiding these files does not replace the project's disclosure rules for AI help. The CLI route is `contour init --stealth`.
 

@@ -15,7 +15,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.3.1-blue" alt="Version 1.3.1"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.4.0-blue" alt="Version 1.4.0"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -24,10 +24,9 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-**New in 1.3.1:** `check --message --as merge` applies the subject limit and the language rule to merge
-and squash landings, `agent_may_address_review = "always"` trusts a bot comment only when
-`github-actions[bot]` posted it with the `<!-- claude-review -->` marker, and a new review does not
-reset the step count.
+**New in 1.4.0:** `contour check` prints the skill version it expects on stderr, so a plugin pin left
+behind the CLI stops being silent; the skill carries its own version line, and an agent that sees a
+newer number stops and asks for the skill to be updated.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -127,9 +126,9 @@ shared scaffold after the user agrees.
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.1"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.4.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.1"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.4.0"
 ```
 
 > [!WARNING]
@@ -139,7 +138,7 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.1"
 
 ```text
 # Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.3.1&path:/plugin"
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.4.0&path:/plugin"
 
 # Pin a commit (cannot move):
 dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
@@ -168,6 +167,7 @@ From a repository root:
 contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
 contour init --no-pr              # No pull requests: commit straight to the trunk.
 contour init --only-policy        # Policy only, for a repository that keeps its own files.
+contour init --only-skill --force # Refresh the repository skill copies, nothing else.
 contour init --stealth            # Only .contour/, ignored by its own .gitignore; for projects you don't own.
 contour check                     # Validate the policy file.
 contour check --branch feat/x     # Validate a branch name.
@@ -193,6 +193,11 @@ missing and the command exits 2.
 Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
 step; start without it and turn it on once the repository is clean. A `note:` line is informational:
 `--strict` never promotes it, and it does not change the exit code.
+
+`contour check` also prints one line to stderr at the start of every run whose arguments parse, naming the
+skill version it expects. An installed skill cannot learn a new rule, but it does run the check, so that line is how a
+pin left behind the CLI becomes visible; it is a notice, not a finding, so the exit code and stdout do
+not change.
 
 ### How a change lands
 
@@ -275,7 +280,10 @@ defaults as a copyable file ship as `references/policy.toml`. Common init varian
 
 `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/`, plus a marked block in
 `AGENTS.md` and `CLAUDE.md` (`--no-agents` skips both; an existing file keeps its text and gets the
-block appended). The skill tells an agent to read `.contour/policy.toml` before the first commit, then
+block appended). To refresh a stale copy the repository already has, run `contour init --only-skill --force`,
+which rewrites the `skills/contour/` folders that exist and nothing else; `--force` alone also overwrites
+`.contour/policy.toml`. Do this even when a plugin is installed, and move its pin too: a repository copy
+can take precedence over the plugin's skill. A plugin-only or stealth setup has no copy to refresh. The skill tells an agent to read `.contour/policy.toml` before the first commit, then
 the repository's `.contour/FORMATS.md`, which holds its own worked examples and wins over the shipped
 ones.
 

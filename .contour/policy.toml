@@ -8,8 +8,11 @@ contour = 1
 # The trunk is named by the repository, never assumed.
 [branch]
 default = "main"
+remote = "origin"
 side = "long-lived"
 long_lived = ["dev"]
+snapshots = []
+temporary = "allow"
 naming = "{type}/{slug}"
 types = ["feat", "fix", "refactor", "chore", "docs", "test", "perf", "build", "ci"]
 
@@ -19,11 +22,13 @@ language = "en"
 format = "conventional"
 subject_max = 72
 body_required = ["why", "verification"]
-agent_coauthor = "require"
-agents = ["noreply@deepseek.com"]
 scope = "forbid"
 scopes = []
 allow_direct_to_default = false
+allow_pr_to_default = true
+agent_coauthor = "require"
+# Agent emails only, no names.
+agents = ["noreply@deepseek.com"]
 
 # What a pull request states, and where it targets.
 [prs]
@@ -36,28 +41,32 @@ agent_may_address_review = "on_request"
 single_attempted_address_max_steps = 5
 body_sections = ["summary", "changes", "verification", "caveats"]
 
+# Whether a text ends with a period: allow, forbid or require.
+[add_period]
+commit_subject = "require"
+merge_subject = "require"
+title = "require"
+pr_title = "require"
+pr_paragraph = "require"
+pr_quote = "allow"
+pr_bullet = "require"
+
 # How a change lands, and whether an agent may land it.
 [merges]
 method = "merge"
 where = "github"
 message_subject = "Merged PR #{pr_number} into {target}."
 message_body_required = ["what"]
+coauthors = "allow"
 agent_coauthor = "require"
 agent_may_merge = "on_request"
-
-# Whether a text ends with a period: allow, forbid or require.
-[add_period]
-commit_subject = "require"
-title = "require"
-pr_title = "require"
-pr_paragraph = "require"
-pr_bullet = "require"
 
 # How the trunk re-enters a long-lived side branch.
 [sync]
 strategy = "merge"
 cadence = "before_pr"
 after_merge = "fast-forward"
+exempt = []
 
 # Where an agent writes files before a human reviews them.
 [work]
