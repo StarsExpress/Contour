@@ -122,6 +122,11 @@ instead of `references/FORMATS.md`; a repository that predates the rename keeps 
 which the skill still reads and `contour check` warns about. It is the only skill-adjacent file that is not a generated copy —
 it states *this* repository's shapes, while the shipped reference stays generic.
 
+A repository that carries its own copies refreshes them with `contour init --only-skill --force`, which
+rewrites whichever of `.agents/skills/contour/` and `.claude/skills/contour/` exist and touches nothing
+else. This applies with a plugin installed too, because a repository copy can take precedence over the
+bundled skill; a plugin-only or stealth checkout has no copy and only moves its pin.
+
 ## The Check Pipeline
 
 `scripts/check.py` is this repository's definition of done. It runs the same steps in the same order

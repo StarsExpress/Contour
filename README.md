@@ -194,8 +194,8 @@ Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the
 step; start without it and turn it on once the repository is clean. A `note:` line is informational:
 `--strict` never promotes it, and it does not change the exit code.
 
-`contour check` also prints one line to stderr at the start of every run, naming the skill version it
-expects. An installed skill cannot learn a new rule, but it does run the check, so that line is how a
+`contour check` also prints one line to stderr at the start of every run whose arguments parse, naming the
+skill version it expects. An installed skill cannot learn a new rule, but it does run the check, so that line is how a
 pin left behind the CLI becomes visible; it is a notice, not a finding, so the exit code and stdout do
 not change.
 
@@ -282,8 +282,8 @@ defaults as a copyable file ship as `references/policy.toml`. Common init varian
 `AGENTS.md` and `CLAUDE.md` (`--no-agents` skips both; an existing file keeps its text and gets the
 block appended). To refresh a stale copy the repository already has, run `contour init --only-skill --force`,
 which rewrites the `skills/contour/` folders that exist and nothing else; `--force` alone also overwrites
-`.contour/policy.toml`. A plugin-only or stealth setup has no copy to refresh; move the plugin pin
-instead. The skill tells an agent to read `.contour/policy.toml` before the first commit, then
+`.contour/policy.toml`. Do this even when a plugin is installed, and move its pin too: a repository copy
+can take precedence over the plugin's skill. A plugin-only or stealth setup has no copy to refresh. The skill tells an agent to read `.contour/policy.toml` before the first commit, then
 the repository's `.contour/FORMATS.md`, which holds its own worked examples and wins over the shipped
 ones.
 

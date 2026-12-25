@@ -9,9 +9,9 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Added
 
-- `contour check` prints one line to stderr at the start of every run, naming the skill version it expects, so a repository whose plugin pin is behind the CLI stops being silent. It appears in CI logs, the commit-msg hook and `--json` runs alike, and changes no exit code, count or stdout byte.
+- `contour check` prints one line to stderr at the start of every run whose arguments parse, naming the skill version it expects, so a repository whose plugin pin is behind the CLI stops being silent. It appears in CI logs, the commit-msg hook and `--json` runs alike, and changes no exit code, count or stdout byte.
 - The skill carries `Contour skill version`, and an agent stops and asks the user to update it when the CLI names a newer number, or when `policy.toml` has a key the skill's `references/POLICY.md` does not list.
-- `contour init --only-skill` writes only into the skill copies a repository already has; with `--force` it refreshes them and touches nothing else.
+- `contour init --only-skill --force` refreshes the skill copies a repository already has and touches nothing else; without `--force` it exits 2.
 
 ## [1.3.1] - 2026-12-25
 

@@ -118,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument(
         "--only-skill",
         action="store_true",
-        help="write only into skill copies the repository has; add --force to refresh them",
+        help="with --force, refresh only the skill copies the repository already has",
     )
     scaffold.add_argument(
         "--stealth",
@@ -385,6 +385,13 @@ def cmd_init(args: argparse.Namespace) -> int:
         print(
             "contour: --only-skill writes no policy; drop --default-branch, --side, "
             "--long-lived, --method, --direct and --no-pr",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.only_skill and not args.force:
+        print(
+            "contour: --only-skill needs --force, so a copy never mixes two versions",
             file=sys.stderr,
         )
         return 2
@@ -662,15 +669,17 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
 
 def skill_version_notice() -> str:
-    """The one line every check names, so a stale skill pin stops being silent.
+    """The one line a parsed check names, so a stale skill pin stops being silent.
 
     The CLI cannot see which skill an agent loaded, so this is a notice rather than a finding: an
     error would fail every run, CI included.
     """
     return (
         f"contour {__version__}: the loaded contour skill must be {__version__} or later; "
-        "one without a version line is older. If yours is older, update the plugin pin, or run "
-        "contour init --only-skill --force for skills/contour copies the repository already has."
+        "one without a version line is older. If yours is older, stop and ask the user to "
+        "update it; do not run an update unprompted. The user can run contour init --only-skill "
+        "--force for skills/contour copies in the repository (this overwrites them), and update "
+        "any installed plugin pin."
     )
 
 

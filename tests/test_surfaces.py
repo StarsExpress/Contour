@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -25,8 +26,10 @@ def version_notice() -> str:
     """The exact line every check prints, written out so a wording change is deliberate."""
     return (
         f"contour {__version__}: the loaded contour skill must be {__version__} or later; "
-        "one without a version line is older. If yours is older, update the plugin pin, or run "
-        "contour init --only-skill --force for skills/contour copies the repository already has."
+        "one without a version line is older. If yours is older, stop and ask the user to "
+        "update it; do not run an update unprompted. The user can run contour init --only-skill "
+        "--force for skills/contour copies in the repository (this overwrites them), and update "
+        "any installed plugin pin."
     )
 
 
@@ -198,6 +201,28 @@ class VersionNoticeTest(unittest.TestCase):
         self.assertEqual(errors, version_notice() + "\n")
         self.assertEqual(payload["errors"], 1)
         self.assertFalse(payload["ok"])
+
+    def test_the_notice_moves_no_exit_code_and_no_stdout_byte(self) -> None:
+        message = self.root / "message.txt"
+        message.write_text("not a conventional subject\n", encoding="utf-8")
+        cases = (
+            (),
+            ("--strict",),
+            ("--branch", "not-a-branch"),
+            ("--branch", "not-a-branch", "--json"),
+            ("--message", str(message), "--as", "commit"),
+            ("--message", str(message), "--as", "commit", "--strict", "--json"),
+        )
+
+        for arguments in cases:
+            with self.subTest(arguments=arguments):
+                code, output, _ = self._check(*arguments)
+
+                with mock.patch.object(cli, "skill_version_notice", return_value=""):
+                    silent_code, silent_output, silent_errors = self._check(*arguments)
+
+                self.assertEqual(silent_errors, "\n")
+                self.assertEqual((code, output), (silent_code, silent_output))
 
     def test_a_run_that_cannot_start_still_names_it(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
