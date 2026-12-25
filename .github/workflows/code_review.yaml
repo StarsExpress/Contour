@@ -74,6 +74,14 @@ jobs:
             be read or was truncated, say so and review only what is there. Return the review through
             the structured output only; do not post a comment and do not change code. Be concise:
             bullet points, not a file-by-file summary.
+
+            Return two fields. `summary` says what you checked and what you did not. `findings` holds
+            every problem as one entry, and nothing about a problem belongs in `summary`. Grade each
+            finding:
+            - `blocking`: a bug, a security risk, a removed or weakened test, or an untrue statement
+              in the docs or the PR description that would lead someone to do the wrong thing.
+            - `non-blocking`: wording, readability and optional improvements.
+            Do not state an overall verdict; the workflow computes it from the findings.
           claude_args: |
             --model claude-sonnet-5-6
             --max-turns 20
@@ -81,7 +89,7 @@ jobs:
             --permission-mode dontAsk
             --disallowedTools "mcp__*,Read(./.git/**),Read(//proc/**)"
             --setting-sources user
-            --json-schema '{"type":"object","properties":{"review":{"type":"string"}},"required":["review"]}'
+            --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","non-blocking"]},"body":{"type":"string"}},"required":["severity","body"]}}},"required":["summary","findings"]}'
 
   post:
     needs: review
@@ -116,7 +124,17 @@ jobs:
           IDS=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- claude-review -->"))) | .id')
           ID=$(printf '%s\n' "$IDS" | head -1)
-          REVIEW=$(printf '%s' "$STRUCTURED" | jq -r '.review // empty' 2>/dev/null || true)
+          REVIEW=''
+          if printf '%s' "$STRUCTURED" | jq -e 'type == "object" and (.summary | type == "string") and (.findings | type == "array")' >/dev/null 2>&1; then
+            REVIEW=$(printf '%s' "$STRUCTURED" | jq -r --arg truncated "$TRUNCATED" '
+              def rank: if .severity == "blocking" then 0 else 1 end;
+              (if any(.findings[]; .severity == "blocking") then "blocking" else "non-blocking" end) as $verdict
+              | (if $truncated == "true" then " (partial: the diff was truncated)" else "" end) as $partial
+              | "**Verdict: \($verdict)**\($partial)\n\n\(.summary)\n\n"
+                + (if (.findings | length) == 0 then "No findings."
+                   else [.findings | sort_by(rank)[] | "- **\(.severity)**: \(.body)"] | join("\n") end)
+            ' 2>/dev/null || true)
+          fi
 
           REASON=''
           if [ "$DIFF_ERROR" = "true" ]; then
