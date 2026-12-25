@@ -45,7 +45,7 @@ from .policy import (
     read_raw,
     validate,
 )
-from .scaffold import GITIGNORE_FILE, init
+from .scaffold import CLAUDE_SKILL_DIR, GITIGNORE_FILE, SKILL_DIR, init
 from .work import Change, Plan, WorkError, apply, discard, plan, start
 
 
@@ -118,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     scaffold.add_argument(
         "--only-skill",
         action="store_true",
-        help="write only the repository skill copies; add --force to refresh them",
+        help="write only into skill copies the repository has; add --force to refresh them",
     )
     scaffold.add_argument(
         "--stealth",
@@ -389,6 +389,15 @@ def cmd_init(args: argparse.Namespace) -> int:
         )
         return 2
 
+    skill_dirs = (SKILL_DIR, CLAUDE_SKILL_DIR)
+    if args.only_skill and not any((root / path).is_dir() for path in skill_dirs):
+        print(
+            "contour: --only-skill found no repository skill copy to refresh; "
+            "a plugin install is updated through its pin",
+            file=sys.stderr,
+        )
+        return 2
+
     reports = init(
         root,
         default_branch=args.default_branch,
@@ -401,6 +410,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         force=args.force,
         with_skill=not (args.no_skill or args.only_policy or args.stealth),
         with_policy=not args.only_skill,
+        only_existing_skills=args.only_skill,
         with_template=not (args.no_template or args.only_policy or args.only_skill or args.stealth),
         with_formats=not (args.only_policy or args.only_skill),
         with_agents=not (args.no_agents or args.only_policy or args.only_skill or args.stealth),
@@ -659,8 +669,8 @@ def skill_version_notice() -> str:
     """
     return (
         f"contour {__version__}: the loaded contour skill must be {__version__} or later; "
-        "one without a version line is older. Update the plugin pin; only if the repository "
-        "already has skills/contour copies, run contour init --only-skill --force."
+        "one without a version line is older. If yours is older, update the plugin pin, or run "
+        "contour init --only-skill --force for skills/contour copies the repository already has."
     )
 
 

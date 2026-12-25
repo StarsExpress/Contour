@@ -281,7 +281,7 @@ defaults as a copyable file ship as `references/policy.toml`. Common init varian
 `contour init` writes `.agents/skills/contour/` and `.claude/skills/contour/`, plus a marked block in
 `AGENTS.md` and `CLAUDE.md` (`--no-agents` skips both; an existing file keeps its text and gets the
 block appended). To refresh a stale copy the repository already has, run `contour init --only-skill --force`,
-which rewrites both `skills/contour/` folders and nothing else; `--force` alone also overwrites
+which rewrites the `skills/contour/` folders that exist and nothing else; `--force` alone also overwrites
 `.contour/policy.toml`. A plugin-only or stealth setup has no copy to refresh; move the plugin pin
 instead. The skill tells an agent to read `.contour/policy.toml` before the first commit, then
 the repository's `.contour/FORMATS.md`, which holds its own worked examples and wins over the shipped

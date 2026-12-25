@@ -25,8 +25,8 @@ def version_notice() -> str:
     """The exact line every check prints, written out so a wording change is deliberate."""
     return (
         f"contour {__version__}: the loaded contour skill must be {__version__} or later; "
-        "one without a version line is older. Update the plugin pin; only if the repository "
-        "already has skills/contour copies, run contour init --only-skill --force."
+        "one without a version line is older. If yours is older, update the plugin pin, or run "
+        "contour init --only-skill --force for skills/contour copies the repository already has."
     )
 
 

@@ -462,6 +462,7 @@ def init(
     no_pr: bool = False,
     stealth: bool = False,
     with_policy: bool = True,
+    only_existing_skills: bool = False,
     with_skill: bool = True,
     with_template: bool = True,
     with_formats: bool = True,
@@ -527,11 +528,15 @@ def init(
         )
 
     if with_skill:
+        skill_dirs = [
+            path
+            for path in (SKILL_DIR, CLAUDE_SKILL_DIR)
+            if not only_existing_skills or (root / path).is_dir()
+        ]
+
         for relative, text in _skill_documents():
-            reports.append(_write(root / SKILL_DIR / relative, text, force=force, dry_run=dry_run))
-            reports.append(
-                _write(root / CLAUDE_SKILL_DIR / relative, text, force=force, dry_run=dry_run)
-            )
+            for path in skill_dirs:
+                reports.append(_write(root / path / relative, text, force=force, dry_run=dry_run))
 
     if with_template:
         reports.append(

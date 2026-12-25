@@ -134,6 +134,24 @@ class InitTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(snapshot(), expected)
 
+    def test_init_only_skill_creates_no_copy_the_repository_lacks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".git").mkdir()
+            command = ["--root", str(root), "init", "--only-skill", "--force"]
+
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cli.main(command), 2)
+
+            self.assertEqual([path.name for path in root.iterdir()], [".git"])
+            (root / ".agents" / "skills" / "contour").mkdir(parents=True)
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main(command), 0)
+
+            self.assertTrue((root / ".agents/skills/contour/SKILL.md").is_file())
+            self.assertFalse((root / ".claude").exists())
+
     def test_init_only_skill_rejects_a_contradicting_flag(self) -> None:
         flags = (
             ["--only-policy"],
@@ -151,11 +169,15 @@ class InitTest(unittest.TestCase):
                 root = Path(directory)
                 (root / ".git").mkdir()
 
-                with contextlib.redirect_stderr(io.StringIO()):
+                (root / ".agents" / "skills" / "contour").mkdir(parents=True)
+                errors = io.StringIO()
+
+                with contextlib.redirect_stderr(errors):
                     code = cli.main(["--root", str(root), "init", "--only-skill", *flag])
 
                 self.assertEqual(code, 2)
-                self.assertEqual([path.name for path in root.iterdir()], [".git"])
+                self.assertNotIn("no repository skill copy", errors.getvalue())
+                self.assertEqual([path for path in root.rglob("*") if path.is_file()], [])
 
     def test_init_no_pr_writes_a_trunk_only_policy(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
