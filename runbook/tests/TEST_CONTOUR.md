@@ -1,33 +1,27 @@
-# TEST_CONTOUR — the product: checks and CLI
+# TEST_CONTOUR — the product: commit checks and CLI
 
-Add tests here when: you change a branch or commit check, a command-specific CLI exit code, or a merge
-subject placeholder rule.
+Add tests here when: you change commit text or a trailer, the punctuation table, a merge subject
+placeholder rule, or merge detection.
 
-These tests run the CLI in a subprocess where the exit code is the contract. The hook, plugin, skill
-copies, bundle and basic exit codes live in [TEST_SURFACES.md](TEST_SURFACES.md), the text that
-`check_pr_text` and the `--as` drafts judge lives in [TEST_LANDING.md](TEST_LANDING.md), `init`, stealth
-and the generated formats live in [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md), and the policy model with its
-validation and templates lives in [TEST_POLICY.md](TEST_POLICY.md), apart from validation cases that
-still sit beside a check. Some cases that call `check_pr_text` or `check_merge_message` stay here until
-`test_commits.py` takes its classes. A test that needs a repository builds one in a temporary directory
-and removes it afterwards; nothing here reads this checkout's own history, because a test that depends
-on the branch it runs in fails on the day it is needed.
+These tests call the CLI in-process and use a subprocess only for git. Everything else has its own page:
+[TEST_POLICY.md](TEST_POLICY.md) for the model, [TEST_HISTORY.md](TEST_HISTORY.md) for branches, ranges,
+sync, policy refs and the exit codes their checks return, [TEST_LANDING.md](TEST_LANDING.md) for
+pull-request and merge text, [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md) for `init`, stealth and the formats,
+[TEST_WORKSPACE.md](TEST_WORKSPACE.md) for `contour work` and `contour archive`, and
+[TEST_SURFACES.md](TEST_SURFACES.md) for the hook, plugin, skill copies, bundle and the basic exit-code
+contract.
 
-The two groups worth knowing:
+Covers the commit itself: the conventional format and the subject limit, the co-author rules for agents
+and for a squash, `[add_period]` for every kind of text, and merge detection read from git's parent
+count rather than the subject.
 
-- **Checks against Git** — branch naming, conventional commits, merge bodies and history ranges, each
-  in a throwaway repository with a real commit. Merge detection is here too: a real merge is read from
-  its parent count, a sync merge skips the subject template, and a plain commit whose subject reads
-  like a merge stays a commit. Ranges are here too: a bad commit inside `A..B` is named, the same
-  commit outside it is silent, an empty range is clean, and `A...B` exits 2. A range also reports
-  its count, `--new` checks only the commits the default branch lacks and exits 2 with `--commit`, and a shallow clone with a missing base exits 2 with the `fetch-depth: 0` hint.
-- **Commands** — `check`, `show` and the policy-driven landing paths. The workspace and archive live in
-  [TEST_WORKSPACE.md](TEST_WORKSPACE.md), and what `init` writes, stealth and the formats live in
-  [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md). The CI surface is here too: `--policy-ref` reads a revision, a
-  sync merge owes no body, and a squash subject drops GitHub's ` (#n)` before the title is judged. A ref
-  without a policy uses the working tree for one adoption and then the defaults, while an unknown ref
-  still exits 2. A merge body is optional by default. An unborn HEAD is here too: `--current` is clean
-  with `checked 0 commit(s)`, while `--commit HEAD` still exits 2.
+Some cases here reach past the commit: `CommitTest` and `AddPeriodTest` judge merge subjects and
+messages, `CoauthorTest` also judges pull-request and landing co-authors, and several of them assert
+`policy.validate` on the table they exercise. They move with `test_commits.py`.
+
+A test that needs a repository builds one in a temporary directory and removes it afterwards; nothing
+here reads this checkout's own history, because a test that depends on the branch it runs in fails on
+the day it is needed.
 
 When a behavior changes, update the paragraph of `ARCHITECTURE.md` that describes it in the same
 change, and add or extend the case in the script and page that own the area. A new script is a

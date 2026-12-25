@@ -7,7 +7,8 @@ One page per test script. A new script needs its page here and a row in the tabl
 
 | If you are about to... | Read |
 |---|---|
-| Change a branch or commit check, a command-specific exit code, or a merge subject placeholder rule | [TEST_CONTOUR.md](TEST_CONTOUR.md) |
+| Change commit text, a trailer, the punctuation table or a merge subject placeholder rule | [TEST_CONTOUR.md](TEST_CONTOUR.md) |
+| Change a branch name, a range, the align or sync advice, a policy ref, adoption, or an exit code a history check returns | [TEST_HISTORY.md](TEST_HISTORY.md) |
 | Change a policy default, a validation rule, a template or the shipped `references/policy.toml` (not merge subject placeholder rules) | [TEST_POLICY.md](TEST_POLICY.md) |
 | Change the pull-request text, `check --message` arguments or an `--as` draft | [TEST_LANDING.md](TEST_LANDING.md) |
 | Change `contour init`, `--stealth`, the policy, pull-request and formats files it writes, or the old `.contour/formats.md` name warning | [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md) |
