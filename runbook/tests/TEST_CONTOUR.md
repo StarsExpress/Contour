@@ -11,7 +11,8 @@ pull-request and merge text, [TEST_SCAFFOLD.md](TEST_SCAFFOLD.md) for `init`, st
 [TEST_SURFACES.md](TEST_SURFACES.md) for the hook, plugin, skill copies, bundle and the basic exit-code
 contract.
 
-Covers the commit itself: the conventional format and the subject limit, the co-author rules for agents
+Covers the commit itself: the conventional format, the subject limit and the length rules for a
+squash's ` (#n)` suffix, the co-author rules for agents
 and for a squash, `[add_period]` for every kind of text, and merge detection read from git's parent
 count rather than the subject.
 
