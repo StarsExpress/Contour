@@ -15,7 +15,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.3.0-blue" alt="Version 1.3.0"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.3.1-blue" alt="Version 1.3.1"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -24,7 +24,10 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-**New in 1.3.0:** two [policy keys](#configure) that decide whether an agent addresses review findings and how many fix-and-push steps one request may take.
+**New in 1.3.1:** `check --message --as merge` applies the subject limit and the language rule to merge
+and squash landings, `agent_may_address_review = "always"` trusts a bot comment only when
+`github-actions[bot]` posted it with the `<!-- claude-review -->` marker, and a new review does not
+reset the step count.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -124,9 +127,9 @@ shared scaffold after the user agrees.
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.1"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.1"
 ```
 
 > [!WARNING]
@@ -136,7 +139,7 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.3.0"
 
 ```text
 # Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.3.0&path:/plugin"
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.3.1&path:/plugin"
 
 # Pin a commit (cannot move):
 dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
@@ -203,8 +206,8 @@ Two switches in `[commits]` decide which paths may put a change on the trunk:
 | `false` | `false` | Neither, which `contour check` rejects as an error|
 
 GitHub's button and `gh pr merge` without `--subject` use GitHub's own wording by default; to control
-the message, use `gh pr merge --subject --body`. `check --message --as merge` does not check the subject
-length.
+the message, use `gh pr merge --subject --body`. `check --message --as merge` applies the subject
+limit and the language rule, and does not count a squash's trailing ` (#<n>)`.
 
 `contour init --direct` flips only `allow_direct_to_default`; the side and pull-request settings stay
 as given.
