@@ -16,7 +16,7 @@ default that follows the method, and the `.contour/policy.toml` that `scaffold.i
 method.
 
 Some cases that call `check_pr_text` or `check_merge_message` still sit in `tests/test_contour.py`,
-until `test_commits.py` and `test_scaffold.py` take their classes. The rest of the commit rules live in
+until `test_commits.py` takes its classes. The rest of the commit rules live in
 [TEST_CONTOUR.md](TEST_CONTOUR.md).
 
 A test that needs a repository builds one in a temporary directory and removes it afterwards; nothing
