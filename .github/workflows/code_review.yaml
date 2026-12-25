@@ -74,6 +74,16 @@ jobs:
             be read or was truncated, say so and review only what is there. Return the review through
             the structured output only; do not post a comment and do not change code. Be concise:
             bullet points, not a file-by-file summary.
+
+            Return two arrays and nothing else. `findings` holds every problem found in what you
+            checked, one per entry. `unchecked` holds every relevant thing you could not verify, one
+            per entry; it is not for problems. Grade each entry:
+            - `blocking`: a bug, a security risk, a removed or weakened test, or an untrue statement
+              in the docs or the PR description that would lead someone to do the wrong thing. In
+              `unchecked`, it means the item must be verified before merging, because a failure there
+              would be one of these.
+            - `non-blocking`: everything else.
+            Do not state a verdict; the workflow computes it from the grades.
           claude_args: |
             --model claude-sonnet-5-6
             --max-turns 20
@@ -81,7 +91,7 @@ jobs:
             --permission-mode dontAsk
             --disallowedTools "mcp__*,Read(./.git/**),Read(//proc/**)"
             --setting-sources user
-            --json-schema '{"type":"object","properties":{"review":{"type":"string"}},"required":["review"]}'
+            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","non-blocking"]},"body":{"type":"string"}},"required":["severity","body"]}},"unchecked":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["blocking","non-blocking"]},"body":{"type":"string"}},"required":["severity","body"]}}},"required":["findings","unchecked"]}'
 
   post:
     needs: review
@@ -116,7 +126,24 @@ jobs:
           IDS=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- claude-review -->"))) | .id')
           ID=$(printf '%s\n' "$IDS" | head -1)
-          REVIEW=$(printf '%s' "$STRUCTURED" | jq -r '.review // empty' 2>/dev/null || true)
+          REVIEW=''
+          if printf '%s' "$STRUCTURED" | jq -es '
+            def ok: type == "array" and all(.[];
+              (.severity == "blocking" or .severity == "non-blocking") and (.body | type == "string"));
+            length == 1 and (.[0] | (.findings | ok) and (.unchecked | ok))
+          ' >/dev/null 2>&1; then
+            REVIEW=$(printf '%s' "$STRUCTURED" | jq -r --arg truncated "$TRUNCATED" '
+              def items($s): [.[] | select(.severity == $s) | "- " + (.body | gsub("\n"; "\n  "))]
+                | if length == 0 then "- None." else join("\n") end;
+              def section: "#### Blocking\n\(items("blocking"))\n#### Non-blocking\n\(items("non-blocking"))";
+              ([.unchecked[] | select(.severity == "blocking")] | length) as $open
+              | (if any(.findings[]; .severity == "blocking") then "blocking" else "non-blocking" end) as $verdict
+              | ([if $open > 0 then "\($open) blocking item\(if $open > 1 then "s" else "" end) unverified" else empty end,
+                  if $truncated == "true" then "partial: the diff was truncated" else empty end]
+                 | if length == 0 then "" else " (" + join("; ") + ")" end) as $notes
+              | "### Verdict\n**\($verdict)**\($notes)\n\n### Checked\n\(.findings | section)\n\n### Not checked\n\(.unchecked | section)"
+            ' 2>/dev/null || true)
+          fi
 
           REASON=''
           if [ "$DIFF_ERROR" = "true" ]; then
@@ -135,6 +162,7 @@ jobs:
               CORE=${OLD#"$MARKER"}
               CORE=$(printf '%s\n' "$CORE" | grep -v '^> No review was produced for `[0-9a-f]*`' || true)
               CORE=$(printf '%s\n' "$CORE" | sed '/./,$!d')
+              CORE=$(printf '%s\n' "$CORE" | sed 's/^### Verdict$/### Verdict (earlier commit)/')
               {
                 printf '%s\n' "$MARKER"
                 printf '> No review was produced for `%s`. %s The review below is for an earlier commit.\n\n' "$SHORT" "$REASON"
@@ -152,9 +180,6 @@ jobs:
             {
               printf '%s\n' "$MARKER"
               printf 'Review of `%s`.\n\n' "$SHORT"
-              if [ "$TRUNCATED" = "true" ]; then
-                printf '> The diff exceeded 200,000 bytes and was truncated for review.\n\n'
-              fi
               printf '%s\n' "$REVIEW"
             } > review.md
           fi
