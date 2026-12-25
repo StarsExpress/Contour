@@ -7,7 +7,8 @@ One page per test script. A new script needs its page here and a row in the tabl
 
 | If you are about to... | Read |
 |---|---|
-| Change the policy model, a branch or commit check, the scaffold or the CLI | [TEST_CONTOUR.md](TEST_CONTOUR.md) |
+| Change the policy model, a branch or commit check, the scaffold or a command-specific exit code | [TEST_CONTOUR.md](TEST_CONTOUR.md) |
+| Change the pull-request text, `check --message` arguments or an `--as` draft | [TEST_LANDING.md](TEST_LANDING.md) |
 | Change `contour work` or `contour archive` | [TEST_WORKSPACE.md](TEST_WORKSPACE.md) |
 | Change the hook, plugin, skill copies, bundle or the basic exit-code contract | [TEST_SURFACES.md](TEST_SURFACES.md) |
 | Add a shared test helper | [SUPPORT.md](SUPPORT.md) |

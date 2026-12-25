@@ -315,3 +315,7 @@ class ArchiveTest(unittest.TestCase):
     def test_policy_rejects_an_unknown_event(self) -> None:
         broken = policy.deep_merge(policy.DEFAULTS, {"archive": {"events": ["push"]}})
         self.assertTrue(errors(policy.validate(broken)))
+
+
+if __name__ == "__main__":
+    unittest.main()

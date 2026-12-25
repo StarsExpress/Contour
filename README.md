@@ -24,7 +24,7 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-**New in 1.3.0:** two [policy keys](#configure) that decide whether an agent addresses review findings and how many fix-and-push steps one attempt may take.
+**New in 1.3.0:** two [policy keys](#configure) that decide whether an agent addresses review findings and how many fix-and-push steps one request may take.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -36,7 +36,7 @@ Every stage of a change lives in the same `.contour/policy.toml`:
 | Merge | `[merges]` | Method, where, the landing message, who may land, squash co-authors | `check --message --as merge` |
 | Sync | `[sync]` | Catch-up after a merge, branches left alone on purpose | `check --sync` |
 | Workspace & archive | `[work]`, `[archive]` | Detached edits before review, record branches | `contour work status`, `contour archive status` |
-| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one attempt may take | `contour show` (advisory; not gated) |
+| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one request may take | `contour show` (advisory; not gated) |
 
 Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
@@ -261,7 +261,7 @@ an error, and `contour show` prints the merged result. The keys a repository set
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
 | `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `prs.single_attempted_address_max_steps` | `5` | Most fix-and-push steps in one attempt at addressing a review. |
+| `prs.single_attempted_address_max_steps` | `5` | Most fix-and-push steps one user request may take when addressing a review. |
 | `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses them. |
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
