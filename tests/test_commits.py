@@ -1,4 +1,4 @@
-"""Tests for Contour's checks and CLI."""
+"""Tests for commit text, trailers and punctuation."""
 
 from __future__ import annotations
 

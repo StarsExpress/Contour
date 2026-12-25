@@ -15,9 +15,8 @@ message itself: the warning a squash policy raises about `merges.message_body_re
 default that follows the method, and the `.contour/policy.toml` that `scaffold.init` writes for each
 method.
 
-Some cases that call `check_pr_text` or `check_merge_message` still sit in `tests/test_contour.py`,
-until `test_commits.py` takes its classes. The rest of the commit rules live in
-[TEST_CONTOUR.md](TEST_CONTOUR.md).
+Some cases that call `check_pr_text` or `check_merge_message` live in `tests/test_commits.py`; the rest
+of the commit rules are on [TEST_COMMITS.md](TEST_COMMITS.md).
 
 A test that needs a repository builds one in a temporary directory and removes it afterwards; nothing
 here reads this checkout's own history.
