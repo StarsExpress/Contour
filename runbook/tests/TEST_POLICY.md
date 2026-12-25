@@ -18,8 +18,8 @@ An unusable policy is here too: an unknown table, a broken file and a wrong type
 anything is judged, while a warning still exits 0. Loading never mutates the defaults, and neither does
 `scaffold.init`.
 
-Other validation cases, and the checks that consume a policy, stay in [TEST_CONTOUR.md](TEST_CONTOUR.md)
-until their scripts exist.
+Other validation cases, and the checks that consume a policy, still sit beside a check in
+[TEST_CONTOUR.md](TEST_CONTOUR.md) or in [TEST_HISTORY.md](TEST_HISTORY.md).
 
 A test that needs a repository builds one in a temporary directory and removes it afterwards; nothing
 here reads this checkout's own history.

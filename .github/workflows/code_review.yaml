@@ -86,7 +86,7 @@ jobs:
             Do not state a verdict; the workflow computes it from the grades.
           claude_args: |
             --model claude-sonnet-5-6
-            --max-turns 20
+            --max-turns 30
             --tools "Read"
             --permission-mode dontAsk
             --disallowedTools "mcp__*,Read(./.git/**),Read(//proc/**)"
