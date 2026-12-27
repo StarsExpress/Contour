@@ -378,12 +378,13 @@ class PolicyValidationTest(unittest.TestCase):
         self.assertEqual(self.show()["max_pushes_per_request"], 3)
         self.assertEqual(self.show()["single_attempted_address_max_steps"], 3)
 
-    def test_the_old_key_sets_the_limit_and_warns_about_v2(self) -> None:
+    def test_the_old_key_sets_the_limit_and_notes_the_rename(self) -> None:
         self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")
         code, output, _ = self.run_check()
 
         self.assertEqual(code, 0)
-        self.assertIn("prs.single_attempted_address_max_steps", output)
+        self.assertIn("note: prs.single_attempted_address_max_steps", output)
+        self.assertNotIn("warning:", output)
         self.assertIn("prs.max_pushes_per_request", output)
         self.assertIn("v2.0.0", output)
         self.assertIn("deprecated", output)
@@ -400,15 +401,18 @@ class PolicyValidationTest(unittest.TestCase):
         code, output, _ = self.run_check()
 
         self.assertEqual(code, 0)
+        self.assertIn("note:", output)
         self.assertIn("ignored", output)
+        self.assertIn("takes effect", output)
         self.assertEqual(self.show()["max_pushes_per_request"], 2)
         self.assertEqual(self.show()["single_attempted_address_max_steps"], 2)
 
-    def test_the_old_key_fails_strict(self) -> None:
+    def test_the_old_key_passes_strict(self) -> None:
         self.write("[prs]\nsingle_attempted_address_max_steps = 2\n")
-        code, _, _ = self.run_check("--strict")
+        code, output, _ = self.run_check("--strict")
 
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 0, output)
+        self.assertIn("note: prs.single_attempted_address_max_steps", output)
 
     def test_the_plain_show_lists_the_new_key_only(self) -> None:
         self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")

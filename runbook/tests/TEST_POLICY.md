@@ -19,7 +19,7 @@ anything is judged, while a warning still exits 0. Loading never mutates the def
 `scaffold.init`.
 
 The review push limit is here too: the old key, the new one, both and neither, a bad value for each, the
-warning naming the replacement and v2.0.0, `--strict` failing on the old name, and `show --json`
+note naming the replacement and v2.0.0, `--strict` still passing with the old name, and `show --json`
 reporting both names equal to the limit in force.
 
 Other validation cases, and the checks that consume a policy, still sit beside a check in

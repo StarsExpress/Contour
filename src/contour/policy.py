@@ -20,7 +20,7 @@ POLICY_RELATIVE = Path(".contour") / "policy.toml"
 REVIEW_PUSH_KEY = "max_pushes_per_request"
 OLD_REVIEW_PUSH_KEY = "single_attempted_address_max_steps"
 OLD_REVIEW_PUSH_REMOVAL = "2.0.0"
-#: Keys still read but on their way out, per section. A warning names the replacement.
+#: Keys still read but on their way out, per section. A note names the replacement.
 DEPRECATED_KEYS = {"prs": frozenset({OLD_REVIEW_PUSH_KEY})}
 
 #: Sections a body may name, per context. A pull request cannot ask for
@@ -712,22 +712,19 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
     if renamed and REVIEW_PUSH_KEY in declared_prs:
         found.append(
             Violation(
-                "warning",
+                "note",
                 f"prs.{OLD_REVIEW_PUSH_KEY}",
-                f"ignored because prs.{REVIEW_PUSH_KEY} is set; README Stability gives the "
-                "rename order a --strict CI accepts, and the old name is removed in "
-                f"v{OLD_REVIEW_PUSH_REMOVAL}",
+                f"ignored because prs.{REVIEW_PUSH_KEY} is set and takes effect; this name is "
+                f"removed in v{OLD_REVIEW_PUSH_REMOVAL}",
             )
         )
 
     elif renamed:
         found.append(
             Violation(
-                "warning",
+                "note",
                 f"prs.{OLD_REVIEW_PUSH_KEY}",
-                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY} after the CLI upgrade, in the "
-                "order README Stability gives, because a direct rename fails a --strict CI "
-                f"that judges with the base commit's policy; it is removed in "
+                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
                 f"v{OLD_REVIEW_PUSH_REMOVAL}",
             )
         )
