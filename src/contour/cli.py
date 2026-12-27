@@ -820,15 +820,19 @@ def cmd_show(args: argparse.Namespace) -> int:
 
         return 2
 
-    # Both names report the limit in force, so the object never contradicts itself: the old key
-    # because README "Stability" promises the keys `--json` prints, the new one because it is the
-    # name a reader should act on.
+    # Both names report the limit in force in `--json`, so the object never contradicts itself: the
+    # old key because README "Stability" promises the keys `--json` prints, the new one because it
+    # is the name a reader should act on. The plain output lists the new name only.
     limit = review_push_limit(policy, raw)
     effective = dict(policy)
     effective["prs"] = {
         **policy["prs"],
         REVIEW_PUSH_KEY: limit,
         OLD_REVIEW_PUSH_KEY: limit,
+    }
+    listed = dict(policy)
+    listed["prs"] = {
+        key: value for key, value in effective["prs"].items() if key != OLD_REVIEW_PUSH_KEY
     }
 
     if args.json:
@@ -855,7 +859,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(f"root:   {root}")
     print(f"policy: {source}{suffix}")
     print()
-    for section, values in effective.items():
+    for section, values in listed.items():
         if isinstance(values, dict):
             for key, value in values.items():
                 print(f"{section}.{key} = {value}")

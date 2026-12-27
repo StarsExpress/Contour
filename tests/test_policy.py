@@ -410,6 +410,18 @@ class PolicyValidationTest(unittest.TestCase):
 
         self.assertEqual(code, 1)
 
+    def test_the_plain_show_lists_the_new_key_only(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "show"])
+
+        text = output.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("prs.max_pushes_per_request = 4", text)
+        self.assertNotIn("single_attempted_address_max_steps", text)
+
     def test_an_unknown_review_value_is_an_error(self) -> None:
         self.write('[prs]\nagent_may_address_review = "sometimes"\n')
         code, output, _ = self.run_check()

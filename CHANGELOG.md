@@ -15,7 +15,7 @@ All notable changes to Contour are recorded here. The format follows
 
 ### Deprecated
 
-- `prs.single_attempted_address_max_steps` is renamed to `prs.max_pushes_per_request` and removed in v2.0.0. It still works and warns until then; when both are set, the new key applies and the warning says the old one is ignored. Its value is now read as pushes rather than fixes, which is stricter when an amend is needed, and `show --json` keeps printing the old key, equal to the limit in force.
+- `prs.single_attempted_address_max_steps` is renamed to `prs.max_pushes_per_request` and removed in v2.0.0. It still works and warns until then; when both are set, the new key applies and the warning says the old one is ignored. Its value is now read as pushes rather than fixes, which is stricter when an amend is needed. `show --json` keeps printing the old key, equal to the limit in force; the plain `show` output lists the new name only. A repository upgrading from 1.4.0 deletes the old key and merges that change first, then upgrades the CLI, and adds the new key only if the limit should not be `1`, because a 1.4.0 CLI rejects an unknown key.
 
 ## [1.4.0] - 2026-12-25
 
