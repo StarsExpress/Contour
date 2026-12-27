@@ -38,7 +38,6 @@ scope = "forbid"
 align = "require"
 agent_coauthor = "require"
 agent_may_address_review = "on_request"
-single_attempted_address_max_steps = 5
 body_sections = ["summary", "changes", "verification", "caveats"]
 
 # Whether a text ends with a period: allow, forbid or require.
