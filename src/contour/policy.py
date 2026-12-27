@@ -714,7 +714,8 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
             Violation(
                 "warning",
                 f"prs.{OLD_REVIEW_PUSH_KEY}",
-                f"ignored because prs.{REVIEW_PUSH_KEY} is set; it is removed in "
+                f"ignored because prs.{REVIEW_PUSH_KEY} is set; README Stability gives the "
+                "rename order a --strict CI accepts, and the old name is removed in "
                 f"v{OLD_REVIEW_PUSH_REMOVAL}",
             )
         )
@@ -724,7 +725,9 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
             Violation(
                 "warning",
                 f"prs.{OLD_REVIEW_PUSH_KEY}",
-                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}, which replaces it in "
+                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY} after the CLI upgrade, in the "
+                "order README Stability gives, because a direct rename fails a --strict CI "
+                f"that judges with the base commit's policy; it is removed in "
                 f"v{OLD_REVIEW_PUSH_REMOVAL}",
             )
         )

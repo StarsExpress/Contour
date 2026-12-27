@@ -278,7 +278,8 @@ pull request with the base commit's policy: delete `prs.single_attempted_address
 that change first, then upgrade the CLI, and add `prs.max_pushes_per_request` only if the limit should
 differ from `1`, since a 1.4.0 CLI rejects the new key. Until the rename lands the old key keeps working
 and warns, and `--strict` fails on it, as it does on every warning. When both names are set,
-`max_pushes_per_request` applies.
+`max_pushes_per_request` applies. Between the deletion and the CLI upgrade, 1.4.0 runs on its own
+default of `5`, so a repository that had set `1` or `2` is temporarily looser; keep that window short.
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
@@ -330,11 +331,11 @@ Contour promises these interfaces from 1.0.0 on:
 Version numbers follow semver. A removal or a change of meaning starts with a deprecation warning in a
 minor release and lands no earlier than the next major. `CHANGELOG.md` records every release.
 
-The 1.5.0 review push limit is the one exception so far, approved by the owner: its default moves from
-`5` to `1` and the count changes from fixes to pushes without the deprecation step above, because the
-old default allowed the review loop the key name promised to stop. The rename itself keeps the usual
-path: `prs.single_attempted_address_max_steps` still works, warns, and is removed no earlier than
-v2.0.0.
+The review push limit is the one exception so far, approved by the owner: its default moves from `5` to
+`1` and the count changes from fixes to pushes without the deprecation step above, because the old
+default allowed the review loop the key name promised to stop. The rename itself keeps the usual path:
+`prs.single_attempted_address_max_steps` still works, warns, and is removed no earlier than v2.0.0.
+`CHANGELOG.md` names the release that carries it.
 
 ## License
 
