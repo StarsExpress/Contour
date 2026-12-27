@@ -35,14 +35,17 @@ from .checks import (
     sync_state,
 )
 from .policy import (
+    OLD_REVIEW_PUSH_KEY,
     POLICY_RELATIVE,
     PolicyError,
+    REVIEW_PUSH_KEY,
     Violation,
     build_policy,
     find_repo_root,
     load,
     policy_path,
     read_raw,
+    review_push_limit,
     validate,
 )
 from .scaffold import CLAUDE_SKILL_DIR, GITIGNORE_FILE, SKILL_DIR, init
@@ -817,12 +820,23 @@ def cmd_show(args: argparse.Namespace) -> int:
 
         return 2
 
+    # Both names report the limit in force, so the object never contradicts itself: the old key
+    # because README "Stability" promises the keys `--json` prints, the new one because it is the
+    # name a reader should act on.
+    limit = review_push_limit(policy, raw)
+    effective = dict(policy)
+    effective["prs"] = {
+        **policy["prs"],
+        REVIEW_PUSH_KEY: limit,
+        OLD_REVIEW_PUSH_KEY: limit,
+    }
+
     if args.json:
         payload = {
             "root": str(root),
             "policy": str(policy_path(root)),
             "declared": raw is not None,
-            "effective": policy,
+            "effective": effective,
         }
         print(json.dumps(payload, indent=2))
         return 0
@@ -841,7 +855,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     print(f"root:   {root}")
     print(f"policy: {source}{suffix}")
     print()
-    for section, values in policy.items():
+    for section, values in effective.items():
         if isinstance(values, dict):
             for key, value in values.items():
                 print(f"{section}.{key} = {value}")

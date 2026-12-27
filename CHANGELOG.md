@@ -5,6 +5,18 @@ All notable changes to Contour are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `prs.max_pushes_per_request` (default `1`): how many times an agent may push to answer reviews before it must come back to you. Every such push counts, an amend that only repairs a message included; the push that opens the pull request does not. A new review gives no new allowance, only a new request from you does, and at the limit the agent stops and reports what is still open.
+
+### Changed
+
+- The push limit defaults to `1` instead of `5`. This skips the deprecation step the README's Stability section describes for a change of meaning, by the owner's decision: one push per request is what the key name promised, and `5` let a review loop run unchecked.
+
+### Deprecated
+
+- `prs.single_attempted_address_max_steps` is renamed to `prs.max_pushes_per_request` and removed in v2.0.0. It still works and warns until then; when both are set, the new key applies and the warning says the old one is ignored. Its value is now read as pushes rather than fixes, which is stricter when an amend is needed, and `show --json` keeps printing the old key, equal to the limit in force.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added

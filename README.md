@@ -269,8 +269,13 @@ an error, and `contour show` prints the merged result. The keys a repository set
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
 | `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `prs.single_attempted_address_max_steps` | `5` | Most fix-and-push steps one user request may take when addressing a review. |
+| `prs.max_pushes_per_request` | `1` | Pushes one user request may spend answering reviews; the push that opens the pull request does not count. |
+| `prs.single_attempted_address_max_steps` | — | The old name of the same limit, removed in v2.0.0; it still works and warns. |
 | `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses them. |
+
+A repository that still sets `prs.single_attempted_address_max_steps` keeps working until v2.0.0 and
+sees a deprecation warning; `--strict` fails on it, as it does on every warning. When both names are set,
+`max_pushes_per_request` applies.
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
