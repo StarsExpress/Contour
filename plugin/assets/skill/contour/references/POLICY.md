@@ -98,6 +98,11 @@ pr_title = "allow"
 | `message_body_required` | `[]` | Sections a merge-commit body must contain; empty by default, because the button's default body is the pull-request title, which has no sections. List sections when the body matters, such as `["what"]`; a squash body is the pull-request body and follows `prs.body_sections` instead. |
 | `agent_may_merge` | `"never"` | `"never"`: agent work stops at a ready pull request. `"on_request"`: it also stops, but may merge the pull request the user names and asks for. `"always"`: it merges when the checks are green. `true`/`false` are still read as `"always"`/`"never"`. |
 
+Under `squash`, a commit the default branch already contains keeps the `commits` rules, after its
+trailing ` (#<n>)` is dropped before every subject rule and each required section is read as a `###`
+heading or a `Label:`. Every other `commits` rule still applies, so a landing written under different
+`prs` settings can still be reported.
+
 ## `[sync]`
 
 | Key | Default | Meaning |

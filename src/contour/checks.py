@@ -426,18 +426,20 @@ def check_commit(
     body = "\n".join(lines[1:]).strip()
     commits = policy["commits"]
     found: list[Violation] = []
+    landed_squash = landed and policy["merges"]["method"] == "squash" and not is_merge
 
-    measured = subject
+    if landed_squash:
+        # The hosting service keeps the pull-request title and adds the number, so the
+        # suffix is not the author's: drop it before every subject rule. A direct commit on
+        # the default branch gets the same treatment; it is not told apart from a landing.
+        subject = TITLE_SUFFIX.sub("", subject)
 
-    if landed and policy["merges"]["method"] == "squash":
-        measured = TITLE_SUFFIX.sub("", subject)
-
-    if not is_merge and len(measured) > commits["subject_max"]:
+    if not is_merge and len(subject) > commits["subject_max"]:
         found.append(
             Violation(
                 "error",
                 "commit.subject",
-                f"{len(measured)} characters exceeds subject_max {commits['subject_max']}",
+                f"{len(subject)} characters exceeds subject_max {commits['subject_max']}",
             )
         )
 
@@ -446,7 +448,23 @@ def check_commit(
 
     else:
         found.extend(_check_commit_subject(subject, policy))
-        found.extend(_check_body(body, commits["body_required"], "commit"))
+
+        if landed_squash:
+            # A squash body is the pull-request body, whose sections are `###` headings; the
+            # commit shape is still read, and the vocabulary keeps a following label from
+            # counting as the previous section's text.
+            found.extend(
+                _check_sections(
+                    body,
+                    commits["body_required"],
+                    "commit",
+                    vocabulary=COMMIT_SECTIONS,
+                )
+            )
+
+        else:
+            found.extend(_check_body(body, commits["body_required"], "commit"))
+
         found.extend(
             _agent_coauthor(
                 body,

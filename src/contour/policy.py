@@ -738,14 +738,15 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
                 Violation("note", f"prs.{OLD_REVIEW_PUSH_KEY}", note)
             )
 
-        elif old_limit > 1:
+        elif old_limit > DEFAULTS["prs"][REVIEW_PUSH_KEY]:
             # A scaffold from 1.3.0 through 1.4.0 wrote the old key at 5; name the value in
             # force so the owner can delete the line or choose a number.
             found.append(
                 Violation(
                     "note",
                     f"prs.{OLD_REVIEW_PUSH_KEY}",
-                    f"{note}; it sets {old_limit}, while the default is now 1",
+                    f"{note}; it sets {old_limit}, while the default is "
+                    f"{DEFAULTS['prs'][REVIEW_PUSH_KEY]}",
                 )
             )
 

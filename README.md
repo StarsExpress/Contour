@@ -278,8 +278,9 @@ judges the pull request with the base commit's policy, where the old key is only
 fail; add `prs.max_pushes_per_request` only when the limit should differ from `1`. The new key needs a
 CLI that knows it: 1.4.0 and older reject it and exit 2, so upgrade every local CLI and the commit-msg
 hook with the pin, not only CI's. A scaffold from 1.3.0 through 1.4.0 wrote the old key at `5`; the
-value keeps working, and a rename carries the number over, while only deleting the line or changing
-the number returns the limit to `1`; the note names it while it stands alone above the default.
+value keeps working, and a rename carries the number over, while deleting the line or setting the
+number to `1` returns the limit to the default; the note names it while it stands alone above the
+default.
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
