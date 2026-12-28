@@ -16,6 +16,13 @@ from typing import Any
 SCHEMA_VERSION = 1
 POLICY_RELATIVE = Path(".contour") / "policy.toml"
 
+#: The push limit one request may spend answering reviews, and the name it replaces.
+REVIEW_PUSH_KEY = "max_pushes_per_request"
+OLD_REVIEW_PUSH_KEY = "single_attempted_address_max_steps"
+OLD_REVIEW_PUSH_REMOVAL = "2.0.0"
+#: Keys still read but on their way out, per section. A note names the replacement.
+DEPRECATED_KEYS = {"prs": frozenset({OLD_REVIEW_PUSH_KEY})}
+
 #: Sections a body may name, per context. A pull request cannot ask for
 #: ``why_now`` and a merge commit cannot ask for ``what`` from the PR list.
 COMMIT_SECTIONS = ("why", "what", "verification", "risk", "refs")
@@ -75,7 +82,7 @@ DEFAULTS: dict[str, Any] = {
         "align": "require",
         "agent_coauthor": "allow",
         "agent_may_address_review": "on_request",
-        "single_attempted_address_max_steps": 5,
+        "max_pushes_per_request": 1,
         "draft": "allow",
         "body_sections": ["why", "what", "verification", "risk"],
     },
@@ -291,6 +298,22 @@ def load(root: Path) -> dict[str, Any]:
     return build_policy(read_raw(root))
 
 
+def review_push_limit(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> int:
+    """The pushes one request may spend answering reviews, from whichever key declares it.
+
+    The new key wins when both are set, the old name still counts until it is removed in v2.0.0,
+    and with neither declared the built-in default applies. Call it on a validated policy: a value
+    that is not a positive integer is a validation error, not something this resolves.
+    """
+    declared = (raw or {}).get("prs") or {}
+
+    for key in (REVIEW_PUSH_KEY, OLD_REVIEW_PUSH_KEY):
+        if key in declared:
+            return declared[key]
+
+    return policy["prs"][REVIEW_PUSH_KEY]
+
+
 def _is_str_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
@@ -328,7 +351,7 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
             continue
 
         for key in value:
-            if key not in allowed:
+            if key not in allowed and key not in DEPRECATED_KEYS.get(section, ()):
                 found.append(
                     Violation(
                         "error",
@@ -673,13 +696,36 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
     if prs.get("align") not in ("off", "require"):
         found.append(Violation("error", "prs.align", 'must be "off" or "require"'))
 
-    steps = prs.get("single_attempted_address_max_steps")
-    if isinstance(steps, bool) or not isinstance(steps, int) or steps < 1:
+    declared_prs = (raw or {}).get("prs") or {}
+    renamed = OLD_REVIEW_PUSH_KEY in declared_prs
+
+    for key in (REVIEW_PUSH_KEY, OLD_REVIEW_PUSH_KEY):
+        if key not in prs:
+            continue
+
+        limit = prs[key]
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            found.append(
+                Violation("error", f"prs.{key}", "must be an integer of at least 1")
+            )
+
+    if renamed and REVIEW_PUSH_KEY in declared_prs:
         found.append(
             Violation(
-                "error",
-                "prs.single_attempted_address_max_steps",
-                "must be an integer of at least 1",
+                "note",
+                f"prs.{OLD_REVIEW_PUSH_KEY}",
+                f"ignored because prs.{REVIEW_PUSH_KEY} is set and takes effect; this name is "
+                f"removed in v{OLD_REVIEW_PUSH_REMOVAL}",
+            )
+        )
+
+    elif renamed:
+        found.append(
+            Violation(
+                "note",
+                f"prs.{OLD_REVIEW_PUSH_KEY}",
+                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
+                f"v{OLD_REVIEW_PUSH_REMOVAL}",
             )
         )
 

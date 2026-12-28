@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -268,6 +269,15 @@ class PolicyValidationTest(unittest.TestCase):
 
         return code, output.getvalue(), errors.getvalue()
 
+    def show(self) -> dict:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "show", "--json"])
+
+        self.assertEqual(code, 0)
+        return json.loads(output.getvalue())["effective"]["prs"]
+
     def test_an_unknown_table_is_an_error(self) -> None:
         self.write("[foo]\nbar = 1\n")
         code, output, _ = self.run_check()
@@ -323,37 +333,106 @@ class PolicyValidationTest(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 self.assertNotIn("prs.agent_may_address_review", output)
 
-    def test_the_review_step_limit_accepts_a_positive_integer(self) -> None:
+    def test_the_review_push_limit_accepts_a_positive_integer(self) -> None:
         for value in ("1", "5", "20"):
-            with self.subTest(value=value):
+            with self.subTest(key="max_pushes_per_request", value=value):
+                self.write(f"[prs]\nmax_pushes_per_request = {value}\n")
+                code, output, _ = self.run_check("--strict")
+
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("max_pushes_per_request", output)
+
+        for value in ("1", "5", "20"):
+            with self.subTest(key="single_attempted_address_max_steps", value=value):
                 self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
                 code, output, _ = self.run_check()
 
                 self.assertEqual(code, 0, output)
-                self.assertNotIn("single_attempted_address_max_steps", output)
+                self.assertIn("note:", output)
+                self.assertNotIn("error:", output)
 
-    def test_zero_or_a_negative_review_step_limit_is_an_error(self) -> None:
-        for value in ("0", "-2"):
-            with self.subTest(value=value):
-                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
-                code, output, _ = self.run_check()
+    def test_zero_or_a_negative_review_push_limit_is_an_error(self) -> None:
+        for key in ("max_pushes_per_request", "single_attempted_address_max_steps"):
+            for value in ("0", "-2"):
+                with self.subTest(key=key, value=value):
+                    self.write(f"[prs]\n{key} = {value}\n")
+                    code, output, _ = self.run_check()
 
-                self.assertEqual(code, 2)
-                self.assertIn("single_attempted_address_max_steps", output)
+                    self.assertEqual(code, 2)
+                    self.assertIn(key, output)
 
-    def test_a_string_or_boolean_review_step_limit_is_an_error(self) -> None:
-        for value in ('"5"', "true"):
-            with self.subTest(value=value):
-                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
-                code, output, _ = self.run_check()
+    def test_a_string_or_boolean_review_push_limit_is_an_error(self) -> None:
+        for key in ("max_pushes_per_request", "single_attempted_address_max_steps"):
+            for value in ('"5"', "true"):
+                with self.subTest(key=key, value=value):
+                    self.write(f"[prs]\n{key} = {value}\n")
+                    code, output, _ = self.run_check()
 
-                self.assertEqual(code, 2)
-                self.assertIn("single_attempted_address_max_steps", output)
+                    self.assertEqual(code, 2)
+                    self.assertIn(key, output)
 
-    def test_the_default_review_step_limit_is_five(self) -> None:
-        loaded = policy.deep_merge(policy.DEFAULTS, {"prs": {}})
+    def test_the_default_review_push_limit_is_one(self) -> None:
+        shown = self.show()
 
-        self.assertEqual(loaded["prs"]["single_attempted_address_max_steps"], 5)
+        self.assertEqual(shown["max_pushes_per_request"], 1)
+        self.assertEqual(shown["single_attempted_address_max_steps"], 1)
+
+    def test_the_new_key_sets_the_limit_without_a_finding(self) -> None:
+        self.write("[prs]\nmax_pushes_per_request = 3\n")
+        code, output, _ = self.run_check("--strict")
+
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("max_pushes_per_request", output)
+        self.assertEqual(self.show()["max_pushes_per_request"], 3)
+        self.assertEqual(self.show()["single_attempted_address_max_steps"], 3)
+
+    def test_the_old_key_sets_the_limit_and_notes_the_rename(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 0)
+        self.assertIn("note: prs.single_attempted_address_max_steps", output)
+        self.assertNotIn("warning:", output)
+        self.assertIn("prs.max_pushes_per_request", output)
+        self.assertIn("v2.0.0", output)
+        self.assertIn("deprecated", output)
+
+        shown = self.show()
+
+        self.assertEqual(shown["max_pushes_per_request"], 4)
+        self.assertEqual(shown["single_attempted_address_max_steps"], 4)
+
+    def test_the_new_key_wins_when_both_are_set(self) -> None:
+        self.write(
+            "[prs]\nmax_pushes_per_request = 2\nsingle_attempted_address_max_steps = 9\n"
+        )
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 0)
+        self.assertIn("note:", output)
+        self.assertIn("ignored", output)
+        self.assertIn("takes effect", output)
+        self.assertEqual(self.show()["max_pushes_per_request"], 2)
+        self.assertEqual(self.show()["single_attempted_address_max_steps"], 2)
+
+    def test_the_old_key_passes_strict(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 2\n")
+        code, output, _ = self.run_check("--strict")
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("note: prs.single_attempted_address_max_steps", output)
+
+    def test_the_plain_show_lists_the_new_key_only(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "show"])
+
+        text = output.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("prs.max_pushes_per_request = 4", text)
+        self.assertNotIn("single_attempted_address_max_steps", text)
 
     def test_an_unknown_review_value_is_an_error(self) -> None:
         self.write('[prs]\nagent_may_address_review = "sometimes"\n')

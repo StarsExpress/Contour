@@ -57,7 +57,7 @@ flowchart TD
     merge --> validate["policy.validate<br/>unknown keys, types, contradictions"]
     validate -->|"errors"| exitTwo["exit 2: cannot run"]
     validate -->|"clean or warnings"| apply["checks: branch, commit, history"]
-    apply --> report["Violation list: error or warning"]
+    apply --> report["Violation list: error, warning or note"]
     report --> exit["exit 0 clean, 1 violations"]
 ```
 
@@ -66,6 +66,11 @@ flowchart TD
 - **Warnings are not errors.** `--strict` promotes them, and that is the documented tightening step.
 - **Exit codes are the contract**: 0 clean, 1 violations, 2 cannot run, 3 a write that needs
   `--confirm`. A 2 or a 3 is never reported as clean.
+- **A renamed key keeps working until a major.** `prs.single_attempted_address_max_steps` is still
+  read and still printed by `show --json`, equal to the limit `prs.max_pushes_per_request` sets, and
+  `validate` reports it as a note that the old name is gone in v2.0.0, so `--strict` does not fail
+  on it. The rename is the shape a deprecated key follows: read it, report a note, print it, and
+  remove it in the next major.
 - **`check` names the skill version it expects, on stderr.** One line at the start of every run, in
   every mode, `--json` and the commit-msg hook included. It is a notice, not a finding: the exit code,
   the `--strict` result, the counts and every stdout byte are what they were. The skill carries

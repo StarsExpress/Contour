@@ -269,8 +269,13 @@ an error, and `contour show` prints the merged result. The keys a repository set
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
 | `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `prs.single_attempted_address_max_steps` | `5` | Most fix-and-push steps one user request may take when addressing a review. |
+| `prs.max_pushes_per_request` | `1` | Pushes one user request may spend answering reviews; the push that opens the pull request does not count. |
+| `prs.single_attempted_address_max_steps` | — | The old name of the same limit, removed in v2.0.0; it still works and is reported as a note. |
 | `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses them. |
+
+A repository upgrading from 1.4.0 changes the CLI pin and the key in the same pull request: `--strict`
+judges the pull request with the base commit's policy, where the old key is only a note, so it does not
+fail; add `prs.max_pushes_per_request` only when the limit should differ from `1`.
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
@@ -319,8 +324,15 @@ Contour promises these interfaces from 1.0.0 on:
 | Exit codes | `0` clean, `1` violations, `2` cannot run, `3` a write that needs `--confirm`. |
 | `--json` | The keys of the object a command prints. A minor release may add a key; removing or renaming one needs a major. |
 
-Version numbers follow semver. A removal or a change of meaning starts with a deprecation warning in a
+Version numbers follow semver. A removal or a change of meaning starts with a deprecation notice in a
 minor release and lands no earlier than the next major. `CHANGELOG.md` records every release.
+
+The review push limit is the one exception so far, approved by the owner: its default moves from `5` to
+`1` and the count changes from fixes to pushes without the deprecation step above, because the old
+default allowed the review loop the key name promised to stop. The rename itself keeps the usual path:
+`prs.single_attempted_address_max_steps` still works, draws a deprecation notice, and is removed no
+earlier than v2.0.0.
+`CHANGELOG.md` names the release that carries it.
 
 ## License
 
