@@ -33,12 +33,12 @@ agents = ["noreply@deepseek.com"]
 # What a pull request states, and where it targets.
 [prs]
 base = "default"
-max_pushes_per_request = 1
 title = "commit_subject"
 scope = "forbid"
 align = "require"
 agent_coauthor = "require"
 agent_may_address_review = "on_request"
+max_pushes_per_request = 1
 body_sections = ["summary", "changes", "verification", "caveats"]
 
 # Whether a text ends with a period: allow, forbid or require.
