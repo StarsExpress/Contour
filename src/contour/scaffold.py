@@ -290,7 +290,11 @@ def render_formats(policy: dict[str, Any]) -> str:
             period_key="pr_title",
             language=language,
         )
-        lines.extend(["## Pull request", "", "```", title, ""])
+        # Two blocks, so a whole example is never pasted into the body: a squash landing would
+        # then carry the title twice, once as the subject and once as the body's first line.
+        lines.extend(
+            ["## Pull request", "", "Title:", "", "```", title, "```", "", "Body:", "", "```"]
+        )
 
         for label in prs["body_sections"]:
             text = _with_period(

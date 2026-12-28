@@ -19,9 +19,15 @@ Merge branch 'feat/thing' into main
 
 ## Pull request
 
+Title:
+
 ```
 feat: added a thing.
+```
 
+Body:
+
+```
 ### Why
 the problem this solves.
 

@@ -15,6 +15,7 @@ All notable changes to Contour are recorded here. The format follows
 
 - The push limit defaults to `1` instead of `5`. This skips the deprecation step the README's Stability section describes for a change of meaning, by the owner's decision: one push per request is what the key name promised, and `5` let a review loop run unchecked.
 - A deprecation may be reported as a note, which `--strict` does not fail on; README "Stability" now says deprecation notice rather than warning. Read the notes before a major upgrade.
+- The pull-request example in `FORMATS.md`, shipped and generated, is two blocks, `Title` and `Body`, so pasting the whole example into a pull-request body cannot carry the title twice; `check --message --as pr` still reads one file, with the title on line 1.
 
 ### Deprecated
 

@@ -326,10 +326,14 @@ class InitTest(unittest.TestCase):
         text = (ROOT / "skills" / "contour" / "references" / "FORMATS.md").read_text(
             encoding="utf-8"
         )
-        block = text.split("## Pull request")[1].split("```")[1].strip("\n")
-        lines = block.splitlines()
-        found = checks.check_pr_text(lines[0], "\n".join(lines[1:]), policy.DEFAULTS)
+        section = text.split("## Pull request")[1]
+        parts = section.split("```")
+        title = parts[1].strip("\n")
+        body = parts[3].strip("\n")
+        found = checks.check_pr_text(title, body, policy.DEFAULTS)
 
+        self.assertIn("Title:", parts[0])
+        self.assertIn("Body:", parts[2])
         self.assertEqual(found, [])
 
     def test_init_squash_on_a_long_lived_side_resets_after_merge(self) -> None:
@@ -516,10 +520,9 @@ class FormatsScaffoldTest(unittest.TestCase):
         return text.split("## Commit")[1].split("```")[1].strip("\n")
 
     def pr_block(self, text: str) -> tuple[str, str]:
-        block = text.split("## Pull request")[1].split("```")[1].strip("\n")
-        lines = block.splitlines()
+        parts = text.split("## Pull request")[1].split("```")
 
-        return lines[0], "\n".join(lines[1:])
+        return parts[1].strip("\n"), parts[3].strip("\n")
 
     def test_the_default_examples_pass_their_own_check(self) -> None:
         text, effective = self.render()
