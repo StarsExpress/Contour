@@ -452,15 +452,20 @@ def check_commit(
         if landed_squash:
             # A squash body is the pull-request body, whose sections are `###` headings; the
             # commit shape is still read, and the vocabulary keeps a following label from
-            # counting as the previous section's text.
-            found.extend(
-                _check_sections(
-                    body,
-                    commits["body_required"],
-                    "commit",
-                    vocabulary=COMMIT_SECTIONS,
-                )
+            # counting as the previous section's text. The headed reading is stricter than
+            # 1.4.0 in one way — a `#` line ends a `Label:` section — so a body the labels
+            # alone accept is kept, while one they reject still reports the headed findings.
+            headed = _check_sections(
+                body,
+                commits["body_required"],
+                "commit",
+                vocabulary=COMMIT_SECTIONS,
             )
+
+            if headed and not _check_body(body, commits["body_required"], "commit"):
+                headed = []
+
+            found.extend(headed)
 
         else:
             found.extend(_check_body(body, commits["body_required"], "commit"))
