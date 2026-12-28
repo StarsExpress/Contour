@@ -47,9 +47,15 @@ A sync merge subject ends with a period too, which git's default does not: pass 
 
 ## Pull request
 
+Title:
+
 ```
 feat: validated commit messages against the repository policy.
+```
 
+Body:
+
+```
 ### Summary
 Agents were inventing their own commit style per session, so history read
 differently depending on who wrote it.
@@ -68,11 +74,12 @@ The date check accepts an invalid day such as 31 April, which is left for a late
 Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 ```
 
-The first line is the title and everything after it is the body. The headings are this repository's
-`prs.body_sections`: Summary, Changes, Verification, Caveats. `###` is
-this repository's own choice — the shipped template writes `##`, and a repository is free to edit its
-copy. The pull request comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent
-merges only the pull request the user names and asks for.
+`Title` is the pull-request title, and `Body` starts at its first section heading; `contour check
+--message <file> --as pr` still reads one file with the title on line 1. The headings are this
+repository's `prs.body_sections`: Summary, Changes, Verification, Caveats. `###` is this repository's own
+choice — the shipped template writes `##`, and a repository is free to edit its copy. The pull request
+comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent merges only the pull
+request the user names and asks for.
 
 ## Branches
 

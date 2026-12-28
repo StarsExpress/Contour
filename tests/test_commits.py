@@ -407,6 +407,12 @@ class SquashLandingTest(unittest.TestCase):
                     errors(checks.check_commit(self.message + body, local, landed=True))
                 )
 
+    def test_a_label_section_with_a_subheading_still_passes(self) -> None:
+        local = policy.deep_merge(self.policy, {"commits": {"body_required": ["why"]}})
+        message = "feat: a landing.\n\nWhy:\n### Context\nbecause it does.\n"
+
+        self.assertEqual(checks.check_commit(message, local, landed=True), [])
+
     def test_a_section_ended_by_another_label_is_empty(self) -> None:
         local = policy.deep_merge(self.policy, {"commits": {"body_required": ["why"]}})
         message = "feat: a landing.\n\nWhy:\nRisk: x.\n"

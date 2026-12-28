@@ -14,8 +14,8 @@ the directory is already tracked.
 and exits 2 when neither does, so a stealth or plugin-only setup never gains a tracked tree it was told
 not to have.
 
-The generated examples are here too: every shipped example passes its own check, the merge block
-follows `merges.method`, a full-width period satisfies `add_period`, a trunk-only policy gets no pull
+The generated examples are here too: every shipped example passes its own check, the pull-request
+example is a `Title` block and a `Body` block, the merge block follows `merges.method`, a full-width period satisfies `add_period`, a trunk-only policy gets no pull
 request or branch block, and the old `.contour/formats.md` name warns while the new one is silent.
 
 Some cases in `tests/test_policy.py` also call `scaffold.init` or `scaffold.render_policy`. They and the

@@ -58,9 +58,15 @@ pull-request title.
 
 ## Pull request
 
+Title:
+
 ```
 feat(contour): validate commit messages against the repository policy
+```
 
+Body:
+
+```
 ### Why
 Agents were inventing their own commit style per session, so history read
 differently depending on who wrote it. The repository had conventions but no
@@ -81,8 +87,9 @@ Policy files are new, so no repository changes behaviour until it adds one.
 Rollback is reverting the commit; the CLI has no runtime side effects.
 ```
 
-The first line is the title and everything after it is the body. `What` is intent, not inventory.
-If a bullet would be obvious from the diff, drop it.
+`Title` is the pull-request title, and `Body` starts at its first section heading. `contour check
+--message <file> --as pr` still reads one file: the title on line 1, a blank line, then the body. `What`
+is intent, not inventory. If a bullet would be obvious from the diff, drop it.
 
 ## Branch names
 
