@@ -439,7 +439,7 @@ class PolicyValidationTest(unittest.TestCase):
 
         self.assertEqual(code, 0, output)
         self.assertIn("it sets 5", output)
-        self.assertIn("the default is now 1", output)
+        self.assertIn("while the default is 1", output)
 
     def test_the_old_key_at_the_default_does_not_name_it(self) -> None:
         self.write("[prs]\nsingle_attempted_address_max_steps = 1\n")
