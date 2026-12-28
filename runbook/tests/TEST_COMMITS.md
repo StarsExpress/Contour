@@ -6,9 +6,10 @@ placeholder rule, or how a merge is detected.
 Covers `check_commit` and `check_merge_message`, directly and through `check`: the conventional format
 and the subject limit, the length rules for a squash's ` (#n)` suffix, the co-author rules for agents and
 for a squash, `[add_period]` for every kind of text, the placeholder rules for a merge subject, and
-merge detection read from git's parent count rather than the subject. A landed squash commit passes when
-either the `commits` rules or the squash rules accept its message, and `SquashLandingTest` states both
-halves; the CLI case showing that only a landed commit is exempt from the suffix lives in
+merge detection read from git's parent count rather than the subject. A landed squash commit keeps the
+`commits` rules with two allowances — the ` (#n)` suffix dropped before every subject rule, and `###`
+headings read as sections — and `SquashLandingTest` states what still fails under them; the CLI case
+showing that only a landed commit is exempt from the suffix lives in
 [TEST_HISTORY.md](TEST_HISTORY.md). Some cases also check pull-request co-authors and assert
 `policy.validate` on the table they exercise.
 

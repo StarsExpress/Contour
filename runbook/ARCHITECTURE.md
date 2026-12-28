@@ -96,11 +96,11 @@ each policy section; a merge subject defaults per method (`merge` the branch tem
 long-lived branch against the default branch (remote-tracking refs when they exist) and reports a
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
 never rewrites history. Under `squash`, a commit the local or remote-tracking
-default branch already contains has landed, and its trailing ` (#<n>)` does not count toward `subject_max`.
-When the `commits` rules error on such a commit, the message is re-judged by the squash rules
-(`check_merge_message`); if they accept it whole, warnings included, the commit passes, and when they do
-not, the `commits` findings are the ones reported. A direct commit written in the squash shape passes
-the same way: a landed commit cannot be told from one, and the owner accepted that.
+default branch already contains has landed, and it keeps the `commits` rules with two allowances: its
+trailing ` (#<n>)` is dropped before every subject rule, and each required section is read as a `###`
+heading or a `Label:`, with `COMMIT_SECTIONS` as the vocabulary. A direct commit on the default branch
+gets the same two allowances, because a landed commit is not told apart from one. Every other `commits`
+rule still applies, so a landing written under different `prs` settings can still be reported.
 
 ## The Two Places an Agent Can Work
 

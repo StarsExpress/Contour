@@ -337,7 +337,7 @@ class CommitTest(unittest.TestCase):
 
 
 class SquashLandingTest(unittest.TestCase):
-    """A landed squash commit passes when either rule set accepts its message."""
+    """A landed squash commit keeps the commits rules, with two allowances."""
 
     def setUp(self) -> None:
         self.policy = policy.deep_merge(
@@ -357,15 +357,73 @@ class SquashLandingTest(unittest.TestCase):
     def test_a_landed_squash_message_with_headings_passes(self) -> None:
         self.assertEqual(checks.check_commit(self.message, self.policy, landed=True), [])
 
-    def test_the_same_message_not_landed_fails(self) -> None:
-        self.assertTrue(errors(checks.check_commit(self.message, self.policy)))
+    def test_the_suffix_is_dropped_before_the_period_rule(self) -> None:
+        required = policy.deep_merge(
+            self.policy, {"add_period": {"commit_subject": "require"}}
+        )
+        message = self.message.replace("landing (#12)", "landing. (#12)")
 
-    def test_a_landed_commits_shape_still_passes(self) -> None:
+        self.assertEqual(checks.check_commit(message, required, landed=True), [])
+
+    def test_a_required_squash_coauthor_does_not_block_the_landing(self) -> None:
+        coauthors = policy.deep_merge(self.policy, {"merges": {"coauthors": "require"}})
+        message = self.message + "Co-authored-by: A <a@b.c>\n"
+
+        self.assertEqual(checks.check_commit(message, coauthors, landed=True), [])
+
+    def test_a_landed_commit_in_the_label_shape_passes(self) -> None:
         labelled = (
             "feat: a squash landing.\n\nWhy: it fixes the shape.\nVerification: ran the gate.\n"
         )
 
         self.assertEqual(checks.check_commit(labelled, self.policy, landed=True), [])
+
+    def test_the_same_message_not_landed_fails(self) -> None:
+        self.assertTrue(errors(checks.check_commit(self.message, self.policy)))
+
+    def test_a_free_subject_under_a_titleless_template_fails(self) -> None:
+        titleless = policy.deep_merge(
+            self.policy, {"merges": {"message_subject": "{source}"}}
+        )
+        message = self.message.replace("feat: a squash landing", "some free-form subject")
+
+        self.assertTrue(errors(checks.check_commit(message, titleless, landed=True)))
+
+    def test_an_opposing_agent_coauthor_rule_fails(self) -> None:
+        trailer = "Co-authored-by: DeepSeek <noreply@deepseek.com>\n"
+
+        for commits_rule, merges_rule, body in (
+            ("forbid", "require", trailer),
+            ("require", "forbid", ""),
+        ):
+            with self.subTest(commits=commits_rule, merges=merges_rule):
+                local = policy.deep_merge(
+                    self.policy, {"commits": {"agent_coauthor": commits_rule}}
+                )
+                local["merges"]["agent_coauthor"] = merges_rule
+                local["commits"]["agents"] = ["noreply@deepseek.com"]
+
+                self.assertTrue(
+                    errors(checks.check_commit(self.message + body, local, landed=True))
+                )
+
+    def test_a_section_ended_by_another_label_is_empty(self) -> None:
+        local = policy.deep_merge(self.policy, {"commits": {"body_required": ["why"]}})
+        message = "feat: a landing.\n\nWhy:\nRisk: x.\n"
+
+        found = checks.check_commit(message, local, landed=True)
+
+        self.assertEqual(errors(found), ['section "why" is empty'])
+
+    def test_a_required_scope_still_fails(self) -> None:
+        scoped = policy.deep_merge(self.policy, {"commits": {"scope": "require"}})
+
+        self.assertTrue(errors(checks.check_commit(self.message, scoped, landed=True)))
+
+    def test_a_missing_section_still_fails(self) -> None:
+        message = "feat: a squash landing (#12)\n\n### Why\n\nx\n"
+
+        self.assertTrue(errors(checks.check_commit(message, self.policy, landed=True)))
 
     def test_a_commit_that_fails_both_reports_the_commits_findings(self) -> None:
         message = "feat: a squash landing (#12)\n\n### Why\n\n"
@@ -373,29 +431,19 @@ class SquashLandingTest(unittest.TestCase):
 
         self.assertEqual(
             errors(found),
-            [
-                'missing required section "why"',
-                'missing required section "verification"',
-            ],
+            ['section "why" is empty', 'missing required section "verification"'],
         )
 
-    def test_a_free_subject_with_a_merge_template_still_fails(self) -> None:
-        empty = policy.deep_merge(
-            policy.DEFAULTS,
-            {
-                "merges": {
-                    "method": "squash",
-                    "message_subject": "Merge branch '{source}' into {target}",
-                },
-                "commits": {"body_required": ["why", "verification"]},
-                "prs": {"body_sections": []},
-            },
+    def test_a_matching_merge_template_does_not_exempt_the_subject(self) -> None:
+        merged = policy.deep_merge(
+            self.policy,
+            {"merges": {"message_subject": "Merge branch '{source}' into {target}"}},
         )
-        message = (
-            "chore: some free-form subject words (#12)\n\n### Why\n\nx\n\n### Verification\n\ny\n"
+        message = self.message.replace(
+            "feat: a squash landing", "Merge branch 'some free words' into main"
         )
 
-        self.assertTrue(errors(checks.check_commit(message, empty, landed=True)))
+        self.assertTrue(errors(checks.check_commit(message, merged, landed=True)))
 
     def test_a_merge_method_is_unchanged(self) -> None:
         merged = policy.deep_merge(self.policy, {"merges": {"method": "merge"}})
