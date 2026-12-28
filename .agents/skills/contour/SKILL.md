@@ -130,13 +130,7 @@ The CLI flags keep the landing message under policy control. GitHub's button and
 - Never force-push a branch other people may build on, and never rewrite history already on the default branch. The one exception is the documented long-lived reset after a squash landing (`sync.after_merge = "reset"`), pushed with `--force-with-lease`.
 - Never merge when `agent_may_merge` is `"never"` or `false`; under `"on_request"`, merge only the pull request the user named, and never claim a merge landed without checking.
 - Never invent verification results, reviewers, or authors.
-- Before every push, run `contour check --current --new`, adding `--strict` when the repository's CI runs it, and push only when it succeeds. The exceptions:
-  - a push after `merges.where = "local"` put a merge on the default branch: its message was checked before it landed, so run `contour check --new` only; `--current` would judge the trunk as a side branch.
-  - no `.contour/policy.toml` in the repository: check by hand and say that you did.
-
-  A commit straight to the default branch (`branch.side = "none"` or `commits.allow_direct_to_default = true`) follows the default rule.
-
-  A failure that shows up after a push means stop and ask.
+- Before a push that answers a review, run `contour check --current --new`, adding `--strict` when the repository's CI runs it, and push only when it succeeds. Without the CLI, check by hand and say that you did. A failure that shows up after a push means stop and ask.
 - When the policy contradicts the repository's actual practice — it says `main` but the repository uses `develop` — follow the repository, and tell the user the policy is stale so it can be fixed.
 
 ## Defaults when no policy exists

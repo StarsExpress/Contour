@@ -8,7 +8,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - `prs.max_pushes_per_request` (default `1`): how many times an agent may push to answer reviews before it must come back to you. Every such push counts, an amend that only repairs a message included; the push that opens the pull request does not. A new review gives no new allowance, only a new request from you does, and at the limit the agent stops and reports what is still open.
-- The skill picks the pre-push check by situation, before every push and not only one that answers a review: `contour check --current --new` by default, adding `--strict` when the repository's CI runs it; `contour check --new` alone for a push after a local merge landed on the trunk, whose message was checked before it landed; and a hand check when the repository has no policy. A commit straight to the trunk follows the default rule.
+- The skill runs `contour check --current --new` before a push that answers a review, adding `--strict` when the repository's CI runs it, and pushes only when it succeeds; without the CLI it checks by hand and says so. A failure that shows up after a push means stop and ask.
 
 ### Changed
 

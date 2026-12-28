@@ -334,14 +334,22 @@ class PolicyValidationTest(unittest.TestCase):
                 self.assertNotIn("prs.agent_may_address_review", output)
 
     def test_the_review_push_limit_accepts_a_positive_integer(self) -> None:
-        for key in ("max_pushes_per_request", "single_attempted_address_max_steps"):
-            for value in ("1", "5", "20"):
-                with self.subTest(key=key, value=value):
-                    self.write(f"[prs]\n{key} = {value}\n")
-                    code, output, _ = self.run_check()
+        for value in ("1", "5", "20"):
+            with self.subTest(key="max_pushes_per_request", value=value):
+                self.write(f"[prs]\nmax_pushes_per_request = {value}\n")
+                code, output, _ = self.run_check("--strict")
 
-                    self.assertEqual(code, 0, output)
-                    self.assertNotIn("error:", output)
+                self.assertEqual(code, 0, output)
+                self.assertNotIn("max_pushes_per_request", output)
+
+        for value in ("1", "5", "20"):
+            with self.subTest(key="single_attempted_address_max_steps", value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 0, output)
+                self.assertIn("note:", output)
+                self.assertNotIn("error:", output)
 
     def test_zero_or_a_negative_review_push_limit_is_an_error(self) -> None:
         for key in ("max_pushes_per_request", "single_attempted_address_max_steps"):
@@ -369,12 +377,12 @@ class PolicyValidationTest(unittest.TestCase):
         self.assertEqual(shown["max_pushes_per_request"], 1)
         self.assertEqual(shown["single_attempted_address_max_steps"], 1)
 
-    def test_the_new_key_sets_the_limit_without_a_warning(self) -> None:
+    def test_the_new_key_sets_the_limit_without_a_finding(self) -> None:
         self.write("[prs]\nmax_pushes_per_request = 3\n")
-        code, output, _ = self.run_check()
+        code, output, _ = self.run_check("--strict")
 
-        self.assertEqual(code, 0)
-        self.assertNotIn("deprecated", output)
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("max_pushes_per_request", output)
         self.assertEqual(self.show()["max_pushes_per_request"], 3)
         self.assertEqual(self.show()["single_attempted_address_max_steps"], 3)
 
