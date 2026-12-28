@@ -371,6 +371,17 @@ class PolicyValidationTest(unittest.TestCase):
                     self.assertEqual(code, 2)
                     self.assertIn(key, output)
 
+    def test_an_invalid_old_key_alone_also_notes_the_rename(self) -> None:
+        for value in ("0", "-2", '"5"', "true"):
+            with self.subTest(value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 2, output)
+                self.assertIn("error: prs.single_attempted_address_max_steps", output)
+                self.assertIn("note: prs.single_attempted_address_max_steps", output)
+                self.assertIn("rename it to prs.max_pushes_per_request", output)
+
     def test_the_default_review_push_limit_is_one(self) -> None:
         shown = self.show()
 
@@ -421,6 +432,43 @@ class PolicyValidationTest(unittest.TestCase):
 
         self.assertEqual(code, 0, output)
         self.assertIn("note: prs.single_attempted_address_max_steps", output)
+
+    def test_an_old_key_above_the_default_names_its_value(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 5\n")
+        code, output, _ = self.run_check("--strict")
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("it sets 5", output)
+        self.assertIn("the default is now 1", output)
+
+    def test_the_old_key_at_the_default_does_not_name_it(self) -> None:
+        self.write("[prs]\nsingle_attempted_address_max_steps = 1\n")
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("note:", output)
+        self.assertNotIn("it sets 1", output)
+        self.assertNotIn("the default is now 1", output)
+
+    def test_an_invalid_old_key_beside_a_new_key_is_only_the_note(self) -> None:
+        self.write(
+            "[prs]\nmax_pushes_per_request = 2\nsingle_attempted_address_max_steps = 0\n"
+        )
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 0, output)
+        self.assertIn("note:", output)
+        self.assertIn("ignored", output)
+        self.assertNotIn("error:", output)
+
+    def test_an_invalid_new_key_is_an_error(self) -> None:
+        self.write(
+            "[prs]\nmax_pushes_per_request = 0\nsingle_attempted_address_max_steps = 9\n"
+        )
+        code, output, _ = self.run_check()
+
+        self.assertEqual(code, 2)
+        self.assertIn("prs.max_pushes_per_request", output)
 
     def test_the_plain_show_lists_the_new_key_only(self) -> None:
         self.write("[prs]\nsingle_attempted_address_max_steps = 4\n")

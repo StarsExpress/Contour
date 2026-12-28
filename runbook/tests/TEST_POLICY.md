@@ -20,7 +20,10 @@ anything is judged, while a warning still exits 0. Loading never mutates the def
 
 The review push limit is here too: the old key, the new one, both and neither, a bad value for each, the
 note naming the replacement and v2.0.0, `--strict` still passing with the old name, and `show --json`
-reporting both names equal to the limit in force.
+reporting both names equal to the limit in force. An old key above the default of `1` has the value
+named in the note, and at the default it does not; an invalid old key beside a declared new key is only
+the note, while an invalid new key is an error; an invalid old key alone reports the error and still
+notes the rename.
 
 Other validation cases, and the checks that consume a policy, still sit beside a check in
 [TEST_COMMITS.md](TEST_COMMITS.md) or in [TEST_HISTORY.md](TEST_HISTORY.md).

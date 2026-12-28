@@ -69,8 +69,10 @@ flowchart TD
 - **A renamed key keeps working until a major.** `prs.single_attempted_address_max_steps` is still
   read and still printed by `show --json`, equal to the limit `prs.max_pushes_per_request` sets, and
   `validate` reports it as a note that the old name is gone in v2.0.0, so `--strict` does not fail
-  on it. The rename is the shape a deprecated key follows: read it, report a note, print it, and
-  remove it in the next major.
+  on it; on its own, the note names the value in force while it is above the default of `1`. Beside a
+  declared new key the old value is not validated at all, because the key is ignored. The rename is
+  the shape a deprecated key follows: read it, report a note, print it, and remove it in the next
+  major.
 - **`check` names the skill version it expects, on stderr.** One line at the start of every run, in
   every mode, `--json` and the commit-msg hook included. It is a notice, not a finding: the exit code,
   the `--strict` result, the counts and every stdout byte are what they were. The skill carries
