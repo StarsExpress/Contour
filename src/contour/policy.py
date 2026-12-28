@@ -698,18 +698,17 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
 
     declared_prs = (raw or {}).get("prs") or {}
     renamed = OLD_REVIEW_PUSH_KEY in declared_prs
+    new_key_declared = REVIEW_PUSH_KEY in declared_prs
 
-    for key in (REVIEW_PUSH_KEY, OLD_REVIEW_PUSH_KEY):
-        if key not in prs:
-            continue
+    limit = prs.get(REVIEW_PUSH_KEY)
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        found.append(
+            Violation("error", f"prs.{REVIEW_PUSH_KEY}", "must be an integer of at least 1")
+        )
 
-        limit = prs[key]
-        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
-            found.append(
-                Violation("error", f"prs.{key}", "must be an integer of at least 1")
-            )
-
-    if renamed and REVIEW_PUSH_KEY in declared_prs:
+    if renamed and new_key_declared:
+        # The old key is ignored, so it is not validated either: a finding on a key with no
+        # effect would block the rename for nothing.
         found.append(
             Violation(
                 "note",
@@ -720,14 +719,37 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
         )
 
     elif renamed:
-        found.append(
-            Violation(
-                "note",
-                f"prs.{OLD_REVIEW_PUSH_KEY}",
-                f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
-                f"v{OLD_REVIEW_PUSH_REMOVAL}",
+        old_limit = prs.get(OLD_REVIEW_PUSH_KEY)
+        if isinstance(old_limit, bool) or not isinstance(old_limit, int) or old_limit < 1:
+            found.append(
+                Violation(
+                    "error",
+                    f"prs.{OLD_REVIEW_PUSH_KEY}",
+                    "must be an integer of at least 1",
+                )
             )
-        )
+
+        elif old_limit > 1:
+            # A scaffold from 1.3.0 through 1.4.0 wrote the old key at 5; name the value in
+            # force so the owner can delete the line or choose a number.
+            found.append(
+                Violation(
+                    "note",
+                    f"prs.{OLD_REVIEW_PUSH_KEY}",
+                    f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
+                    f"v{OLD_REVIEW_PUSH_REMOVAL}; it sets {old_limit}, while the default is now 1",
+                )
+            )
+
+        else:
+            found.append(
+                Violation(
+                    "note",
+                    f"prs.{OLD_REVIEW_PUSH_KEY}",
+                    f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
+                    f"v{OLD_REVIEW_PUSH_REMOVAL}",
+                )
+            )
 
     if prs.get("agent_may_address_review") not in ("never", "on_request", "always"):
         found.append(

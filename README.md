@@ -275,7 +275,11 @@ an error, and `contour show` prints the merged result. The keys a repository set
 
 A repository upgrading from 1.4.0 changes the CLI pin and the key in the same pull request: `--strict`
 judges the pull request with the base commit's policy, where the old key is only a note, so it does not
-fail; add `prs.max_pushes_per_request` only when the limit should differ from `1`.
+fail; add `prs.max_pushes_per_request` only when the limit should differ from `1`. The new key needs a
+CLI that knows it: 1.4.0 and older reject it and exit 2, so upgrade every local CLI and the commit-msg
+hook with the pin, not only CI's. A scaffold from 1.3.0 through 1.4.0 wrote the old key at `5`; the
+value keeps working until the line is renamed or deleted, and the note names it while it is above the
+default.
 
 The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
 defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
@@ -327,12 +331,12 @@ Contour promises these interfaces from 1.0.0 on:
 Version numbers follow semver. A removal or a change of meaning starts with a deprecation notice in a
 minor release and lands no earlier than the next major. `CHANGELOG.md` records every release.
 
-The review push limit is the one exception so far, approved by the owner: its default moves from `5` to
-`1` and the count changes from fixes to pushes without the deprecation step above, because the old
-default allowed the review loop the key name promised to stop. The rename itself keeps the usual path:
-`prs.single_attempted_address_max_steps` still works, draws a deprecation notice, and is removed no
-earlier than v2.0.0.
-`CHANGELOG.md` names the release that carries it.
+Two exceptions are recorded, approved by the owner. In 1.3.1, `prs.agent_may_address_review = "always"`
+narrowed what it acts on in a patch release, without the deprecation step, as security hardening. The
+review push limit's default moves from `5` to `1` and its count from fixes to pushes without that step,
+because the old default allowed the review loop the key name promised to stop; the rename itself keeps
+the usual path, `prs.single_attempted_address_max_steps` still working with a deprecation notice until
+it is removed no earlier than v2.0.0.
 
 ## License
 
