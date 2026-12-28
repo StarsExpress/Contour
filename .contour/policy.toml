@@ -33,6 +33,7 @@ agents = ["noreply@deepseek.com"]
 # What a pull request states, and where it targets.
 [prs]
 base = "default"
+max_pushes_per_request = 1
 title = "commit_subject"
 scope = "forbid"
 align = "require"

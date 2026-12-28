@@ -5,7 +5,7 @@ description: Follow this repository's version-control conventions for commits, b
 
 # Contour
 
-Contour skill version: 1.4.0
+Contour skill version: 1.5.0
 
 Contour records how **this repository** wants version control done. The rules live in `.contour/policy.toml`; they belong to the project, not to you and not to your usual defaults. Read them instead of applying general best practice, and never carry values over from another repository or an earlier session.
 

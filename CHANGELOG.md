@@ -5,17 +5,19 @@ All notable changes to Contour are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
 ### Added
 
 - `prs.max_pushes_per_request` (default `1`): how many times an agent may push to answer reviews before it must come back to you. Every such push counts, an amend that only repairs a message included; the push that opens the pull request does not. A new review gives no new allowance, only a new request from you does, and at the limit the agent stops and reports what is still open. Use a CLI from this release or later wherever a policy names the key: 1.4.0 and older reject it and exit 2, so upgrade every local CLI and the commit-msg hook, not only CI's pin.
 - The skill runs `contour check --current --new` before a push that answers a review, adding `--strict` when the repository's CI runs it, and pushes only when it succeeds; without the CLI it checks by hand and says so. A failure that shows up after a push means stop and ask.
-- Under `merges.method = "squash"`, a landed commit is still judged by the `commits` rules, with two allowances: the trailing ` (#<n>)` is dropped before every subject rule, and a `### Why` heading counts as the `Why:` section, so a body built from `prs.body_sections` can pass `contour check --commit` or `contour check --current`, the two that judge a landing after a GitHub merge; `--new` sees it only while the landing is unpublished. Every other `commits` rule still applies: a free-form subject, a required scope, an empty section or a missing section is still reported, and dropping the suffix can make a subject that ended in `)` fail a `forbid` period rule.
+- Under `merges.method = "squash"`, a landed commit is still judged by the `commits` rules, with two allowances: the trailing ` (#<n>)` is dropped before every subject rule, and a `### Why` heading counts as the `Why:` section, so a body built from `prs.body_sections` can pass `contour check --commit` or `contour check --current`, the two that judge a landing after a GitHub merge; `--new` sees it only while the landing is unpublished. Every other `commits` rule still applies: a free-form subject, a required scope, an empty section or a missing section is still reported — except that a `Label:` followed by a `###` line keeps the 1.4.0 reading — and dropping the suffix can make a subject that ended in `)` fail a `forbid` period rule.
 
 ### Changed
 
 - The push limit defaults to `1` instead of `5`. This skips the deprecation step the README's Stability section describes for a change of meaning, by the owner's decision: one push per request is what the key name promised, and `5` let a review loop run unchecked.
 - A deprecation may be reported as a note, which `--strict` does not fail on; README "Stability" now says deprecation notice rather than warning. Read the notes before a major upgrade.
-- The pull-request example in `FORMATS.md`, shipped and generated, is two blocks, `Title` and `Body`, so pasting the whole example into a pull-request body cannot carry the title twice; `check --message --as pr` still reads one file, with the title on line 1.
+- The pull-request example in `FORMATS.md`, shipped and generated, is two blocks, `Title` and `Body`, so copying the two blocks separately avoids repeating the title; `check --message --as pr` still reads one file, with the title on line 1.
 
 ### Deprecated
 

@@ -15,7 +15,7 @@
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
-  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.4.0-blue" alt="Version 1.4.0"></a>
+  <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.5.0-blue" alt="Version 1.5.0"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -24,9 +24,9 @@
 > *Commits, bit by bit, redraw its outline.*  
 > *Merged pull requests, one after another, land on the branch.*
 
-**New in 1.4.0:** `contour check` prints the skill version it expects on stderr, so a plugin pin left
-behind the CLI stops being silent; the skill carries its own version line, and an agent that sees a
-newer number stops and asks for the skill to be updated.
+**New in 1.5.0:** `prs.max_pushes_per_request` (default `1`) bounds the pushes one request may spend
+answering reviews, the old key is a note until v2.0.0, and a landed squash commit is read by the
+commit rules with its ` (#<n>)` suffix dropped and `###` headings accepted.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
 
@@ -126,9 +126,9 @@ shared scaffold after the user agrees.
 
 ```bash
 # With uv:
-uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.4.0"
+uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.5.0"
 # Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.4.0"
+pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.5.0"
 ```
 
 > [!WARNING]
@@ -138,7 +138,7 @@ pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.4.0"
 
 ```text
 # Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.4.0&path:/plugin"
+dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.5.0&path:/plugin"
 
 # Pin a commit (cannot move):
 dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
