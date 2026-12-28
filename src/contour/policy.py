@@ -719,7 +719,12 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
         )
 
     elif renamed:
+        note = (
+            f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
+            f"v{OLD_REVIEW_PUSH_REMOVAL}"
+        )
         old_limit = prs.get(OLD_REVIEW_PUSH_KEY)
+
         if isinstance(old_limit, bool) or not isinstance(old_limit, int) or old_limit < 1:
             found.append(
                 Violation(
@@ -729,6 +734,10 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
                 )
             )
 
+            found.append(
+                Violation("note", f"prs.{OLD_REVIEW_PUSH_KEY}", note)
+            )
+
         elif old_limit > 1:
             # A scaffold from 1.3.0 through 1.4.0 wrote the old key at 5; name the value in
             # force so the owner can delete the line or choose a number.
@@ -736,20 +745,12 @@ def validate(policy: dict[str, Any], raw: dict[str, Any] | None = None) -> list[
                 Violation(
                     "note",
                     f"prs.{OLD_REVIEW_PUSH_KEY}",
-                    f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
-                    f"v{OLD_REVIEW_PUSH_REMOVAL}; it sets {old_limit}, while the default is now 1",
+                    f"{note}; it sets {old_limit}, while the default is now 1",
                 )
             )
 
         else:
-            found.append(
-                Violation(
-                    "note",
-                    f"prs.{OLD_REVIEW_PUSH_KEY}",
-                    f"deprecated; rename it to prs.{REVIEW_PUSH_KEY}; this name is removed in "
-                    f"v{OLD_REVIEW_PUSH_REMOVAL}",
-                )
-            )
+            found.append(Violation("note", f"prs.{OLD_REVIEW_PUSH_KEY}", note))
 
     if prs.get("agent_may_address_review") not in ("never", "on_request", "always"):
         found.append(

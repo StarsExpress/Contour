@@ -371,6 +371,17 @@ class PolicyValidationTest(unittest.TestCase):
                     self.assertEqual(code, 2)
                     self.assertIn(key, output)
 
+    def test_an_invalid_old_key_alone_also_notes_the_rename(self) -> None:
+        for value in ("0", "-2", '"5"', "true"):
+            with self.subTest(value=value):
+                self.write(f"[prs]\nsingle_attempted_address_max_steps = {value}\n")
+                code, output, _ = self.run_check()
+
+                self.assertEqual(code, 2, output)
+                self.assertIn("error: prs.single_attempted_address_max_steps", output)
+                self.assertIn("note: prs.single_attempted_address_max_steps", output)
+                self.assertIn("rename it to prs.max_pushes_per_request", output)
+
     def test_the_default_review_push_limit_is_one(self) -> None:
         shown = self.show()
 
