@@ -336,6 +336,73 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(checks.check_commit(message, localised), [])
 
 
+class SquashLandingTest(unittest.TestCase):
+    """A landed squash commit passes when either rule set accepts its message."""
+
+    def setUp(self) -> None:
+        self.policy = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {"method": "squash", "message_subject": "{title}"},
+                "commits": {"body_required": ["why", "verification"]},
+                "prs": {"body_sections": ["why", "verification"]},
+            },
+        )
+        self.message = (
+            "feat: a squash landing (#12)\n\n"
+            "### Why\n\nBecause the body uses headings.\n\n"
+            "### Verification\n\nRan the gate.\n"
+        )
+
+    def test_a_landed_squash_message_with_headings_passes(self) -> None:
+        self.assertEqual(checks.check_commit(self.message, self.policy, landed=True), [])
+
+    def test_the_same_message_not_landed_fails(self) -> None:
+        self.assertTrue(errors(checks.check_commit(self.message, self.policy)))
+
+    def test_a_landed_commits_shape_still_passes(self) -> None:
+        labelled = (
+            "feat: a squash landing.\n\nWhy: it fixes the shape.\nVerification: ran the gate.\n"
+        )
+
+        self.assertEqual(checks.check_commit(labelled, self.policy, landed=True), [])
+
+    def test_a_commit_that_fails_both_reports_the_commits_findings(self) -> None:
+        message = "feat: a squash landing (#12)\n\n### Why\n\n"
+        found = checks.check_commit(message, self.policy, landed=True)
+
+        self.assertEqual(
+            errors(found),
+            [
+                'missing required section "why"',
+                'missing required section "verification"',
+            ],
+        )
+
+    def test_a_free_subject_with_a_merge_template_still_fails(self) -> None:
+        empty = policy.deep_merge(
+            policy.DEFAULTS,
+            {
+                "merges": {
+                    "method": "squash",
+                    "message_subject": "Merge branch '{source}' into {target}",
+                },
+                "commits": {"body_required": ["why", "verification"]},
+                "prs": {"body_sections": []},
+            },
+        )
+        message = (
+            "chore: some free-form subject words (#12)\n\n### Why\n\nx\n\n### Verification\n\ny\n"
+        )
+
+        self.assertTrue(errors(checks.check_commit(message, empty, landed=True)))
+
+    def test_a_merge_method_is_unchanged(self) -> None:
+        merged = policy.deep_merge(self.policy, {"merges": {"method": "merge"}})
+
+        self.assertTrue(errors(checks.check_commit(self.message, merged, landed=True)))
+
+
 class CoauthorTest(unittest.TestCase):
     """Agent and squash co-author trailers."""
 

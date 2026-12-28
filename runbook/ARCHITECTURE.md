@@ -97,6 +97,10 @@ long-lived branch against the default branch (remote-tracking refs when they exi
 branch that lags behind or has diverged. `commit_message` resolves a revision through `git log -1 --format=%B`; the module
 never rewrites history. Under `squash`, a commit the local or remote-tracking
 default branch already contains has landed, and its trailing ` (#<n>)` does not count toward `subject_max`.
+When the `commits` rules error on such a commit, the message is re-judged by the squash rules
+(`check_merge_message`); if they accept it whole, warnings included, the commit passes, and when they do
+not, the `commits` findings are the ones reported. A direct commit written in the squash shape passes
+the same way: a landed commit cannot be told from one, and the owner accepted that.
 
 ## The Two Places an Agent Can Work
 

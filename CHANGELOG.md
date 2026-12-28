@@ -9,6 +9,7 @@ All notable changes to Contour are recorded here. The format follows
 
 - `prs.max_pushes_per_request` (default `1`): how many times an agent may push to answer reviews before it must come back to you. Every such push counts, an amend that only repairs a message included; the push that opens the pull request does not. A new review gives no new allowance, only a new request from you does, and at the limit the agent stops and reports what is still open. Use a CLI from this release or later wherever a policy names the key: 1.4.0 and older reject it and exit 2, so upgrade every local CLI and the commit-msg hook, not only CI's pin.
 - The skill runs `contour check --current --new` before a push that answers a review, adding `--strict` when the repository's CI runs it, and pushes only when it succeeds; without the CLI it checks by hand and says so. A failure that shows up after a push means stop and ask.
+- Under `merges.method = "squash"`, a landed commit passes when either the `commits` rules or the squash rules accept its message: a squash body written as the pull-request template builds it (`### Why` headings) no longer fails `contour check --new` after the landing. The message still fails when it meets neither rule set, and the `commits` findings are the ones reported.
 
 ### Changed
 

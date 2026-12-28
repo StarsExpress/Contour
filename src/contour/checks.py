@@ -456,6 +456,20 @@ def check_commit(
             )
         )
 
+        if (
+            landed
+            and policy["merges"]["method"] == "squash"
+            and any(item.level == "error" for item in found)
+            and not check_merge_message(message, policy, sync=False, landed=True)
+        ):
+            # A squash landing reaches the trunk as an ordinary commit, but its message was
+            # written for `--as merge`, whose body sections and co-author rules differ. The
+            # landing passes when the squash rules accept it whole, warnings included: a
+            # subject warning there skips the title check, so "no error" would let any
+            # free-form subject through. A direct commit in the squash shape passes too,
+            # because the owner accepted that a landed commit cannot be told from one.
+            return []
+
     if not is_merge:
         found.extend(_check_language(subject, body, commits["language"]))
 
@@ -991,6 +1005,7 @@ def check_merge_message(
     *,
     sync: bool = False,
     authors: list[str] | None = None,
+    landed: bool = False,
 ) -> list[Violation]:
     """Validate a merge message: the subject for its method, then the body that method owes."""
     merges = policy["merges"]
