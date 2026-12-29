@@ -24,7 +24,7 @@ SKILL_IN_WHEEL = tuple(
     for path in sorted(SKILL_SOURCE.rglob("*"))
     if path.is_file()
 )
-DEV_ONLY_IN_WHEEL = ("tools/", "runbook/")
+DEV_ONLY_IN_WHEEL = ("tools/", "runbook/", "docs/")
 
 
 def _python() -> str:

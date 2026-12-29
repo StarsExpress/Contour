@@ -121,7 +121,7 @@ heading or a `Label:`. Every other `commits` rule still applies, so a landing wr
 
 An absolute `dir` outside the session workspace needs the sandbox's permission, which a policy file cannot grant itself: `contour work start` probes the directory and, when the write is denied, prints the `additionalWritableRoots` entry the human must add to their profile patch. Never work around that denial by choosing another directory.
 
-The shadow copy is unpacked from `HEAD` with no `.git`, so nothing in it is visible to Git until `contour work apply --confirm`. `apply` never overwrites a file whose repository copy has moved since the workspace started; it skips and reports it. `--mirror` additionally deletes repository files the workspace does not carry.
+The shadow copy is unpacked from `HEAD` with no `.git`, so nothing in it is visible to Git until `contour work apply --confirm`. `apply` never overwrites a file whose repository copy has moved since the workspace started; it skips and reports it. `--mirror` additionally deletes untracked files the workspace does not carry, which Git cannot restore; Git-ignored files and dot-named files are left alone, but the protection reads the file's own name, so a file inside a dot-named folder such as `.vscode/settings.json` is deleted too.
 
 ## `[archive]`
 
@@ -133,7 +133,7 @@ The shadow copy is unpacked from `HEAD` with no `.git`, so nothing in it is visi
 
 `contour archive sync` clears `dir` and unpacks `branch.default` into it, so `dir` must hold nothing else. The copy always mirrors the default branch at its current commit, which is why a commit on a side branch leaves it unchanged. `contour archive status` compares the directory with the branch and exits `1` on drift.
 
-A sync refuses to clear a filesystem root, the home directory, any directory containing it, and the repository itself. Those three guards exist because the wipe is otherwise unconditional by design.
+A sync refuses to clear a filesystem root, the home directory or the repository, any directory containing either, anything inside the Git directory, and a non-empty directory that has no `.contour-managed` marker.
 
 ## Validation
 
