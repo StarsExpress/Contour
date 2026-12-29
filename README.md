@@ -16,6 +16,7 @@
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
   <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.5.0-blue" alt="Version 1.5.0"></a>
+  <a href="https://starsexpress.github.io/Contour/"><img src="https://img.shields.io/badge/docs-site-4EC5B1" alt="Documentation site"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
