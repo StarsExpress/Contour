@@ -19,7 +19,7 @@ Every task follows these, in this order.
   too; write it into `next_steps/` before implementing it.
 - **Done means the gate passes**, over the whole repository and never a single test script:
   `python3 scripts/check.py`. CI runs the same script on Python 3.11, 3.12, 3.13 and 3.14.
-- **The product boundary is `src/contour/`**. `tools/`, `runbook/`, `scripts/` and `tests/` never ship.
+- **The product boundary is `src/contour/`**. `tools/`, `runbook/`, `scripts/`, `tests/` and `docs/` never ship.
   The gate is development tooling; the product is the policy model and the checks it applies.
 - **Tests**: add the test where `runbook/tests/INDEX.md` points. A new test script ships with its
   `runbook/tests/<STEM>.md` and its row in that table, in the same change; the gate fails otherwise
@@ -45,7 +45,7 @@ Every task follows these, in this order.
 |---|---|---|---|
 | 1 | The gate is `scripts/check.py`, and it runs every step in order. Exit 0 is the only clean result. | `ARCHITECTURE.md`, "The Check Pipeline" | the gate itself, and `.github/workflows/ci.yml`; none by design, because a test that exercised the gate would be the gate |
 | 2 | `--fast` never runs a step the full gate does not run, and always runs fewer. | `ARCHITECTURE.md`, "The Check Pipeline" | `tests/test_gate.py::GateDefinitionTest::test_the_fast_subset_is_part_of_the_full_gate` |
-| 3 | The wheel carries `src/contour/` with the skill inside it, and never `tools/` or `runbook/`. | `ARCHITECTURE.md`, "Boundaries" | `scripts/check.py`, the wheel step |
+| 3 | The wheel carries `src/contour/` with the skill inside it, and never `tools/`, `runbook/` or `docs/`. | `ARCHITECTURE.md`, "Boundaries" | `scripts/check.py`, the wheel step |
 | 4 | The canonical skill lives in `skills/contour/`; the package, bundle and repository copies are generated and never drift. `.contour/FORMATS.md` is the repository's own worked examples: it overrides the shipped reference and is deliberately not a copy. | `ARCHITECTURE.md`, "The Skill Copies" | `scripts/check.py`, the skill step (`scripts/sync_skill.py --check`) |
 | 5 | Every test script has a page in `runbook/tests/`, every page has a script, and `INDEX.md` links each page in both directions. | `README.md`, "Keeping This Folder Healthy" | `tests/test_runbook.py::RunbookDocumentTest::test_every_test_script_has_a_page`, `::test_every_page_has_a_test_script`, `::test_every_page_is_listed_in_the_index`, `::test_every_index_link_points_at_a_real_page` |
 | 6 | A plan file opens with a title, a blank line and a one-line summary; `AGENTS.md` stays an entry point into this folder; `ARCHITECTURE.md` keeps its diagrams. | `README.md`, "The Two Phases" | `tests/test_runbook.py::test_every_plan_file_opens_with_a_title_and_a_summary`, `::test_the_agents_file_points_at_the_runbook`, `::test_the_architecture_page_keeps_its_diagrams` |
@@ -66,3 +66,5 @@ Every task follows these, in this order.
 | 21 | `branch.snapshots` names read-only record branches: `check_branch` refuses one, a policy that puts `branch.default` or a `long_lived` branch in the list is an error, and a name matching `branch.naming` warns that it is never deleted. | `POLICY.md`, the `branch` table | `tests/test_history.py::SnapshotBranchTest` |
 | 22 | The skill version notice is stderr-only and never a finding: no exit code, `--strict` result, count or stdout byte changes, and the skill's version line equals `__version__`. | `ARCHITECTURE.md`, "The Policy Pipeline"; `DECISIONS.md`, the notice row | `tests/test_surfaces.py::VersionNoticeTest` and `::SkillVersionTest` |
 | 23 | The review push limit comes from `prs.max_pushes_per_request`, or from `prs.single_attempted_address_max_steps` until v2.0.0; the old name is a note, the new name wins when both are set, and `show --json` prints both equal to the limit in force. | `ARCHITECTURE.md`, "The Policy Pipeline"; `DECISIONS.md`, the push-limit row | `tests/test_policy.py::PolicyValidationTest`, the review push limit cases |
+| 24 | A change that alters behavior edits the `docs/` page that describes it, in the same pull request. | `ARCHITECTURE.md`, "The Documentation Site" | none, by design: no test can tell whether prose still describes the behavior |
+| 25 | Every install pin in `README.md` and `docs/*.md` names `__version__`. | `DECISIONS.md`, the pin row | `tests/test_surfaces.py::InstallPinTest` |

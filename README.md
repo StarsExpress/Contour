@@ -10,13 +10,13 @@
 <p align="center"><em>One file to govern a repository's version control without a gate: commits, pull requests, merges, branches, and code review follow-ups. Read by agents, checked by CI.</em></p>
 
 <p align="center">
-  <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
-  <a href="https://github.com/StarsExpress/Contour#install"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
+  <a href="https://starsexpress.github.io/Contour/"><img src="https://img.shields.io/badge/docs-site-4EC5B1" alt="Documentation site"></a>
+  <a href="https://starsexpress.github.io/Contour/install.html#deepseek-harness-plugin"><img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-5364F0?logo=deepseek&logoColor=white&labelColor=1F2328" alt="DeepSeek Harness plugin"></a>
+  <a href="https://starsexpress.github.io/Contour/install.html#claude-code-plugin"><img src="https://img.shields.io/badge/Claude%20Code-plugin-D97757?logo=claude&logoColor=white&labelColor=1F2328" alt="Claude Code plugin"></a>
   <a href="https://github.com/StarsExpress/Contour#the-skill"><img src="https://img.shields.io/badge/AGENTS.md-supported-2EA043" alt="AGENTS.md supported"></a>
   <a href="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml"><img src="https://github.com/StarsExpress/Contour/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB" alt="Python 3.11 to 3.14"></a>
   <a href="https://github.com/StarsExpress/Contour/releases"><img src="https://img.shields.io/badge/version-1.5.0-blue" alt="Version 1.5.0"></a>
-  <a href="https://starsexpress.github.io/Contour/"><img src="https://img.shields.io/badge/docs-site-4EC5B1" alt="Documentation site"></a>
 </p>
 
 <!-- The version badge moves with src/contour/__init__.py's __version__. -->
@@ -88,204 +88,64 @@ $ git status --porcelain
 $
 ```
 
-```text
-.contour/
-├── .gitignore     # "*": the folder ignores itself.
-├── policy.toml    # The project's conventions, as you describe them.
-└── FORMATS.md     # Worked examples.
-```
-
-No pull-request template, no skill copy, no `AGENTS.md` or `CLAUDE.md` block, and nothing under `.git/`.
-
-1. **Install a plugin** ([Install](#install)). Stealth writes no pointer into the repository, so the
-   globally installed skill is what tells your agent to read the policy.
-2. **Match the project.** The starting policy holds Contour's defaults, not theirs. Ask your agent:
-   "Edit `.contour/policy.toml` to match this project's `CONTRIBUTING.md`, pull-request template and
-   recent history."
-3. **Check your own work** with `contour check --current`. Their CI never sees your policy.
-
-> [!IMPORTANT]
-> Stealth keeps Contour's files out of the project. It does not replace the project's disclosure rules
-> for AI help. Follow them.
-
-| Good to know | |
-|---|---|
-| New clone or `git worktree` | Starts without `.contour/`: run `init --stealth` again, or copy the folder |
-| `git clean -x` | Deletes `.contour/`, your edits included |
-| `git add -f` | Still stages the files |
-| Project already tracks `.contour/` | Nothing can be hidden; the command says `NOT hidden` |
-| `.contour/.gitignore` already exists | It is kept; if it does not contain `*`, the command says `NOT hidden` |
+Only `.contour/` is written, and its own `.gitignore` hides it: no pull-request template, no skill
+copy, no pointer block, nothing under `.git/`. The full route — what to match, the disclosure note and
+the good-to-know table — lives on the
+[Stealth mode page](https://starsexpress.github.io/Contour/stealth.html).
 
 ## Install
 
-Three installs are supported, and nothing else. The package is the CLI and the checker; the plugins
-register the skill globally. A plugin writes nothing into a repository: the policy, `.contour/FORMATS.md`
-and the pull-request template come from `contour init`, or from the skill's fallback, which copies the
-shared scaffold after the user agrees.
-
-**As a Python package** — pinned to a tag, so rules change only when you decide:
-
 ```bash
-# With uv:
 uv tool install "contour @ git+https://github.com/StarsExpress/Contour@v1.5.0"
-# Or with pip:
-pip install "contour @ git+https://github.com/StarsExpress/Contour@v1.5.0"
 ```
 
 > [!WARNING]
 > Do not `pip install contour` from PyPI: that name belongs to an unrelated project.
 
-**As a DeepSeek Harness plugin** — the skill, globally, without cloning this repository:
+Please visit [Install page](https://starsexpress.github.io/Contour/install.html) of [Contour's documentation site](https://starsexpress.github.io/Contour/) for:
+- `pip` variant.
+- DeepSeek Harness plugin.
+- Claude Code plugin.
+- What to do after installing a plugin.
 
-```text
-# Pin a tag (easy to read):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#v1.5.0&path:/plugin"
-
-# Pin a commit (cannot move):
-dsh plugin --profile web add "git+https://github.com/StarsExpress/Contour.git#<full-40-char-sha>&path:/plugin"
-```
-
-Replace the tag or the full commit hash with the release you want. pnpm reads the `plugin/` subdirectory
-from its own store, so `git` must be on `PATH`, but no clone or `cd` is needed.
-
-**As a Claude Code plugin** — the same skill, through the marketplace manifest at the repository root.
-Type these inside Claude Code, not in a shell:
-
-```text
-/plugin marketplace add StarsExpress/Contour
-/plugin install contour@contour
-```
-
-After installing a plugin, tell your agent "set up Contour in this repository": it asks before writing,
-copies the shared `.contour/policy.toml`, `.contour/FORMATS.md` and pull-request template, then you edit
-the policy together and `contour check --strict` reports what still departs.
-
-## Use
+## Quick start
 
 From a repository root:
 
 ```bash
-contour init                      # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
-contour init --no-pr              # No pull requests: commit straight to the trunk.
-contour init --only-policy        # Policy only, for a repository that keeps its own files.
-contour init --only-skill --force # Refresh the repository skill copies, nothing else.
-contour init --stealth            # Only .contour/, ignored by its own .gitignore; for projects you don't own.
-contour check                     # Validate the policy file.
-contour check --branch feat/x     # Validate a branch name.
-contour check --current           # Current branch and HEAD commit.
-contour check --new               # Commits this branch has that the default branch lacks.
-contour check --commit origin/main..HEAD --strict   # Every commit in the range, oldest first.
-contour check --sync              # Long-lived branches can fast-forward to the trunk.
-contour check --message draft.txt --as commit       # A message with no commit yet.
-contour show --json               # Effective policy, defaults resolved.
-contour hook install              # Opt in: check the message before a commit exists.
+contour init           # Policy + formats + skill + PR template + AGENTS/CLAUDE pointers.
+
+# Edit `.contour/policy.toml` until it matches how the repository really works.
+contour check          # Validate the policy file.
+
+# The default policy refuses work on the trunk, so switch to a side branch and commit there.
+git switch -c feat/try-contour
+git add .  # Review `git status` first: this stages everything.
+git commit -m "chore: adopted contour" -m "Why: record how changes are made here." -m "Verification: contour check passed."
+contour check --current  # Judges the branch and its newest commit.
 ```
 
-In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base is
-missing and the command exits 2.
+Start without `--strict`, gate CI with it once the repository is clean, and read what each exit code
+means on the [CLI page](https://starsexpress.github.io/Contour/cli.html).
 
-| Exit code | Meaning |
+## Documentation
+
+[Contour's documentation site](https://starsexpress.github.io/Contour/) carries the user guides; their
+sources live in `docs/`, which the package does not carry, and the site deploys on a release tag. The
+same pull request that changes behavior edits the page. `runbook/` stays for contributors.
+
+| Page | What it covers |
 |---|---|
-| 0 | Clean |
-| 1 | Violations |
-| 2 | Checks could not run: no repository, no readable policy, or a policy that cannot be used |
-| 3 | A write that needs `--confirm` was asked for without it |
-
-Exit code 2 is not a clean result. `--strict` promotes warnings, and that is the documented tightening
-step; start without it and turn it on once the repository is clean. A `note:` line is informational:
-`--strict` never promotes it, and it does not change the exit code.
-
-`contour check` also prints one line to stderr at the start of every run whose arguments parse, naming the
-skill version it expects. An installed skill cannot learn a new rule, but it does run the check, so that line is how a
-pin left behind the CLI becomes visible; it is a notice, not a finding, so the exit code and stdout do
-not change.
-
-### How a change lands
-
-Two switches in `[commits]` decide which paths may put a change on the trunk:
-
-| `allow_direct_to_default` | `allow_pr_to_default` | Who may land |
-|---|---|---|
-| `false` (default) | `true` (default) | Pull requests only: a side branch must exist |
-| `true` | `true` | Both direct commits and pull requests |
-| `true` | `false` | Direct commits only: a trunk-only repository |
-| `false` | `false` | Neither, which `contour check` rejects as an error|
-
-GitHub's button and `gh pr merge` without `--subject` use GitHub's own wording by default; to control
-the message, use `gh pr merge --subject --body`. `check --message --as merge` applies the subject
-limit and the language rule, and does not count a squash's trailing ` (#<n>)`.
-
-`contour init --direct` flips only `allow_direct_to_default`; the side and pull-request settings stay
-as given.
-
-### In CI
-
-A pull-request job can judge only what the pull request adds, and read the policy from the base commit
-so the branch cannot relax the rule it is judged by:
-
-```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-- run: |
-    printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > pr.txt
-    contour check --policy-ref "$BASE_SHA" --commit "$BASE_SHA..$HEAD_SHA" --strict
-    contour check --policy-ref "$BASE_SHA" --branch "$HEAD_REF" --strict
-    contour check --policy-ref "$BASE_SHA" --message pr.txt --as pr --strict
-  env:
-    BASE_SHA: ${{ github.event.pull_request.base.sha }}
-    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    HEAD_REF: ${{ github.head_ref }}
-    PR_TITLE: ${{ github.event.pull_request.title }}
-    PR_BODY: ${{ github.event.pull_request.body }}
-```
-
-`--policy-ref "$BASE_SHA"` reads the policy from the base commit, and the title and body arrive through
-`env` rather than a `run:` line because a pull-request title is attacker-controlled text. On the pull
-request that first adds the policy, the base has none, so `--policy-ref` judges by the working tree's
-copy and warns.
-
-### Where an agent works
-
-`work.mode` is `in-repo` (default, every write is tracked) or `detached`, where `contour work start`
-unpacks the base commit into `work.dir`, `contour work apply --confirm` copies it back, and `contour
-work discard` throws the copy away.
-
-### Keeping an archive
-
-`archive.enabled = true` mirrors `branch.default` into `archive.dir`. **`contour archive sync` clears
-the directory and writes the branch over it**, so point `archive.dir` at a directory of its own.
-
-## Configure
-
-Settings live in `.contour/policy.toml` at the repository root. Every key is optional, an unknown key is
-an error, and `contour show` prints the merged result. The keys a repository sets most often:
-
-| Key | Default | Meaning |
-|---|---|---|
-| `branch.default` | `main` | The trunk branch name; never assume it. |
-| `branch.side` | `short-lived` | `short-lived` (one branch per change), `long-lived`, or `none` (trunk-only). |
-| `branch.long_lived` | `[]` | The long-lived branches agents work on; required with `side = "long-lived"`. |
-| `commits.agent_coauthor` | `allow` | `allow` (only listed emails), `require` (one of them) or `forbid` (none); `commits.agents` lists the emails. |
-| `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the generated pull-request template. |
-| `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
-| `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `prs.max_pushes_per_request` | `1` | Pushes one user request may spend answering reviews; the push that opens the pull request does not count. |
-| `prs.single_attempted_address_max_steps` | — | The old name of the same limit, removed in v2.0.0; it still works and is reported as a note. |
-| `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses them. |
-
-A repository upgrading from 1.4.0 changes the CLI pin and the key in the same pull request: `--strict`
-judges the pull request with the base commit's policy, where the old key is only a note, so it does not
-fail; add `prs.max_pushes_per_request` only when the limit should differ from `1`. The new key needs a
-CLI that knows it: 1.4.0 and older reject it and exit 2, so upgrade every local CLI and the commit-msg
-hook with the pin, not only CI's. A scaffold from 1.3.0 through 1.4.0 wrote the old key at `5`; the
-value keeps working, and a rename carries the number over, while deleting the line or setting the
-number to `1` returns the limit to the default; the note names it while it stands alone above the
-default.
-
-The full field list, with every default, ships with the skill as `references/POLICY.md`; the same
-defaults as a copyable file ship as `references/policy.toml`. Common init variants: `contour init
---side long-lived --long-lived dev`, `contour init --method squash`, `contour init --direct`.
+| [Getting Started](https://starsexpress.github.io/Contour/getting-started.html) | The first run: `init`, edit the policy, `check`. |
+| [Install](https://starsexpress.github.io/Contour/install.html) | All three installs. |
+| [Stealth mode](https://starsexpress.github.io/Contour/stealth.html) | Conventions for a repository you do not own, with no tracked file. |
+| [CLI](https://starsexpress.github.io/Contour/cli.html) | Every command, the exit codes, `--strict`, the version notice. |
+| [Landing and CI](https://starsexpress.github.io/Contour/landing-and-ci.html) | How a change lands, and the CI example. |
+| [Workspace and archive](https://starsexpress.github.io/Contour/workspace-and-archive.html) | Detached mode and the archive, with the warning that `archive sync` clears its directory. |
+| [Configure](https://starsexpress.github.io/Contour/configure.html) | The common keys and the `init` variants. |
+| [Advanced configuration](https://starsexpress.github.io/Contour/advanced-configuration.html) | The other keys, grouped by what you are deciding. |
+| [Policy reference](https://starsexpress.github.io/Contour/policy-reference.html) | Every field, its default, and what it constrains. |
+| [Upgrading](https://starsexpress.github.io/Contour/upgrading.html) | Moving from 1.4.0. |
 
 ## The skill
 
@@ -326,7 +186,7 @@ Contour promises these interfaces from 1.0.0 on:
 | Interface | Promise |
 | --- | --- |
 | Policy keys | Every key documented in the skill's `references/POLICY.md`, with the values it lists, stays. A minor release may add a key; removing or renaming one needs a major. |
-| CLI | `init`, `check`, `show`, `work` and `archive`, with the flags the README documents. A minor release may add a flag; removing or renaming one needs a major. |
+| CLI | `init`, `check`, `show`, `work` and `archive`, with the flags this README and the [documentation site](https://starsexpress.github.io/Contour/) document. A minor release may add a flag; removing or renaming one needs a major. |
 | Exit codes | `0` clean, `1` violations, `2` cannot run, `3` a write that needs `--confirm`. |
 | `--json` | The keys of the object a command prints. A minor release may add a key; removing or renaming one needs a major. |
 

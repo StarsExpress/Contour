@@ -20,6 +20,7 @@ then back here to pick the page for the task.
 | Understand how the pieces fit before editing `src/contour/` or `scripts/` | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Add or change a test, or decide which test file to extend | [tests/INDEX.md](tests/INDEX.md), then the matching page |
 | Run, install, pack or wire the checks and hooks | [COMMANDS.md](COMMANDS.md) |
+| Change behavior a user sees, or edit the documentation site in `docs/` | [ARCHITECTURE.md](ARCHITECTURE.md), "The Documentation Site" |
 | Ask "why is it like this?" before changing it | [DECISIONS.md](DECISIONS.md) |
 | Do the next piece of decided work | the one file in `next_steps/` the owner names |
 | (never act on these) | `discussions/`: one file per open topic, context only |
@@ -76,6 +77,8 @@ line 3: one-line summary: what it is and where it stands
   A rule with no enforcement says "none, by design" and why, rather than leaving the cell blank.
 - **A decision** goes into `DECISIONS.md` with its reason; how the thing works goes into
   `ARCHITECTURE.md`.
-- **A behavior change** updates the `ARCHITECTURE.md` paragraph that describes it, in the same change.
+- **A behavior change** updates the `ARCHITECTURE.md` paragraph that describes it and the `docs/` page
+  its users read, in the same change. `docs/` is for people who use Contour; this folder is for those
+  who develop it.
   A diagram that disagrees with the text is fixed with the text.
 - **`AGENTS.md` stays short.** Anything needed for only one kind of task belongs here instead.

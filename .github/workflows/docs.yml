@@ -1,6 +1,11 @@
 name: Docs
 
 on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'skills/contour/references/POLICY.md'
+      - '.github/workflows/docs.yml'
   push:
     tags:
       - 'v*'
@@ -8,22 +13,23 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # Deploys share one group so two never race; each pull request builds in its own.
+  group: ${{ github.event_name == 'pull_request' && format('pages-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Each page's "last updated" time comes from history.
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: "22"
 
       - name: Install dependencies
         working-directory: docs
@@ -31,16 +37,22 @@ jobs:
 
       - name: Build
         working-directory: docs
-        run: npx vitepress build
+        run: npm run build
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

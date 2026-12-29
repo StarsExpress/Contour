@@ -5,6 +5,9 @@ export default defineConfig({
   description: 'Version control governance for agents and humans',
   base: '/Contour/',
   lang: 'en-US',
+  // Sources are named like GETTING_STARTED.md; the published address stays getting-started.html.
+  // GitHub Pages serves files as-is, so addresses keep the .html suffix.
+  rewrites: (id) => id.toLowerCase().replaceAll('_', '-'),
   lastUpdated: true,
   themeConfig: {
     nav: [
@@ -16,6 +19,24 @@ export default defineConfig({
         text: 'Guide',
         items: [
           { text: 'Getting Started', link: '/getting-started' },
+          { text: 'Install', link: '/install' },
+          { text: 'Stealth Mode', link: '/stealth' },
+        ],
+      },
+      {
+        text: 'Using the CLI',
+        items: [
+          { text: 'CLI', link: '/cli' },
+          { text: 'Landing and CI', link: '/landing-and-ci' },
+          { text: 'Workspace and Archive', link: '/workspace-and-archive' },
+          { text: 'Upgrading', link: '/upgrading' },
+        ],
+      },
+      {
+        text: 'Configuration',
+        items: [
+          { text: 'Configure', link: '/configure' },
+          { text: 'Advanced Configuration', link: '/advanced-configuration' },
         ],
       },
       {

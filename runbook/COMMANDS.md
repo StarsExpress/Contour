@@ -124,6 +124,16 @@ python3 scripts/setup_blusher_hooks.py
 dsh plugin --profile web add ./tools/blusher-hooks
 ```
 
+## The Documentation Site
+
+```bash
+cd docs
+npm ci              # once, and after the lock file changes
+npm run dev         # live preview
+npm run build       # what the deploy workflow builds; the gate does not run it
+npm run preview     # serve the built site
+```
+
 ## The Wheel
 
 ```bash
@@ -131,6 +141,6 @@ python3 -m pip wheel --no-deps --wheel-dir dist .
 python3 -m zipfile -l dist/*.whl | grep contour/
 ```
 
-The wheel carries `src/contour/`, the skill inside it, and neither `tools/` nor `runbook/`. The gate
+The wheel carries `src/contour/`, the skill inside it, and none of `tools/`, `runbook/` or `docs/`. The gate
 builds and inspects the same archive, but from a temporary copy of the tree, so a read-only checkout
 still runs the step; this command is for producing a wheel you want to keep.

@@ -26,6 +26,7 @@ flowchart LR
         tests["tests/ — unittest suite"]
     end
     canonical["skills/contour/ — the only editable skill text"] -->|"sync_skill.py"| packageSkill
+    canonical -->|"included at build"| site["docs/ — the user site, never in the wheel"]
     canonical -->|"sync_skill.py"| bundleSkill["plugin/assets/skill/ — generated copy"]
     canonical -->|"sync_skill.py"| repoSkill[".agents/skills/contour/ — generated copy"]
     scripts -->|"builds and inspects"| shipped
@@ -36,7 +37,8 @@ flowchart LR
 - **`src/contour/` is the product.** `pyproject.toml` packages it, and the wheel check asserts that the
   skill files travel inside it.
 - **`scripts/`, `tools/`, `runbook/` and `tests/` are development tooling.** They may import the
-  product; the product never imports them, and the wheel check rejects `tools/` and `runbook/` by name.
+  product; the product never imports them, and the wheel check rejects `tools/`, `runbook/` and `docs/`
+  by name.
 - **`skills/contour/` is canonical, and doubles as the Claude Code plugin's skill directory.** The
   package, DSH bundle and `.agents` copies are generated; editing one is how a copy drifts.
 
@@ -138,6 +140,24 @@ rewrites whichever of `.agents/skills/contour/` and `.claude/skills/contour/` ex
 else. This applies with a plugin installed too, because a repository copy can take precedence over the
 bundled skill; a plugin-only or stealth checkout has no copy and only moves its pin.
 
+## The Documentation Site
+
+`docs/` is a VitePress site for people who use Contour, published to this repository's GitHub Pages
+under `/Contour/`. `README.md` keeps one install, a short quick start and links into it.
+
+- **Source names and addresses differ.** Page files are upper-case with underscores, and `rewrites` in
+  `docs/.vitepress/config.mjs` publishes them lower-case with hyphens. Links between pages are written
+  as addresses.
+- **One reference.** `docs/POLICY_REFERENCE.md` includes `skills/contour/references/POLICY.md` at build
+  time, from line 5, which skips that file's title and introduction. Changing those opening lines means
+  checking the range.
+- **The home page hero is custom.** `docs/.vitepress/theme/` puts the three install logos under the
+  product logo. Its links name the `##` headings of `docs/INSTALL.md`, so renaming a heading means
+  changing the theme; nothing checks this. The logos are local files in `docs/public/platforms/`.
+- **Deploy.** `.github/workflows/docs.yml` runs on a `v*` tag and by hand. It checks out the full
+  history, which each page's last-updated time needs.
+- **The gate does not build the site.** A broken page shows up in `npm run build` or in the deploy run.
+
 ## The Check Pipeline
 
 `scripts/check.py` is this repository's definition of done. It runs the same steps in the same order
@@ -158,7 +178,7 @@ flowchart LR
 | unit tests | `unittest discover -s tests` | any test fails |
 | style | `blusher check .` | a finding, or Blusher cannot be imported |
 | bundle | `node scripts/check_plugin.mjs` | the bundle's skill body or description drifts (skipped without Node) |
-| wheel | `pip wheel` over a temporary copy of `pyproject.toml`, `src/` and the readme, then zip inspection | the skill is missing, or `tools/` or `runbook/` travelled |
+| wheel | `pip wheel` over a temporary copy of `pyproject.toml`, `src/` and the readme, then zip inspection | the skill is missing, or `tools/`, `runbook/` or `docs/` travelled |
 
 `--fast` is a strict subset: the first three steps, which is what a hook can afford mid-turn. It is
 never a different list, and `tests/test_gate.py` asserts the subset relation.

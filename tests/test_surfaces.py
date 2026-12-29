@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,24 @@ class SkillVersionTest(unittest.TestCase):
         title = lines.index("# Contour")
 
         self.assertEqual(lines[title + 2], f"Contour skill version: {__version__}")
+
+
+class InstallPinTest(unittest.TestCase):
+    """The install commands users copy pin the product version, and nothing bumps them."""
+
+    PIN = re.compile(r"Contour(?:\.git#|@)v(\d+\.\d+\.\d+)")
+
+    def test_every_pin_in_the_readme_and_the_site_names_the_product_version(self) -> None:
+        pages = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+        pins = [
+            (f"{page.relative_to(ROOT).as_posix()}:{number}", version)
+            for page in pages
+            for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), 1)
+            for version in self.PIN.findall(line)
+        ]
+
+        self.assertTrue(pins, "no install pin was found, so the pattern no longer matches")
+        self.assertEqual([pin for pin in pins if pin[1] != __version__], [])
 
 
 class SkillSyncTest(unittest.TestCase):
