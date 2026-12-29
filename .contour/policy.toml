@@ -10,7 +10,7 @@ contour = 1
 default = "main"
 remote = "origin"
 side = "long-lived"
-long_lived = ["dev"]
+long_lived = ["dev", "ci-dev", "frontend-dev", "src-dev"]
 snapshots = []
 temporary = "allow"
 naming = "{type}/{slug}"
@@ -28,7 +28,7 @@ allow_direct_to_default = false
 allow_pr_to_default = true
 agent_coauthor = "require"
 # Agent emails only, no names.
-agents = ["noreply@deepseek.com"]
+agents = ["noreply@deepseek.com", "noreply@z.ai", "qwen-coder@alibabacloud.com"]
 
 # What a pull request states, and where it targets.
 [prs]
