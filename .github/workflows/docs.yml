@@ -1,6 +1,18 @@
 name: Docs
 
 on:
+  # Only these paths can break the site: the pages themselves, the reference
+  # it includes at build time, and this workflow's own steps. A pull request
+  # that touches src/, tests/ or runbook/ gains nothing from an npm ci and a
+  # VitePress build, so the filter keeps runner time for the changes it can
+  # actually judge.
+  #
+  # The cost: the main ruleset lists build as a required status check, so a
+  # pull request touching none of these paths never runs it and stays blocked
+  # as expected. Dispatching this workflow satisfies the check, but a dispatch
+  # is not build-only: the upload and deploy jobs run on every event that is
+  # not a pull request, and only the github-pages environment's branch rule
+  # keeps an unmerged branch off the live site.
   pull_request:
     paths:
       - 'docs/**'
