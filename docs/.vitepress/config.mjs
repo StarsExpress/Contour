@@ -12,7 +12,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Getting Started', link: '/getting-started' },
-      { text: 'Policy Reference', link: '/policy-reference' },
+      { text: 'Policy', link: '/policy' },
     ],
     sidebar: [
       {
@@ -42,7 +42,7 @@ export default defineConfig({
       {
         text: 'Reference',
         items: [
-          { text: 'Policy Reference', link: '/policy-reference' },
+          { text: 'Policy', link: '/policy' },
         ],
       },
     ],

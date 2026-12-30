@@ -2,7 +2,7 @@
 
 The keys a repository sets most often live on [Configure](./configure) page. Everything else is
 here, grouped by what you are deciding. Each row says only what the key is for; the exact values,
-interactions and defaults are in [Policy reference](./policy-reference), so this page never repeats that table.
+interactions and defaults are in [Policy](./policy), so this page never repeats that table.
 
 ## Shape the branches
 
@@ -61,7 +61,7 @@ What the landing message says and who may press Merge.
 The `add_period` keys each answer one question about one kind of text: period `allow`, `forbid` or
 `require`. They judge commit subjects, merge subjects, landing and pull-request titles, and the
 paragraphs, quotes and bullets of a squash body. The per-target list is in the
-[Policy reference](./policy-reference).
+[Policy](./policy).
 
 ## Keep branches in step
 

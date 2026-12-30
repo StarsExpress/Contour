@@ -10,8 +10,8 @@ hero:
       text: Getting Started
       link: /getting-started
     - theme: alt
-      text: Policy Reference
-      link: /policy-reference
+      text: Policy
+      link: /policy
     - theme: alt
       text: GitHub
       link: https://github.com/StarsExpress/Contour
@@ -41,4 +41,4 @@ features:
 - [Upgrading](./upgrading): moving from 1.4.0.
 - [Configure](./configure): the keys a repository sets most often.
 - [Advanced Configuration](./advanced-configuration): the other keys, by what you are deciding.
-- [Policy Reference](./policy-reference): every field, its default, and what it constrains.
+- [Policy](./policy): every field, its default, and what it constrains.
