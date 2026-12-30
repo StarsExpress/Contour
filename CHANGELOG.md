@@ -8,6 +8,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - `tools/hook-liveness/dsh.zsh`, a `dsh` wrapper to source from `~/.zshrc` that warns when the hook bridge in any profile cannot match the runtime, because a hook that never loads looks the same as one with nothing to refuse. It waits for Enter only when stdin and stderr are both terminals, so a piped command keeps its input, and it is development tooling: the wheel does not carry it.
+- The skill's `Co-authored-by:` rules: the line names the model that did the work, not the harness running it, and a model whose address is not in `commits.agents` stops and offers to add the address instead of borrowing another model's signature. This repository's `.contour/FORMATS.md` says beside its examples that the address belongs to the signing model.
 
 ## [1.5.0] - 2026-12-27
 

@@ -22,7 +22,9 @@ Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 A subject ends in a period, and the summary may read as past tense; this repository's policy does
 not require the imperative mood. `Why` explains the problem, not the patch. `Verification` names the
 command and its outcome. An agent's commit, pull request and merge message end with its
-`Co-authored-by:` line.
+`Co-authored-by:` line. The address is the signing model's own: these examples were written by
+DeepSeek sessions and carry DeepSeek's, and a model whose address is not in `commits.agents` stops
+rather than borrowing another's.
 
 ## Merge commit
 
