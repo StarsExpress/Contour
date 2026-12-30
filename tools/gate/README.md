@@ -10,7 +10,7 @@ not carry it.
 |---|---|---|
 | `gate.py` | yes | the decision engine: run `scripts/check.py`, block once per distinct failure, warn, cap, forget on clean |
 | `hooks.json` | yes | the two events, addressed through `${CLAUDE_PROJECT_DIR}` so the file is portable |
-| `package.json` | yes | the bundle manifest, pinning the bridge and its protocol at `0.2.2-rc.5` |
+| `package.json` | yes | the bundle manifest, pinning the bridge and its protocol at `0.3.0-rc.1`; it needs a DSH `0.3.0-rc.1` host exactly |
 | `README.md` | yes | this page |
 | `cordis.patch.yml` | no | generated: the profile row with absolute paths |
 

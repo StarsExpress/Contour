@@ -6,7 +6,7 @@ It is vendored here rather than taken from Blusher's own `dsh/` folder because t
 
 | File | Tracked? | What it is |
 |---|---|---|
-| `package.json` | yes | the bundle manifest, pinning the bridge and its protocol at `0.2.2-rc.5` |
+| `package.json` | yes | the bundle manifest, pinning the bridge and its protocol at `0.3.0-rc.1`; it needs a DSH `0.3.0-rc.1` host exactly |
 | `README.md` | yes | this page |
 | `hooks.json` | no | generated: the same events Blusher's own bundle registers, with an absolute interpreter |
 | `cordis.patch.yml` | no | generated: the patch row, with absolute `configPath` and `projectDir` |
