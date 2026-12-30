@@ -24,6 +24,7 @@ an error, and `contour show` prints the merged result. The keys a repository set
 > [!IMPORTANT]
 > - **A squash policy with long-lived branches needs `sync.after_merge = "reset"`**, because a squash rules out a fast-forward. `contour init --method squash --side long-lived --long-lived dev` writes it for a new policy; in an existing `policy.toml`, set it yourself.
 > - `prs.max_pushes_per_request`, `prs.agent_may_address_review` and `merges.agent_may_merge` are rules the skill gives the agent. `check` cannot enforce them.
+> - An agent signs as its own model, never as the harness or another model, and stops when a required or restricted signature has no listed address for it. The skill gives this rule; `check` reads only the email, so it cannot enforce it.
 
 > [!WARNING]
 > This callout box is related to your token budget. Read carefully 😉😏

@@ -8,6 +8,7 @@ All notable changes to Contour are recorded here. The format follows
 ### Added
 
 - `tools/hook-liveness/dsh.zsh`, a `dsh` wrapper to source from `~/.zshrc` that warns when the hook bridge in any profile cannot match the runtime, because a hook that never loads looks the same as one with nothing to refuse. It waits for Enter only when stdin and stderr are both terminals, so a piped command keeps its input, and it is development tooling: the wheel does not carry it.
+- The skill's `Co-authored-by:` rules: the full trailer, `Name <email>`, names the model that did the work rather than the harness running it, and a model whose address a non-empty `commits.agents` lacks stops and offers to add the address, wherever the policy permits or requires a trailer, instead of borrowing another model's signature. Under a required trailer the change is made by a session of an already listed model, and the owner lands it when none is available; a model that does not know its own address leaves the line out under `allow` and asks the user under `require`, never inventing one. This repository's `.contour/FORMATS.md` examples sign with the model's own name.
 
 ## [1.5.0] - 2026-12-27
 
