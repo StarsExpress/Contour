@@ -34,7 +34,7 @@ an error, and `contour show` prints the merged result. The keys a repository set
 
 Remaining keys are on [Advanced Configuration](./advanced-configuration) page.
 
-The full field list, with every default, is on [Policy reference](./policy-reference) page. The
+The full field list, with every default, is on [Policy](./policy) page. The
 same defaults as a copyable file ship as `references/policy.toml`.
 
 Common init variants:

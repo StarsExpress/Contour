@@ -144,7 +144,7 @@ same pull request that changes behavior edits the page. `runbook/` stays for con
 | [Workspace and archive](https://starsexpress.github.io/Contour/workspace-and-archive.html) | Detached mode and the archive, with the warning that `archive sync` clears its directory. |
 | [Configure](https://starsexpress.github.io/Contour/configure.html) | The common keys and the `init` variants. |
 | [Advanced configuration](https://starsexpress.github.io/Contour/advanced-configuration.html) | The other keys, grouped by what you are deciding. |
-| [Policy reference](https://starsexpress.github.io/Contour/policy-reference.html) | Every field, its default, and what it constrains. |
+| [Policy](https://starsexpress.github.io/Contour/policy.html) | Every field, its default, and what it constrains. |
 | [Upgrading](https://starsexpress.github.io/Contour/upgrading.html) | Moving from 1.4.0. |
 
 ## The skill

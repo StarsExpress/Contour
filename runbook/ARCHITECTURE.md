@@ -148,7 +148,7 @@ under `/Contour/`. `README.md` keeps one install, a short quick start and links 
 - **Source names and addresses differ.** Page files are upper-case with underscores, and `rewrites` in
   `docs/.vitepress/config.mjs` publishes them lower-case with hyphens. Links between pages are written
   as addresses.
-- **One reference.** `docs/POLICY_REFERENCE.md` includes `skills/contour/references/POLICY.md` at build
+- **One reference.** `docs/POLICY.md` includes `skills/contour/references/POLICY.md` at build
   time, from line 5, which skips that file's title and introduction. Changing those opening lines means
   checking the range.
 - **The home page hero is custom.** `docs/.vitepress/theme/` puts the three install logos under the

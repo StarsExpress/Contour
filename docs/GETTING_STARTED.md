@@ -27,7 +27,7 @@ trunk, whether side branches are short- or long-lived, how a change lands.
 
 > [!NOTE]
 > - **Every key is optional.** A key you leave out takes its documented default.
-> - The keys a repository sets most often are on the [Configure](./configure) page, and every field is listed in the [Policy reference](./policy-reference).
+> - The keys a repository sets most often are on the [Configure](./configure) page, and every field is listed in the [Policy](./policy).
 
 ## Check
 

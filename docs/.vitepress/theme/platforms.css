@@ -45,3 +45,16 @@ html:not(.dark) .platforms .dark-only { display: none; }
 .VPHome .VPHero.has-image {
   padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
 }
+
+/* The product name leads: the subtitle and tagline sit below the default theme's sizes. */
+.VPHome .VPHero .text { font-size: 24px; line-height: 32px; max-width: 576px; }
+.VPHome .VPHero .tagline { font-size: 16px; line-height: 26px; }
+@media (min-width: 640px) {
+  .VPHome .VPHero .text { font-size: 32px; line-height: 44px; }
+  .VPHome .VPHero .tagline { font-size: 18px; line-height: 30px; }
+}
+@media (min-width: 960px) {
+  .VPHome .VPHero .text { font-size: 36px; line-height: 48px; }
+  /* The shorter text ends with the image column, so the buttons stay level with the install icons. */
+  .VPHome .VPHero .main { align-self: flex-end; }
+}

@@ -1,8 +1,9 @@
 # This repository's formats
 
-Worked examples for Contour itself: `main` is the trunk, `dev` is the long-lived branch agents work on,
-and a change lands as a pull request from `dev` into `main`. The shapes below are the ones
-`contour check` accepts here; `.contour/policy.toml` is still the authority.
+Worked examples for Contour itself: `main` is the trunk, and three long-lived branches carry the work —
+`src-dev` for the core logic, `ci-dev` for the GitHub Actions and `frontend-dev` for the VitePress site
+— each landing as a pull request into `main`. The shapes below are the ones `contour check` accepts
+here; `.contour/policy.toml` is still the authority.
 
 ## Commit
 
@@ -39,11 +40,11 @@ Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 ## Sync merge
 
 ```
-Merge branch 'main' into dev.
+Merge branch 'main' into src-dev.
 ```
 
 A sync merge subject ends with a period too, which git's default does not: pass it yourself with
-`git merge -m "Merge branch 'main' into dev." origin/main`.
+`git merge -m "Merge branch 'main' into src-dev." origin/main`.
 
 ## Pull request
 
@@ -66,7 +67,7 @@ differently depending on who wrote it.
 
 ### Verification
 - `python3 scripts/check.py` -> all checks passed.
-- `contour check --branch dev` -> no violations.
+- `contour check --branch src-dev` -> no violations.
 
 ### Caveats
 The date check accepts an invalid day such as 31 April, which is left for a later change.
@@ -78,17 +79,21 @@ Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
 --message <file> --as pr` still reads one file with the title on line 1. The headings are this
 repository's `prs.body_sections`: Summary, Changes, Verification, Caveats. `###` is this repository's own
 choice — the shipped template writes `##`, and a repository is free to edit its copy. The pull request
-comes from `dev` into `main`; `agent_may_merge = "on_request"` means an agent merges only the pull
+comes from its long-lived branch into `main`; `agent_may_merge = "on_request"` means an agent merges only the pull
 request the user names and asks for.
 
 ## Branches
 
 ```
-dev
+src-dev
+ci-dev
+frontend-dev
 feat/contour-check
 fix/sync-duplicate-rebase
 chore/upgrade-pytest
 ```
 
-`dev` is declared in `branch.long_lived` and is where agents work. Anything else follows
+`src-dev`, `ci-dev` and `frontend-dev` are declared in `branch.long_lived`: the core logic and the
+`docs/` pages that describe its behavior ride `src-dev`, the GitHub Actions ride `ci-dev`, and the
+VitePress machinery of the site — theme, config, styles — rides `frontend-dev`. Anything else follows
 `branch.naming`; a short-lived branch is still allowed for work that is not ready to share.
