@@ -16,4 +16,5 @@ One page per test script. A new script needs its page here and a row in the tabl
 | Change the hook, plugin, skill copies, the skill version line, the notice `check` prints, bundle, the install pins in README and `docs/` or the basic exit-code contract | [TEST_SURFACES.md](TEST_SURFACES.md) |
 | Add a shared test helper | [SUPPORT.md](SUPPORT.md) |
 | Change the gate hook, its decision, its state or its JSON | [TEST_GATE.md](TEST_GATE.md) |
+| Change the `dsh` wrapper that reports a hook bridge which cannot match the runtime | [TEST_HOOK_LIVENESS.md](TEST_HOOK_LIVENESS.md) |
 | Change the runbook's shape, this table or the test-to-page rule | [TEST_RUNBOOK.md](TEST_RUNBOOK.md) |

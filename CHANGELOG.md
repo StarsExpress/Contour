@@ -5,6 +5,10 @@ All notable changes to Contour are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `tools/hook-liveness/dsh.zsh`, a `dsh` wrapper to source from `~/.zshrc` that warns when the hook bridge in any profile cannot match the runtime, because a hook that never loads looks the same as one with nothing to refuse. It waits on the terminal rather than on stdin, so a piped command keeps its input, and it is development tooling: the wheel does not carry it.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added
