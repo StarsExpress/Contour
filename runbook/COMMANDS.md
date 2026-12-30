@@ -124,6 +124,14 @@ python3 scripts/setup_blusher_hooks.py
 dsh plugin --profile web add ./tools/blusher-hooks
 ```
 
+The start check is not a bundle and installs nothing; it is one zsh function sourced from
+`~/.zshrc`, which compares every bridge under `~/.dsh/profiles` with the runtime:
+
+```bash
+source /path/to/Contour/tools/hook-liveness/dsh.zsh
+DSH_HOOK_BRIDGE=/path/to/package.json dsh --version   # one profile instead of all of them
+```
+
 ## The Documentation Site
 
 ```bash

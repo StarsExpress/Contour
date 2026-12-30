@@ -21,7 +21,7 @@ flowchart LR
     end
     subgraph dev["Development only — never shipped"]
         scripts["scripts/ — check, sync_skill, setup_*"]
-        tools["tools/ — gate, blusher-hooks"]
+        tools["tools/ — gate, blusher-hooks, hook-liveness"]
         runbook["runbook/ — this documentation"]
         tests["tests/ — unittest suite"]
     end
@@ -235,6 +235,17 @@ stateDiagram-v2
 The hook command comes from `hooks.json`, addressed through `${CLAUDE_PROJECT_DIR}`, so the tracked
 file carries no absolute path. The profile row that mounts the bridge does carry them, which is why
 `scripts/setup_gate.py` generates it and `.gitignore` keeps it out of the tree.
+
+The bridge pins its DSH peers to one exact version, so a profile that holds the bridge from one
+release mounts nothing on another: every row goes inactive and says nothing, and a gate that did
+not load looks exactly like a gate with nothing to block. `tools/hook-liveness/dsh.zsh` closes
+that gap for this machine: sourced from `~/.zshrc`, it compares `dsh --version` with the bridge in
+every profile under `~/.dsh/profiles` that carries one before running anything, warns on a
+mismatch, and never refuses the command. It waits for Enter only when both stdin and stderr are
+terminals, so a piped or redirected run prints the warning and carries on. It is development
+tooling for this machine's profiles rather than a product feature, and
+`tests/test_hook_liveness.py` pins the warning, the pass-through and the wait that must not eat
+a piped command's input.
 
 ## What Is Deliberately Not Here
 

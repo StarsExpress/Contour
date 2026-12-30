@@ -27,8 +27,8 @@ Every task follows these, in this order.
 - **Code style**: the rules are `python3 -m blusher check .`, configured by `[tool.blusher]` in
   `pyproject.toml`. A finding is fixed in the code; no override and no `# noqa` hides one.
 - **Fail closed**: a check that could not run is reported as a failure, never as clean, and a missing
-  tool is a failed step. Node is the one exception: without it the bundle smoke test is skipped and
-  says so.
+  tool is a failed step. Two tests are the exceptions, and each skip shows in the run: without Node
+  the bundle smoke test is skipped, and without Node or `zsh` the `dsh` wrapper tests are.
 - **Say what you could not verify**: a real DSH session after a profile change, a Windows path, a
   repository where the gate bundle is not installed.
 - **This machine's configuration is not code**: do not change a DSH profile or install a bundle unless
@@ -68,3 +68,4 @@ Every task follows these, in this order.
 | 23 | The review push limit comes from `prs.max_pushes_per_request`, or from `prs.single_attempted_address_max_steps` until v2.0.0; the old name is a note, the new name wins when both are set, and `show --json` prints both equal to the limit in force. | `ARCHITECTURE.md`, "The Policy Pipeline"; `DECISIONS.md`, the push-limit row | `tests/test_policy.py::PolicyValidationTest`, the review push limit cases |
 | 24 | A change that alters behavior edits the `docs/` page that describes it, in the same pull request. | `ARCHITECTURE.md`, "The Documentation Site" | none, by design: no test can tell whether prose still describes the behavior |
 | 25 | Every install pin in `README.md` and `docs/*.md` names `__version__`. | `DECISIONS.md`, the pin row | `tests/test_surfaces.py::InstallPinTest` |
+| 26 | The `dsh` wrapper warns when any profile's hook bridge cannot match the runtime and never refuses the command; an unreadable bridge warns rather than passing for a match; it waits for Enter only when stdin and stderr are both terminals, so a piped command keeps its stdin and a redirected one cannot hang. A background `dsh … &` is not covered: it keeps the terminal as its stdin, so on a mismatch the job can be suspended with `SIGTTIN` rather than started. | `tools/hook-liveness/README.md` | `tests/test_hook_liveness.py`, skipped where `zsh` or `node` is missing |
