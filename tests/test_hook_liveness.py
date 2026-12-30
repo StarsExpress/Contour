@@ -30,9 +30,14 @@ ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = ROOT / "tools" / "hook-liveness" / "dsh.zsh"
 STAND_IN = """#!/bin/sh
 # A stand-in for the real dsh: it records the call, keeps any stdin, and reports a version.
+# --version drains a piped stdin too, so a probe that stopped closing it would lose the payload.
 echo "standin-ran" >> "$DSH_STANDIN_LOG"
-if [ "$1" != "--version" ]; then cat > "$DSH_STANDIN_STDIN"; fi
-[ "$1" = "--version" ] && cat "$DSH_STANDIN_VERSION" 2>/dev/null
+if [ "$1" = "--version" ]; then
+    [ -t 0 ] || cat > /dev/null
+    cat "$DSH_STANDIN_VERSION" 2>/dev/null
+else
+    cat > "$DSH_STANDIN_STDIN"
+fi
 exit 0
 """
 BRIDGE = "node_modules/@deepseek-ai/dsh-hooks-claude-code/package.json"
@@ -230,6 +235,19 @@ class WrapperTest(unittest.TestCase):
 
         self.assertIn(WARNING, result.stderr)
         self.assertIn(f"bridge={UNREADABLE} (web)", result.stderr)
+        self.assert_the_command_ran()
+
+    def test_a_half_installed_bridge_warns_even_when_another_matches(self) -> None:
+        self.add_profile("web", "0.3.0-rc.1")
+        self.add_profile("empty", "0.3.0-rc.1").unlink()
+        dangling = self.add_profile("dangling", "0.3.0-rc.1").parent
+        shutil.rmtree(dangling)
+        dangling.symlink_to(self.workspace / "gone")
+        result = self.run_piped()
+
+        self.assertIn(f"bridge={UNREADABLE} (empty)", result.stderr)
+        self.assertIn(f"bridge={UNREADABLE} (dangling)", result.stderr)
+        self.assertNotIn("(web)", result.stderr)
         self.assert_the_command_ran()
 
     def test_an_unreadable_runtime_warns_too(self) -> None:

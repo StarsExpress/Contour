@@ -8,7 +8,8 @@ file and calls `dsh`, with a stand-in binary earlier on `PATH` and a throwaway `
 profile tree. `-f` matters: the caller's `~/.zshenv` can put the real `dsh` back in front of the
 stand-in. The stand-in reports a version from a file and appends a line to a log, which is how a test
 tells "the probe read a version" from "the command was refused": a case that asserts the command ran
-reads two lines from the log, the probe's own call and the call the user asked for.
+reads two lines from the log, the probe's own call and the call the user asked for. On `--version` it
+also drains a piped stdin, so the pipe case fails if the probe stops closing its input.
 
 ## What is covered
 
@@ -19,6 +20,8 @@ reads two lines from the log, the probe's own call and the call the user asked f
   against: a hook that never loads looks exactly like a hook with nothing to refuse.
 - A manifest that exists but states no `version` warns too, and reads `unreadable`: the failure has
   to survive a half-written package, not only a missing one.
+- A bridge directory with no manifest, and a dangling link in its place, are each named even when
+  another profile matches: a list built from manifests alone would drop them without a word.
 - An unreadable runtime warns as well.
 - A relative `DSH_HOOK_BRIDGE` is resolved to a file, not handed to `require` as a module name, so a
   real file is not reported as unreadable, and the warning names the whole path rather than a
@@ -36,13 +39,13 @@ separate, and each one fails differently:
 - **Both ends on a terminal.** The process is still running after a short wait, and only Enter lets
   it finish. That is how "it waited" is proved rather than assumed.
 
-Nine cases in all. The first and the last in the file need a pseudo-terminal and skip where none can
+Ten cases in all. The first and the last in the file need a pseudo-terminal and skip where none can
 be opened, saying so: some sandboxes have none. Every other case starts its own session, so no child
 inherits a controlling terminal and blocks on a real Enter, which would make a local
 `python3 scripts/check.py` look frozen.
 
 The two-terminal case waits for the prompt to appear before it asserts the process is still running,
-so silence and a prompt it cannot print are told apart. Eight of the nine assert the command ran; the
+so silence and a prompt it cannot print are told apart. Nine of the ten assert the command ran; the
 relative-override case asserts what the warning says instead, because its point is the path.
 
 The whole file skips when `zsh` or `node` is missing: the wrapper is zsh, and it reads a bridge

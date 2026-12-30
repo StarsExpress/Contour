@@ -37,7 +37,10 @@ _dsh_hook_liveness_check() {
     overridden=1
 
   else
-    packages=( $HOME/.dsh/profiles/*/node_modules/@deepseek-ai/dsh-hooks-claude-code/package.json(N) )
+    # Match the directory, not the manifest, so a half-installed bridge or a dangling link stays in
+    # the list and is reported as unreadable.
+    packages=( $HOME/.dsh/profiles/*/node_modules/@deepseek-ai/dsh-hooks-claude-code(N) )
+    packages=( ${^packages}/package.json )
   fi
 
   local package bridge label
