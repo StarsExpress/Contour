@@ -157,7 +157,7 @@ under `/Contour/`. `README.md` keeps one install, a short quick start and links 
   `layout: doc`, which squeezed the hero and underlined its buttons; `layout: home` shows no sidebar
   at all. The hero and the feature cards are theme components (`HomeHero`, `VPHomeFeatures` in
   `docs/.vitepress/theme/`), the notes under them sit in a `.vp-doc home-body` wrapper, and "Start
-  Here" lists three links with the rest left to the sidebar.
+  Here" lists six links with the rest left to the sidebar.
 - **The home page hero is custom.** `docs/.vitepress/theme/` puts the three install logos under the
   product logo. Its links name the `##` headings of `docs/INSTALL.md` and keep the `.html` suffix, so
   renaming a heading means changing the theme; nothing checks this. The logos are local files in
