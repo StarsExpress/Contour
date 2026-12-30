@@ -137,6 +137,13 @@ A sync refuses to clear a filesystem root, the home directory or the repository,
 
 ## Validation
 
-`contour check` fails on an unknown table or key, an unknown enum value, a `naming` template missing a placeholder, a `{type}` outside `types`, a `work.dir` that escapes the repository, an enabled `archive` without a directory, an unknown `archive.events` entry, and out-of-range `subject_max`. A policy with an error ends the run with exit 2 before a branch, commit or range is judged; a file that is not valid TOML is one line on stderr and exit 2, never a traceback. It warns on contradictions: a `squash` method with a `Merge …` subject template, `sync.strategy = "rebase"` on a shared branch, a `body_sections` entry that the pull-request template cannot render, a squash policy that sets `merges.message_body_required`, or a rebase policy that sets `merges.message_subject`.
+`contour check` fails on an unknown table or key, an unknown enum value, a `naming` template missing a placeholder, a `{type}` outside `types`, a `work.dir` that escapes the repository, an enabled `archive` without a directory, an unknown `archive.events` entry, and out-of-range `subject_max`. A policy with an error ends the run with exit 2 before a branch, commit or range is judged; a file that is not valid TOML is one line on stderr and exit 2, never a traceback.
+
+It warns on contradictions, for example:
+
+- A `squash` method with a `Merge …` subject template.
+- `sync.strategy = "rebase"` on a shared branch.
+- A squash policy that sets `merges.message_body_required`.
+- A rebase policy that sets `merges.message_subject`.
 
 `contour check --commit <rev>` and `contour check --branch <name>` apply the policy to real history, so a repository can gate CI on the same rules an agent reads.

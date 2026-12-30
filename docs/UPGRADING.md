@@ -1,7 +1,7 @@
 # Upgrading
 
 ::: warning Deprecated name
-- `prs.single_attempted_address_max_steps` is renamed to `prs.max_pushes_per_request` and removed in
+- `prs.single_attempted_address_max_steps` is renamed to `prs.max_pushes_per_request`, and will be removed in
 v2.0.0.
 - The limit's default is `1`, down from `5`, and the value is now read as pushes rather than fixes.
 - `CHANGELOG.md` states the exact behavior while both names exist.

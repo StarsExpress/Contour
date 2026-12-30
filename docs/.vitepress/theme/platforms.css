@@ -41,20 +41,38 @@ html:not(.dark) .platforms .dark-only { display: none; }
   .hero-brand { position: static; transform: none; margin: 0 auto 24px; }
 }
 
-/* Less empty space between the nav bar and the hero than the default theme leaves. */
-.VPHome .VPHero.has-image {
+/* Less empty space between the nav bar and the hero than the default theme leaves. VPHero
+   carries a negative margin-top of the nav height, so the padding must re-add it. */
+.VPPage .VPHero.has-image {
   padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
 }
 
 /* The product name leads: the subtitle and tagline sit below the default theme's sizes. */
-.VPHome .VPHero .text { font-size: 24px; line-height: 32px; max-width: 576px; }
-.VPHome .VPHero .tagline { font-size: 16px; line-height: 26px; }
+.VPPage .VPHero .text { font-size: 24px; line-height: 32px; max-width: 576px; }
+.VPPage .VPHero .tagline { font-size: 16px; line-height: 26px; }
 @media (min-width: 640px) {
-  .VPHome .VPHero .text { font-size: 32px; line-height: 44px; }
-  .VPHome .VPHero .tagline { font-size: 18px; line-height: 30px; }
+  .VPPage .VPHero .text { font-size: 32px; line-height: 44px; }
+  .VPPage .VPHero .tagline { font-size: 18px; line-height: 30px; }
 }
 @media (min-width: 960px) {
-  .VPHome .VPHero .text { font-size: 36px; line-height: 48px; }
+  .VPPage .VPHero .text { font-size: 36px; line-height: 48px; }
   /* The shorter text ends with the image column, so the buttons stay level with the install icons. */
-  .VPHome .VPHero .main { align-self: flex-end; }
+  .VPPage .VPHero .main { align-self: flex-end; }
 }
+
+/* At 960-1279px the image column is narrow: shrink the row so the labels keep clear of
+   the title, keep the row box at the icons' height so they end level with the buttons,
+   and cap the brand to the column so it cannot overflow. */
+@media (min-width: 960px) and (max-width: 1279px) {
+  .hero-brand { width: 100%; max-width: 280px; }
+  .hero-logo { width: min(220px, 78%); }
+  .platforms { gap: 10px; height: 32px; }
+  .platforms a { min-width: 76px; }
+  .platforms img { height: 32px; }
+  .platforms span { font-size: 10.5px; top: 38px; }
+}
+
+/* The notes under the cards take the article styles at the content width. */
+.home-body { max-width: 1152px; margin: 0 auto; padding: 32px 24px 64px; }
+@media (min-width: 640px) { .home-body { padding-inline: 48px; } }
+@media (min-width: 960px) { .home-body { padding-inline: 64px; } }
