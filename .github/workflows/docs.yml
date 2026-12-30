@@ -1,23 +1,9 @@
 name: Docs
 
 on:
-  # Only these paths can break the site: the pages themselves, the reference
-  # it includes at build time, and this workflow's own steps. A pull request
-  # that touches src/, tests/ or runbook/ gains nothing from an npm ci and a
-  # VitePress build, so the filter keeps runner time for the changes it can
-  # actually judge.
-  #
-  # The cost: the main ruleset lists build as a required status check, so a
-  # pull request touching none of these paths never runs it and stays blocked
-  # as expected. Dispatching this workflow satisfies the check, but a dispatch
-  # is not build-only: the upload and deploy jobs run on every event that is
-  # not a pull request, and only the github-pages environment's branch rule
-  # keeps an unmerged branch off the live site.
+  # No paths filter: the main ruleset requires build on every pull request,
+  # and a filtered-out required check blocks the merge with no way to satisfy it.
   pull_request:
-    paths:
-      - 'docs/**'
-      - 'skills/contour/references/POLICY.md'
-      - '.github/workflows/docs.yml'
   push:
     tags:
       - 'v*'
@@ -52,13 +38,17 @@ jobs:
         run: npm run build
 
       - name: Upload artifact
-        if: github.event_name != 'pull_request'
+        if: >-
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:

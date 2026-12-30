@@ -154,8 +154,9 @@ under `/Contour/`. `README.md` keeps one install, a short quick start and links 
 - **The home page hero is custom.** `docs/.vitepress/theme/` puts the three install logos under the
   product logo. Its links name the `##` headings of `docs/INSTALL.md`, so renaming a heading means
   changing the theme; nothing checks this. The logos are local files in `docs/public/platforms/`.
-- **Deploy.** `.github/workflows/docs.yml` runs on a `v*` tag and by hand. It checks out the full
-  history, which each page's last-updated time needs.
+- **Deploy.** `.github/workflows/docs.yml` builds on every pull request, because `build` is a required
+  check. It deploys on a `v*` tag, or by hand from `main` or such a tag; a dispatch from any other
+  branch only builds. It checks out the full history, which each page's last-updated time needs.
 - **The gate does not build the site.** A broken page shows up in `npm run build` or in the deploy run.
 
 ## The Check Pipeline
