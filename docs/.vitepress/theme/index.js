@@ -1,6 +1,6 @@
 import { h } from 'vue'
 import { withBase } from 'vitepress'
-import DefaultTheme from 'vitepress/theme'
+import DefaultTheme, { VPHomeHero, VPHomeFeatures } from 'vitepress/theme'
 import './platforms.css'
 
 const icons = '/platforms/'
@@ -25,7 +25,21 @@ const heroImage = () =>
     ]),
   ])
 
+// The home page uses layout: page so the sidebar shows without the article column
+// of layout: doc, which squeezed the hero and underlined its buttons; the hero and
+// the feature cards return as components. The hero carries its image column here,
+// because a markdown component cannot receive the layout slot a VPHome page would pass.
+const HomeHero = () => h(VPHomeHero, null, { 'home-hero-image': heroImage })
+
 export default {
   extends: DefaultTheme,
+  // Layout.vue provides hero-image-slot-exists from this slot's presence, which is
+  // what lets VPHero render its image column; no page uses layout: home anymore, so
+  // the slot itself never renders and only the flag matters.
   Layout: () => h(DefaultTheme.Layout, null, { 'home-hero-image': heroImage }),
+  enhanceApp: (ctx) => {
+    DefaultTheme.enhanceApp(ctx)
+    ctx.app.component('HomeHero', HomeHero)
+    ctx.app.component('VPHomeFeatures', VPHomeFeatures)
+  },
 }

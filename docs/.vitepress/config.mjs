@@ -9,14 +9,18 @@ export default defineConfig({
   // GitHub Pages serves files as-is, so addresses keep the .html suffix.
   rewrites: (id) => id.toLowerCase().replaceAll('_', '-'),
   lastUpdated: true,
+  // head links do not get base prepended, so the path carries /Contour/.
+  head: [['link', { rel: 'icon', type: 'image/png', href: '/Contour/favicon.png' }]],
   themeConfig: {
     nav: [
       { text: 'Getting Started', link: '/getting-started' },
       { text: 'Policy', link: '/policy' },
+      { text: 'Changelog', link: '/changelog' },
     ],
     sidebar: [
       {
         text: 'Guide',
+        collapsed: false,
         items: [
           { text: 'Getting Started', link: '/getting-started' },
           { text: 'Install', link: '/install' },
@@ -25,6 +29,7 @@ export default defineConfig({
       },
       {
         text: 'Using the CLI',
+        collapsed: false,
         items: [
           { text: 'CLI', link: '/cli' },
           { text: 'Landing and CI', link: '/landing-and-ci' },
@@ -34,6 +39,7 @@ export default defineConfig({
       },
       {
         text: 'Configuration',
+        collapsed: false,
         items: [
           { text: 'Configure', link: '/configure' },
           { text: 'Advanced Configuration', link: '/advanced-configuration' },
@@ -41,17 +47,16 @@ export default defineConfig({
       },
       {
         text: 'Reference',
+        collapsed: false,
         items: [
           { text: 'Policy', link: '/policy' },
+          { text: 'Changelog', link: '/changelog' },
         ],
       },
     ],
     socialLinks: [
       { icon: 'github', link: 'https://github.com/StarsExpress/Contour' },
     ],
-    editLink: {
-      pattern: 'https://github.com/StarsExpress/Contour/edit/main/docs/:path',
-    },
     footer: {
       message: 'Released under the MIT License.',
     },

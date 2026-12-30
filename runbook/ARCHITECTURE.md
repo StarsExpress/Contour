@@ -151,13 +151,23 @@ under `/Contour/`. `README.md` keeps one install, a short quick start and links 
 - **One reference.** `docs/POLICY.md` includes `skills/contour/references/POLICY.md` at build
   time, from line 5, which skips that file's title and introduction. Changing those opening lines means
   checking the range.
+- **One changelog.** `docs/CHANGELOG.md` includes the root `CHANGELOG.md` at build time; edit only
+  the root file.
+- **The home page is a `layout: page`.** That keeps the sidebar without the article column of
+  `layout: doc`, which squeezed the hero and underlined its buttons; `layout: home` shows no sidebar
+  at all. The hero and the feature cards are theme components (`HomeHero`, `VPHomeFeatures` in
+  `docs/.vitepress/theme/`), the notes under them sit in a `.vp-doc home-body` wrapper, and "Start
+  Here" lists three links with the rest left to the sidebar.
 - **The home page hero is custom.** `docs/.vitepress/theme/` puts the three install logos under the
-  product logo. Its links name the `##` headings of `docs/INSTALL.md`, so renaming a heading means
-  changing the theme; nothing checks this. The logos are local files in `docs/public/platforms/`.
+  product logo. Its links name the `##` headings of `docs/INSTALL.md` and keep the `.html` suffix, so
+  renaming a heading means changing the theme; nothing checks this. The logos are local files in
+  `docs/public/platforms/`, and the favicon is a 64 px copy in `docs/public/favicon.png`, linked from
+  `head` with the base spelled out. `themeConfig` carries no `editLink`, so no page offers an edit link.
 - **Deploy.** `.github/workflows/docs.yml` builds on every pull request, because `build` is a required
   check. It deploys on a `v*` tag, or by hand from `main` or such a tag; a dispatch from any other
   branch only builds. It checks out the full history, which each page's last-updated time needs.
-- **The gate does not build the site.** A broken page shows up in `npm run build` or in the deploy run.
+- **The gate does not build the site.** The Docs workflow builds it on every pull request; a local
+  change shows up in `npm run build` or in that check.
 
 ## The Check Pipeline
 

@@ -42,19 +42,32 @@ html:not(.dark) .platforms .dark-only { display: none; }
 }
 
 /* Less empty space between the nav bar and the hero than the default theme leaves. */
-.VPHome .VPHero.has-image {
-  padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
+.VPPage .VPHero.has-image {
+  padding-top: 24px;
 }
 
 /* The product name leads: the subtitle and tagline sit below the default theme's sizes. */
-.VPHome .VPHero .text { font-size: 24px; line-height: 32px; max-width: 576px; }
-.VPHome .VPHero .tagline { font-size: 16px; line-height: 26px; }
+.VPPage .VPHero .text { font-size: 24px; line-height: 32px; max-width: 576px; }
+.VPPage .VPHero .tagline { font-size: 16px; line-height: 26px; }
 @media (min-width: 640px) {
-  .VPHome .VPHero .text { font-size: 32px; line-height: 44px; }
-  .VPHome .VPHero .tagline { font-size: 18px; line-height: 30px; }
+  .VPPage .VPHero .text { font-size: 32px; line-height: 44px; }
+  .VPPage .VPHero .tagline { font-size: 18px; line-height: 30px; }
 }
 @media (min-width: 960px) {
-  .VPHome .VPHero .text { font-size: 36px; line-height: 48px; }
+  .VPPage .VPHero .text { font-size: 36px; line-height: 48px; }
   /* The shorter text ends with the image column, so the buttons stay level with the install icons. */
-  .VPHome .VPHero .main { align-self: flex-end; }
+  .VPPage .VPHero .main { align-self: flex-end; }
 }
+
+/* At 960-1279px the image column is narrow: shrink the row so the labels keep clear of the title. */
+@media (min-width: 960px) and (max-width: 1279px) {
+  .hero-brand { width: 280px; }
+  .platforms { gap: 12px; }
+  .platforms img { height: 32px; }
+  .platforms span { font-size: 11px; top: 40px; }
+}
+
+/* The notes under the cards take the article styles at the content width. */
+.home-body { max-width: 1152px; margin: 0 auto; padding: 32px 24px 64px; }
+@media (min-width: 640px) { .home-body { padding-inline: 48px; } }
+@media (min-width: 960px) { .home-body { padding-inline: 64px; } }
