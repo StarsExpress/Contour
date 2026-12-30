@@ -41,9 +41,10 @@ html:not(.dark) .platforms .dark-only { display: none; }
   .hero-brand { position: static; transform: none; margin: 0 auto 24px; }
 }
 
-/* Less empty space between the nav bar and the hero than the default theme leaves. */
+/* Less empty space between the nav bar and the hero than the default theme leaves. VPHero
+   carries a negative margin-top of the nav height, so the padding must re-add it. */
 .VPPage .VPHero.has-image {
-  padding-top: 24px;
+  padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
 }
 
 /* The product name leads: the subtitle and tagline sit below the default theme's sizes. */
@@ -59,12 +60,16 @@ html:not(.dark) .platforms .dark-only { display: none; }
   .VPPage .VPHero .main { align-self: flex-end; }
 }
 
-/* At 960-1279px the image column is narrow: shrink the row so the labels keep clear of the title. */
+/* At 960-1279px the image column is narrow: shrink the row so the labels keep clear of
+   the title, keep the row box at the icons' height so they end level with the buttons,
+   and cap the brand to the column so it cannot overflow. */
 @media (min-width: 960px) and (max-width: 1279px) {
-  .hero-brand { width: 280px; }
-  .platforms { gap: 12px; }
+  .hero-brand { width: 100%; max-width: 280px; }
+  .hero-logo { width: min(220px, 78%); }
+  .platforms { gap: 10px; height: 32px; }
+  .platforms a { min-width: 76px; }
   .platforms img { height: 32px; }
-  .platforms span { font-size: 11px; top: 40px; }
+  .platforms span { font-size: 10.5px; top: 38px; }
 }
 
 /* The notes under the cards take the article styles at the content width. */

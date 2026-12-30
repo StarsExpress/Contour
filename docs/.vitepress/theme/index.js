@@ -38,7 +38,8 @@ export default {
   // the slot itself never renders and only the flag matters.
   Layout: () => h(DefaultTheme.Layout, null, { 'home-hero-image': heroImage }),
   enhanceApp: (ctx) => {
-    DefaultTheme.enhanceApp(ctx)
+    // No explicit DefaultTheme.enhanceApp call: the client runs the base theme's
+    // enhanceApp before this one, and calling it again registers Badge twice.
     ctx.app.component('HomeHero', HomeHero)
     ctx.app.component('VPHomeFeatures', VPHomeFeatures)
   },

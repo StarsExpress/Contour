@@ -41,6 +41,9 @@ features:
 - [Getting Started](./getting-started): the first run — `init`, edit the policy, `check`.
 - [Install](./install): all three installs — Python package, DeepSeek Harness, Claude Code.
 - [Stealth Mode](./stealth): a repository you do not own, with no tracked file.
+- [CLI](./cli): every command, the exit codes, and the version notice.
+- [Configure](./configure): the keys a repository sets most often.
+- [Policy](./policy): every field, its default, and what it constrains.
 
 Everything else is in the sidebar.
 
