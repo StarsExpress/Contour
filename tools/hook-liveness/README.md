@@ -81,7 +81,7 @@ reasoning is recorded in `runbook/DECISIONS.md`.
 a fresh one, no bridge at all, a manifest with no version field, a half-installed bridge beside a
 good one, an unreadable runtime, a relative override, and the three shapes of the wait — piped stdin with a terminal on stderr, a
 file on stderr, and both ends on a terminal.
-The first and the last in the file need a pseudo-terminal and skip where none can be opened. The
+The three wait cases need a pseudo-terminal and skip where none can be opened. The
 rest start their own session, so no child inherits a controlling terminal and waits for a human.
 Nine of the ten assert the command ran; the relative-override case asserts what the warning says
 instead. The whole file skips where `zsh` or `node` is missing.

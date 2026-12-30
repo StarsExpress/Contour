@@ -27,8 +27,8 @@ Every task follows these, in this order.
 - **Code style**: the rules are `python3 -m blusher check .`, configured by `[tool.blusher]` in
   `pyproject.toml`. A finding is fixed in the code; no override and no `# noqa` hides one.
 - **Fail closed**: a check that could not run is reported as a failure, never as clean, and a missing
-  tool is a failed step. Node is the one exception: without it the bundle smoke test is skipped and
-  says so.
+  tool is a failed step. Two tests are the exceptions, and each skip shows in the run: without Node
+  the bundle smoke test is skipped, and without Node or `zsh` the `dsh` wrapper tests are.
 - **Say what you could not verify**: a real DSH session after a profile change, a Windows path, a
   repository where the gate bundle is not installed.
 - **This machine's configuration is not code**: do not change a DSH profile or install a bundle unless

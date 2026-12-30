@@ -35,11 +35,12 @@ separate, and each one fails differently:
 - **A pipe on stdin and a terminal on stderr.** The warning appears on the terminal, the caller's
   input arrives at the command intact, and nothing waits. This is `echo … | dsh …` from a terminal,
   and the case that used to hang with its prompt hidden.
-- **A file on stderr.** The wrapper writes the warning and returns; the file holds no prompt.
+- **A terminal on stdin and a file on stderr.** The wrapper writes the warning and returns without
+  input; the file holds no prompt. Stdin has to be a terminal, or the check on stderr is never tried.
 - **Both ends on a terminal.** The process is still running after a short wait, and only Enter lets
   it finish. That is how "it waited" is proved rather than assumed.
 
-Ten cases in all. The first and the last in the file need a pseudo-terminal and skip where none can
+Ten cases in all. The three wait cases need a pseudo-terminal and skip where none can
 be opened, saying so: some sandboxes have none. Every other case starts its own session, so no child
 inherits a controlling terminal and blocks on a real Enter, which would make a local
 `python3 scripts/check.py` look frozen.

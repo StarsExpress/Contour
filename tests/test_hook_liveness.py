@@ -5,10 +5,10 @@ tracked file and calls `dsh`, with a stand-in `dsh` earlier on `PATH` and a thro
 the profile tree. `-f` keeps the caller's `~/.zshenv` out of the run, which could otherwise put the
 real binary back in front of the stand-in.
 
-The wait has three outcomes, so it has three cases, the first and the last of them on a
-pseudo-terminal: a pipe on stdin with a terminal on stderr must not wait and must keep the caller's
-input; a file on stderr must not hang either; and both ends on a terminal must wait, which is proved
-by the process still running until Enter arrives. The other cases run in their own session with no
+The wait has three outcomes, so it has three cases, each on a pseudo-terminal: a pipe on stdin
+with a terminal on stderr must not wait and must keep the caller's input; a terminal on stdin with a
+file on stderr must not hang either; and both ends on a terminal must wait, which is proved by the
+process still running until Enter arrives. The other cases run in their own session with no
 controlling terminal at all.
 
 Cases that need a pty skip where none can be opened, saying so: some sandboxes have none.
@@ -17,7 +17,6 @@ Cases that need a pty skip where none can be opened, saying so: some sandboxes h
 from __future__ import annotations
 
 import os
-import pty
 import shutil
 import subprocess
 import tempfile
@@ -118,9 +117,11 @@ class WrapperTest(unittest.TestCase):
     def open_pty(self) -> tuple[int, int]:
         """A pseudo-terminal pair, or a skip where the platform allows none."""
         try:
+            import pty  # Imported here: Windows has no termios, and the module must still load.
+
             master, slave = pty.openpty()
 
-        except OSError as error:
+        except (ImportError, OSError) as error:
             self.skipTest(f"no pty available: {error}")
 
         self.addCleanup(os.close, master)
@@ -270,24 +271,34 @@ class WrapperTest(unittest.TestCase):
         self.assertNotIn(f"bridge={UNREADABLE}", result.stderr)
 
     def test_a_file_on_stderr_does_not_hang(self) -> None:
+        """Stdin is a terminal here, so only the check on stderr keeps the wrapper from waiting."""
         self.add_profile("web", "0.2.2-rc.5")
+        master, slave = self.open_pty()
         log_file = self.workspace / "stderr"
         with log_file.open("w", encoding="utf-8") as handle:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 self.command(),
-                stdin=subprocess.DEVNULL,
+                stdin=slave,
                 stdout=subprocess.DEVNULL,
                 stderr=handle,
                 env=self.environment(),
                 cwd=self.workspace,
                 start_new_session=True,
-                check=False,
-                timeout=30,
             )
+
+        os.close(slave)
+
+        try:
+            returncode = process.wait(timeout=10)
+
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            self.fail("the wrapper waited on a prompt that only the file could show")
 
         written = log_file.read_text(encoding="utf-8")
 
-        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(returncode, 0)
         self.assertIn(WARNING, written)
         self.assertNotIn(PROMPT, written)
         self.assert_the_command_ran()
