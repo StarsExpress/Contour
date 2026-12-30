@@ -16,15 +16,16 @@ differently depending on who wrote it.
 Verification: python3 scripts/check.py -> all checks passed; contour check ->
 no violations.
 
-Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
+Co-authored-by: DeepSeek <noreply@deepseek.com>
 ```
 
 A subject ends in a period, and the summary may read as past tense; this repository's policy does
 not require the imperative mood. `Why` explains the problem, not the patch. `Verification` names the
 command and its outcome. An agent's commit, pull request and merge message end with its
-`Co-authored-by:` line. The address is the signing model's own: these examples were written by
-DeepSeek sessions and carry DeepSeek's, and a model whose address is not in `commits.agents` stops
-rather than borrowing another's.
+`Co-authored-by:` line, the full trailer naming the model that did the work: the name and the
+address are the signing model's own, never the harness's. These examples were written by DeepSeek
+sessions and carry DeepSeek's, and a model whose address is not in `commits.agents` stops rather
+than borrowing another's.
 
 ## Merge commit
 
@@ -33,7 +34,7 @@ Merged PR #42 into main.
 
 What: lands the runbook, the gate and the policy model.
 
-Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
+Co-authored-by: DeepSeek <noreply@deepseek.com>
 ```
 
 `merges.method = "merge"` and the subject follows `merges.message_subject` exactly: `{pr_number}` is the pull request's number, not the branch's, and the period is part of the template.
@@ -74,7 +75,7 @@ differently depending on who wrote it.
 ### Caveats
 The date check accepts an invalid day such as 31 April, which is left for a later change.
 
-Co-authored-by: DeepSeek Harness <noreply@deepseek.com>
+Co-authored-by: DeepSeek <noreply@deepseek.com>
 ```
 
 `Title` is the pull-request title, and `Body` starts at its first section heading; `contour check

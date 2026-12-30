@@ -27,7 +27,7 @@ How subjects, bodies, languages and signatures are judged.
 | `commits.scope` and `commits.scopes` | Whether a subject carries `(scope)`, and which ones are accepted. |
 | `commits.subject_max` | How long a subject may be. |
 | `commits.body_required` | Which labelled sections every commit body must carry. |
-| `commits.agents` | The agent emails the signature rules read. |
+| `commits.agents` | The agent emails the signature rules read. The skill has an agent sign with its own model's address and stop while the list lacks it; an address added on a working branch is judged against the base policy, so the change has to reach the base branch before a base-policy check, CI included, accepts work signed with it. |
 | `prs.title` and `prs.scope` | How the pull-request title is judged. By default it follows the commit subject rules, so changing those changes titles too; `prs.scope` is set apart from `commits.scope`. |
 | `prs.agent_coauthor` | The signature rule for the pull-request body, on its own from `commits.agent_coauthor`. |
 
