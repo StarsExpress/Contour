@@ -275,10 +275,10 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   judged by its pairs alone. Merge commits are skipped, so the counter does not see an edit made
   inside one, although the skill counts it and forbids a review fix there. A side of more than 50
   commits counts 1 without comparing, so a large range settles inside the deadline.
-- **Open means created before the push.** Settling asks one `gh pr list` for `headRefName`,
-  `baseRefName` and `createdAt`, and reads each push's time from its own reflog entry, so a command
-  that pushes and opens the pull request in one go counts 0. A lookup that fails counts the branch
-  as open.
+- **Open means created before the push.** Settling asks `gh pr list --head <branch>`, once per pushed
+  branch, for `headRefName`, `baseRefName` and `createdAt`, and reads each push's time from its own
+  reflog entry, so a command that pushes and opens the pull request in one go counts 0. A lookup that
+  fails counts the branch as open, and no further lookup is made in that settle.
 - **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
   for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
   a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.

@@ -302,8 +302,12 @@ def parse_time(value: Any) -> float | None:
         return None
 
 
-def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequest] | None:
-    """Open pull requests as ``{head: PullRequest}``; a failed lookup is None and counts as open.
+def lookup_pull_requests(
+    directory: Path, branch: str, deadline: float
+) -> dict[str, PullRequest] | None:
+    """The open pull requests headed by *branch*; a failed lookup is None and counts as open.
+
+    Asking by head keeps the answer complete however many pull requests the repository has open.
 
     The call keeps its own 8-second limit inside the deadline: a timeout is a failed lookup, so the
     branch counts as open and the ``git`` calls that follow still have time to run.
@@ -314,8 +318,8 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequ
         "list",
         "--state",
         "open",
-        "--limit",
-        "200",
+        "--head",
+        branch,
         "--json",
         "headRefName,baseRefName,createdAt",
     ]
@@ -351,24 +355,33 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequ
 
 
 class OpenPullRequests:
-    """The open pull requests of one settle: query ``gh`` once, on the first question asked."""
+    """The open pull requests of one settle: ask ``gh`` once per branch, on the first question.
+
+    After one failed lookup no further call is made, so a ``gh`` that hangs costs its own limit
+    once rather than once per branch.
+    """
 
     def __init__(self, directory: Path, deadline: float) -> None:
         self.directory = directory
         self.deadline = deadline
-        self.looked_up = False
-        self.listed: dict[str, PullRequest] | None = None
+        self.failed = False
+        self.listed: dict[str, dict[str, PullRequest]] = {}
 
-    def lookup(self) -> dict[str, PullRequest] | None:
-        if not self.looked_up:
-            self.looked_up = True
-            self.listed = lookup_pull_requests(self.directory, self.deadline)
+    def lookup(self, branch: str) -> dict[str, PullRequest] | None:
+        if not self.failed and branch not in self.listed:
+            found = lookup_pull_requests(self.directory, branch, self.deadline)
 
-        return self.listed
+            if found is None:
+                self.failed = True
+
+            else:
+                self.listed[branch] = found
+
+        return self.listed.get(branch)
 
     def created_before(self, branch: str, pushed_at: float | None) -> bool:
         """Whether the branch's open pull request predates the push; unknown counts as open."""
-        listed = self.lookup()
+        listed = self.lookup(branch)
 
         if listed is None:
             return True
@@ -384,7 +397,7 @@ class OpenPullRequests:
 
     def base_of(self, branch: str) -> str | None:
         """The pull request's base branch, when the lookup names one."""
-        listed = self.lookup()
+        listed = self.lookup(branch)
 
         if not isinstance(listed, dict):
             return None

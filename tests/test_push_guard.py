@@ -26,8 +26,20 @@ sys.path.insert(0, str(ROOT / "src"))
 from contour import push_guard  # noqa: E402
 
 POLICY = "contour = 1\n\n[prs]\nmax_pushes_per_request = 1\n"
-GH_STUB = """#!/bin/sh
-cat "$GH_JSON_FILE"
+GH_STUB = f"""#!{sys.executable}
+import json, os, sys
+
+with open(os.environ["GH_JSON_FILE"], encoding="utf-8") as source:
+    items = json.load(source)
+
+
+def value(name, default):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+
+
+head = value("--head", None)
+matching = [item for item in items if head in (None, item["headRefName"])]
+print(json.dumps(matching[: int(value("--limit", 30))]))
 """
 
 
@@ -352,6 +364,39 @@ class CountTest(GuardCase):
 
         self.assertEqual(self.count_one_push(action), 2)
 
+    def rebase_through_a_conflict(self, resolution: str) -> int:
+        """Append on both sides at the same spot, rebase, keep *resolution*, and push."""
+        self.git("switch", "-q", "main")
+        (self.repo / "src" / "b.txt").write_text("beta\ntheirs\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "theirs")
+        self.git("push", "-q")
+        self.git("switch", "-q", "feat")
+
+        (self.repo / "src" / "b.txt").write_text("beta\nmine\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "mine")
+        self.push()
+        self.prompt()
+        self.pre()
+
+        conflicted = self.run_git(self.repo, "rebase", "-q", "origin/main")
+        self.assertNotEqual(conflicted.returncode, 0)
+        (self.repo / "src" / "b.txt").write_text(resolution, encoding="utf-8")
+        self.git("add", "-A")
+
+        with mock.patch.dict(os.environ, {"GIT_EDITOR": "true"}):
+            self.git("rebase", "--continue")
+
+        self.push("--force-with-lease")
+        self.post()
+
+        return self.count()
+
+    def test_a_conflict_that_keeps_the_commits_own_change_counts_zero(self) -> None:
+        self.assertEqual(self.rebase_through_a_conflict("beta\ntheirs\nmine\n"), 0)
+
+    def test_a_conflict_that_changes_the_commit_counts_one(self) -> None:
+        self.assertEqual(self.rebase_through_a_conflict("beta\ntheirs\nmine, fixed\n"), 1)
+
     def test_a_clean_rebase_counts_zero(self) -> None:
         def action() -> None:
             self.git("switch", "-q", "main")
@@ -624,6 +669,40 @@ class CursorTest(GuardCase):
         self.push()
         self.post()
         self.assertEqual(self.count(), 1)
+
+    def count_among_many(self, pairs: list[tuple[str, str]]) -> int:
+        """Push `feat` with 300 other pull requests listed ahead of *pairs*."""
+        others = [(f"other-{index}", "main") for index in range(300)]
+        self.open_pull_requests([*others, *pairs])
+        self.prompt()
+        self.pre()
+
+        self.commit("c1.txt", "first")
+        self.push()
+        self.post()
+
+        return self.count()
+
+    def test_a_pull_request_past_the_first_page_is_found(self) -> None:
+        self.assertEqual(self.count_among_many([("feat", "main")]), 1)
+
+    def test_a_branch_without_a_pull_request_counts_nothing_among_many(self) -> None:
+        self.assertEqual(self.count_among_many([]), 0)
+
+    def test_a_hanging_gh_is_asked_once_for_two_branches(self) -> None:
+        stub = self.root / "bin" / "gh"
+        stub.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+        stub.chmod(0o755)
+        self.prompt()
+        self.pre()
+
+        self.commit("c1.txt", "first")
+        started = time.monotonic()
+        self.push("origin", "feat", "feat:topic")
+        self.post()
+
+        self.assertEqual(self.count(), 2)
+        self.assertLess(time.monotonic() - started, push_guard.GH_TIMEOUT_SECONDS + 4)
 
     def test_a_hanging_gh_still_counts_the_push_and_moves_the_cursor(self) -> None:
         stub = self.root / "bin" / "gh"
