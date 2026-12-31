@@ -7,6 +7,7 @@ test wrote, which makes "had an open pull request" a fact of the fixture rather 
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import stat
@@ -124,8 +125,13 @@ class GuardCase(unittest.TestCase):
         if completed.returncode != 0:
             raise AssertionError(completed.stderr)
 
-    def open_pull_requests(self, pairs: list[tuple[str, str]]) -> None:
-        payload = [{"headRefName": head, "baseRefName": base} for head, base in pairs]
+    def open_pull_requests(
+        self, pairs: list[tuple[str, str]], created: str = "2000-01-01T00:00:00Z"
+    ) -> None:
+        payload = [
+            {"headRefName": head, "baseRefName": base, "createdAt": created}
+            for head, base in pairs
+        ]
         self.gh_file.write_text(json.dumps(payload), encoding="utf-8")
 
     def payload(self, command: str | None = None, **extra: object) -> dict:
@@ -197,6 +203,37 @@ class GuardCase(unittest.TestCase):
         self.run_git(clone, "config", "user.name", "Test")
 
         return clone
+
+    def sign_tip(self, branch: str) -> None:
+        """Rewrite *branch*'s tip with the ``gpgsig`` header a signed commit carries."""
+        raw = subprocess.run(
+            ["git", "-C", str(self.repo), "cat-file", "commit", branch],
+            capture_output=True,
+            check=True,
+        ).stdout
+        headers, _, body = raw.partition(b"\n\n")
+        headers += (
+            b"\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n ZmFrZQ==\n"
+            b" -----END PGP SIGNATURE-----"
+        )
+        signed = subprocess.run(
+            ["git", "-C", str(self.repo), "hash-object", "-t", "commit", "-w", "--stdin"],
+            input=headers + b"\n\n" + body,
+            capture_output=True,
+            check=True,
+        ).stdout.strip()
+
+        self.git("update-ref", f"refs/heads/{branch}", signed.decode("ascii"))
+
+    def rebase_onto_a_new_main(self) -> None:
+        """Advance main, then replay feat onto it: the clean rebase the count treats as 0."""
+        self.git("switch", "-q", "main")
+        (self.repo / "src" / "b.txt").write_text("main\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "main change")
+        self.git("push", "-q")
+
+        self.git("switch", "-q", "feat")
+        self.git("rebase", "-q", "origin/main")
 
     def count_one_push(self, action: Callable[[], None], *, expected: int = 1) -> int:
         """Prompt, note the pull requests, run the action and its push, then settle."""
@@ -396,6 +433,54 @@ class CountTest(GuardCase):
 
         self.assertEqual(self.count(), 1)
 
+    def test_a_script_that_pushes_and_opens_the_pull_request_counts_zero(self) -> None:
+        self.open_pull_requests([])
+        self.git("switch", "-q", "-c", "fresh")
+        self.prompt()
+        self.pre()
+        self.commit("fresh.txt", "fresh")
+
+        self.shell("git push -q -u origin fresh")
+        created = datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=60)
+        self.open_pull_requests([("fresh", "main")], created=created.isoformat())
+        self.post()
+
+        self.assertEqual(self.count(), 0)
+
+    def test_a_range_of_more_than_fifty_commits_counts_one(self) -> None:
+        self.prompt()
+        self.pre()
+
+        for index in range(51):
+            self.commit(f"range{index}.txt", f"range {index}")
+
+        self.push()
+        self.post()
+        self.assertEqual(self.count(), 1)
+
+        self.rebase_onto_a_new_main()
+        self.push("origin", "feat", "--force-with-lease")
+        self.post()
+
+        self.assertEqual(self.count(), 2)
+
+    def test_a_signed_rebase_counts_zero_with_show_signature(self) -> None:
+        self.git("config", "log.showSignature", "true")
+        self.prompt()
+        self.pre()
+
+        self.commit("signed.txt", "signed change")
+        self.sign_tip("feat")
+        self.push("origin", "feat", "--force-with-lease")
+        self.post()
+        self.assertEqual(self.count(), 1)
+
+        self.rebase_onto_a_new_main()
+        self.push("origin", "feat", "--force-with-lease")
+        self.post()
+
+        self.assertEqual(self.count(), 1)
+
     def test_a_fresh_clone_counts_only_its_new_commit(self) -> None:
         clone = self.clone("feat")
         self.send("prompt", self.event_at(clone, prompt="go"))
@@ -538,17 +623,15 @@ class CursorTest(GuardCase):
 
         self.assertEqual(self.count(), 0)
 
-    def test_a_note_from_one_repository_does_not_judge_another(self) -> None:
-        other = self.clone("feat", "other")
-        self.prompt()
-        self.pre("git push")
-        self.send("pre", self.event_at(other, "true"))
-        self.open_pull_requests([])
+    def test_mirroring_a_pushed_branch_to_a_second_remote_counts_zero(self) -> None:
+        mirror = self.root / "mirror.git"
+        self.git_init(mirror, bare=True)
+        self.git("remote", "add", "mirror", str(mirror))
 
-        (other / "src" / "a.txt").write_text("elsewhere\n", encoding="utf-8")
-        self.run_git(other, "commit", "-q", "-am", "elsewhere")
-        self.run_git(other, "push", "-q")
-        self.send("post", self.event_at(other, "git push"))
+        self.prompt()
+        self.pre()
+        self.push("mirror", "feat")
+        self.post()
 
         self.assertEqual(self.count(), 0)
 
@@ -711,8 +794,6 @@ class EntryPointTest(GuardCase):
         self.pre()
         self.commit("c1.txt", "first")
         self.push()
-        self.post()
-        self.assertEqual(self.count(), 1)
 
         completed = self.run_cli(
             "hook",
@@ -720,8 +801,9 @@ class EntryPointTest(GuardCase):
             "--event=pre",
             payload=json.dumps(self.payload("git push")),
         )
+
         self.assertEqual(completed.returncode, 0)
-        self.assertIsNotNone(self.saved_state()["open"])
+        self.assertEqual(self.count(), 1)
 
         completed = self.run_cli(
             "hook",
@@ -779,6 +861,15 @@ class EntryPointTest(GuardCase):
         self.assertIsNotNone(directory)
         self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
 
+    def test_an_existing_state_directory_keeps_its_mode(self) -> None:
+        self.state.mkdir()
+        os.chmod(self.state, 0o755)
+
+        directory = push_guard.state_directory()
+
+        self.assertEqual(directory, self.state)
+        self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o755)
+
     def test_a_state_directory_symlink_is_refused(self) -> None:
         target = self.root / "real-state"
         target.mkdir()
@@ -787,6 +878,18 @@ class EntryPointTest(GuardCase):
 
         with mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(link)}):
             self.assertIsNone(push_guard.state_directory())
+
+    def test_hook_and_push_guard_as_option_values_do_not_reach_the_guard(self) -> None:
+        completed = self.run_cli(
+            "check",
+            "--branch",
+            "hook",
+            "--policy-ref",
+            "push-guard",
+            payload="",
+        )
+
+        self.assertNotEqual(completed.returncode, 0)
 
 
 class StateWriteTest(GuardCase):

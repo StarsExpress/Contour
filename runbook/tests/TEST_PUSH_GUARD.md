@@ -5,21 +5,24 @@ subcommand, what the count treats as a push, the cursor, or the reset.
 
 Every case builds a real repository with a bare remote and pushes to it, because the count comes from
 git's remote-tracking reflog and a mocked git would prove nothing. `gh` is replaced by a shell script
-on `PATH` that prints the open pull requests the test wrote, so "had an open pull request" is a fact
-of the fixture rather than a mock.
+on `PATH` that prints the open pull requests the test wrote, so an open pull request and its
+`createdAt` are facts of the fixture rather than a mock.
 
 - **Count** — one push of several commits counts 1; a reword, a content, whitespace, CRLF, non-UTF-8
   and binary amend each count 1, each one pushing first and then amending; an amend that only moves
   a line counts 1 although its pair is unchanged; a clean rebase, a rebase over an adjacent upstream
   edit and a sync merge count 0; an empty commit, a push to the pull request's own base, a push to a
   second remote, a fresh clone's first push and a script's push after the pull request opens are
-  pinned; two refs in one command, and two pushes to one ref, count 2.
+  pinned; two refs in one command, and two pushes to one ref, count 2; a rebase of more than 50
+  commits counts 1, the size shortcut, and a signed rebase counts 0 under `log.showSignature`.
+- **When the pull request opened** — a script that pushes and opens the pull request in one go counts
+  0, because `createdAt` is later than the push's own reflog time.
 - **Command shape** — a push behind `-u origin HEAD`, a pipe, a subshell, `timeout` and a script all
   count, because the command is never parsed: the reflog is the evidence.
 - **Cursor** — a failed git call leaves the cursor, a push without a `PostToolUse` is counted by the
   next `PreToolUse`, a push followed by a failing command counts too, a failed push counts nothing, a
-  fetch does not count, a nested repository keeps its own cursor, and a note taken in one repository
-  does not judge a push in another; the reflog subject the count rests on (`update by push`, never
+  fetch does not count, a nested repository keeps its own cursor, and mirroring an already pushed
+  branch to a second remote counts 0; the reflog subject the count rests on (`update by push`, never
   `fetch`) is pinned by name.
 - **Reset** — a message resets; a `[contour-gate]` prompt changes neither count nor cursor; a prompt
   outside the checkout or without a policy still resets a counted session.
@@ -28,7 +31,8 @@ of the fixture rather than a mock.
 - **Entry point** — a missing, unknown or valueless `--event`, and an extra argument, exit 0 through
   the CLI; `--event=VALUE` and `--root=VALUE` act as their space-separated forms; `--root` without a
   policy in it counts nothing where the same push counts with a policy; the state directory is mode
-  0700 and a symlink there is refused.
+  0700, an existing one keeps its mode, and a symlink there is refused; `hook` and `push-guard` as
+  two option values do not reach the guard, which needs the adjacent pair.
 - **State writes** — a write goes through `os.replace`, and a state file that is a symlink is
   replaced rather than written through.
 

@@ -6,21 +6,23 @@ with the limit and decide. Every entry point exits 0 whatever happens, because a
 non-zero blocks a tool call.
 
 The count comes from git's remote-tracking reflog, never from the shell. A push that is hidden in a
-script, a pipe or a subshell is counted all the same; what decides whether it counts is whether the
-branch had an open pull request and whether it brought a commit pair the old tip did not have.
+script, a pipe or a subshell is counted all the same; what decides whether it counts is whether an
+open pull request for the branch was created before the push, and whether the push brought a commit
+pair the old tip did not have.
 """
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
-import re
 import stat
 import subprocess
 import tempfile
 import time
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,7 @@ GATE_PREFIX = "[contour-gate]"
 STATE_VARIABLE = "CONTOUR_PUSH_GUARD_STATE_DIR"
 DEFAULT_BUDGET_SECONDS = 20.0
 REFLOG_LIMIT = 200
+PAIR_LIMIT = 50
 
 
 class GitFailure(RuntimeError):
@@ -85,12 +88,14 @@ def state_directory() -> Path | None:
         if base.is_symlink():
             return None
 
+        created = not base.exists()
         base.mkdir(parents=True, exist_ok=True, mode=0o700)
 
         if base.is_symlink() or not stat.S_ISDIR(base.stat().st_mode):
             return None
 
-        os.chmod(base, 0o700)
+        if created:
+            os.chmod(base, 0o700)
 
     except OSError:
         return None
@@ -106,7 +111,7 @@ def state_path(directory: Path, session: str) -> Path:
 
 
 def empty_state() -> dict[str, Any]:
-    return {"count": 0, "cursors": {}, "open": None}
+    return {"count": 0, "cursors": {}}
 
 
 def load_state(directory: Path, session: str) -> dict[str, Any]:
@@ -131,9 +136,6 @@ def load_state(directory: Path, session: str) -> dict[str, Any]:
 
     cursors = payload.get("cursors")
     state["cursors"] = cursors if isinstance(cursors, dict) else {}
-
-    opened = payload.get("open")
-    state["open"] = opened if isinstance(opened, dict) else None
 
     return state
 
@@ -269,8 +271,28 @@ def resolve_ref(directory: Path, name: str, deadline: float) -> str | None:
     return text.strip() or None
 
 
-def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, str] | None:
-    """Open pull requests as ``{head: base}``; a failed lookup is None and counts as open."""
+@dataclass(frozen=True)
+class PullRequest:
+    """One open pull request: its base branch, and when GitHub says it was created."""
+
+    base: str | None
+    created: float | None
+
+
+def parse_time(value: Any) -> float | None:
+    """A ``gh`` timestamp as unix seconds, or None when it is missing or unreadable."""
+    if not isinstance(value, str) or not value:
+        return None
+
+    try:
+        return datetime.datetime.fromisoformat(value).timestamp()
+
+    except ValueError:
+        return None
+
+
+def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequest] | None:
+    """Open pull requests as ``{head: PullRequest}``; a failed lookup is None and counts as open."""
     arguments = [
         "gh",
         "pr",
@@ -280,7 +302,7 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, str] | N
         "--limit",
         "200",
         "--json",
-        "headRefName,baseRefName",
+        "headRefName,baseRefName,createdAt",
     ]
 
     try:
@@ -301,59 +323,60 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, str] | N
     if not isinstance(payload, list):
         return None
 
-    found: dict[str, str] = {}
+    found: dict[str, PullRequest] = {}
 
     for item in payload:
         if isinstance(item, dict) and isinstance(item.get("headRefName"), str):
-            found[item["headRefName"]] = str(item.get("baseRefName") or "")
+            found[item["headRefName"]] = PullRequest(
+                base=str(item.get("baseRefName") or "") or None,
+                created=parse_time(item.get("createdAt")),
+            )
 
     return found
 
 
 class OpenPullRequests:
-    """Open pull requests before the command, from the note the pre-event took or one lookup.
+    """The open pull requests of one settle: query ``gh`` once, on the first question asked."""
 
-    The note belongs to the git common dir it was taken in: one taken in another repository is
-    ignored here rather than judging this one's branches.
-    """
-
-    def __init__(
-        self, state: dict[str, Any], common: str, directory: Path, deadline: float
-    ) -> None:
-        note = state.get("open")
-        self.note = (
-            note.get("heads")
-            if isinstance(note, dict) and note.get("common") == common
-            else None
-        )
+    def __init__(self, directory: Path, deadline: float) -> None:
         self.directory = directory
         self.deadline = deadline
         self.looked_up = False
-        self.listed: dict[str, str] | None = None
+        self.listed: dict[str, PullRequest] | None = None
 
-    def known(self, branch: str) -> bool:
-        """Whether the branch had an open pull request; unknown counts as open."""
-        if isinstance(self.note, dict):
-            return branch in self.note
-
+    def lookup(self) -> dict[str, PullRequest] | None:
         if not self.looked_up:
             self.looked_up = True
             self.listed = lookup_pull_requests(self.directory, self.deadline)
 
-        if self.listed is None:
+        return self.listed
+
+    def created_before(self, branch: str, pushed_at: float | None) -> bool:
+        """Whether the branch's open pull request predates the push; unknown counts as open."""
+        listed = self.lookup()
+
+        if listed is None:
             return True
 
-        return branch in self.listed
+        pull_request = listed.get(branch)
+        if pull_request is None:
+            return False
+
+        if pull_request.created is None or pushed_at is None:
+            return True
+
+        return pull_request.created < pushed_at
 
     def base_of(self, branch: str) -> str | None:
-        """The pull request's base branch, when the note or a lookup names one."""
-        if isinstance(self.note, dict):
-            return self.note.get(branch)
+        """The pull request's base branch, when the lookup names one."""
+        listed = self.lookup()
 
-        if self.known(branch) and isinstance(self.listed, dict):
-            return self.listed.get(branch)
+        if not isinstance(listed, dict):
+            return None
 
-        return None
+        pull_request = listed.get(branch)
+
+        return pull_request.base if pull_request else None
 
 
 def base_revision(
@@ -438,8 +461,15 @@ def fingerprint(directory: Path, commit: str, deadline: float) -> bytes:
 
 
 def message_of(directory: Path, commit: str, deadline: float) -> bytes:
-    """The full commit message, byte for byte."""
-    return git_bytes(directory, ["log", "-1", "--format=%B", commit], deadline)
+    """The full commit message, byte for byte, as the object stores it.
+
+    Read from the object rather than ``git log``, which prepends a signature's report under
+    ``log.showSignature`` and so makes a signed commit and its unsigned replay look different.
+    """
+    raw = git_bytes(directory, ["cat-file", "commit", commit], deadline)
+    _headers, separator, message = raw.partition(b"\n\n")
+
+    return message if separator else b""
 
 
 def commit_pairs(
@@ -477,6 +507,9 @@ def brings_new_commits(
     old_commits = git_text(
         directory, ["rev-list", "--no-merges", old_tip, *excluded_old], deadline
     ).split()
+
+    if len(new_commits) > PAIR_LIMIT or len(old_commits) > PAIR_LIMIT:
+        return True
 
     if commit_pairs(directory, new_commits, deadline) - commit_pairs(
         directory, old_commits, deadline
@@ -516,16 +549,34 @@ def amend_moved_a_line(
     return old_tree != new_tree
 
 
-def reflog_entries(directory: Path, ref: str, deadline: float) -> list[tuple[str, str]]:
-    """(new tip, subject) of each reflog entry, newest first."""
-    text = git_text(directory, ["reflog", "show", "--format=%H%x09%gs", ref], deadline)
-    entries: list[tuple[str, str]] = []
+def entry_time(selector: str) -> float | None:
+    """The unix second inside ``ref@{1650000000}``, or None when it does not carry one."""
+    mark = selector.rpartition("@{")[2].rstrip("}")
+
+    try:
+        return float(mark)
+
+    except ValueError:
+        return None
+
+
+def reflog_entries(
+    directory: Path, ref: str, deadline: float
+) -> list[tuple[str, str, float | None]]:
+    """(new tip, subject, time) of each reflog entry, newest first."""
+    text = git_text(
+        directory,
+        ["reflog", "show", "--date=unix", "--format=%H%x09%gs%x09%gd", ref],
+        deadline,
+    )
+    entries: list[tuple[str, str, float | None]] = []
 
     for line in text.splitlines()[:REFLOG_LIMIT]:
-        tip, separator, subject = line.partition("\t")
+        tip, separator, rest = line.partition("\t")
+        subject, subject_separator, selector = rest.partition("\t")
 
-        if separator:
-            entries.append((tip, subject))
+        if separator and subject_separator:
+            entries.append((tip, subject, entry_time(selector)))
 
     return entries
 
@@ -535,27 +586,37 @@ def count_ref_push(
     policy: dict[str, Any],
     ref: str,
     old_tip: str | None,
+    cursor_tips: dict[str, str],
     pull_requests: OpenPullRequests,
     deadline: float,
 ) -> int:
     """How many pushes this ref's new reflog entries add, each entry 1 or 0."""
     branch = branch_of(ref)
     entries = reflog_entries(directory, ref, deadline)
+
+    if not entries:
+        return 0
+
+    if old_tip is None:
+        tip, subject, pushed_at = entries[0]
+
+        if subject != "update by push" or not pull_requests.created_before(branch, pushed_at):
+            return 0
+
+        return 1 if new_ref_brought_commits(
+            directory, policy, branch, tip, cursor_tips, pull_requests, deadline
+        ) else 0
+
     counted = 0
 
-    for index, (entry_tip, subject) in enumerate(entries):
-        if old_tip and entry_tip == old_tip:
+    for index, (entry_tip, subject, pushed_at) in enumerate(entries):
+        if entry_tip == old_tip:
             break
 
         if subject != "update by push":
             continue
 
-        if not pull_requests.known(branch):
-            continue
-
-        if old_tip is None:
-            counted += 1
-
+        if not pull_requests.created_before(branch, pushed_at):
             continue
 
         previous = entries[index + 1][0] if index + 1 < len(entries) else old_tip
@@ -566,6 +627,30 @@ def count_ref_push(
             counted += 1
 
     return counted
+
+
+def new_ref_brought_commits(
+    directory: Path,
+    policy: dict[str, Any],
+    branch: str,
+    tip: str,
+    cursor_tips: dict[str, str],
+    pull_requests: OpenPullRequests,
+    deadline: float,
+) -> bool:
+    """Whether a ref the cursor never held brings commits no cursor tip already has.
+
+    Mirroring commits already pushed to a second remote therefore counts 0, not 1.
+    """
+    base = base_revision(directory, policy, branch, pull_requests, deadline)
+    excluded = [f"^{value}" for value in cursor_tips.values() if value]
+
+    if base is not None:
+        excluded.append(f"^{base}")
+
+    commits = git_text(directory, ["rev-list", "--no-merges", tip, *excluded], deadline).split()
+
+    return bool(commits)
 
 
 def settle(
@@ -594,42 +679,17 @@ def settle(
             if old_tip == tip:
                 continue
 
-            counted += count_ref_push(directory, policy, ref, old_tip, pull_requests, deadline)
+            counted += count_ref_push(
+                directory, policy, ref, old_tip, cursor, pull_requests, deadline
+            )
 
     except GitFailure:
         return False
 
     state["count"] += counted
     state["cursors"][common] = tips
-    forget_note(state, common)
 
     return True
-
-
-def forget_note(state: dict[str, Any], common: str) -> None:
-    """Drop the note this common dir's settle just used, so a later push is looked up again."""
-    note = state.get("open")
-
-    if isinstance(note, dict) and note.get("common") == common:
-        state["open"] = None
-
-
-def note_pull_requests(
-    state: dict[str, Any], common: str, directory: Path, deadline: float
-) -> None:
-    """Take the open pull requests after settling, before a command that may push runs."""
-    state["open"] = {
-        "common": common,
-        "heads": lookup_pull_requests(directory, deadline),
-    }
-
-
-def push_mentioned(command: str) -> bool:
-    """Whether any line names git and then push, after continuations and quotes go."""
-    joined = command.replace("\\\r\n", "").replace("\\\n", "")
-    text = joined.replace('"', "").replace("'", "").replace("\\", "")
-
-    return any(re.search(r"\bgit\b.*\bpush\b", line) for line in text.splitlines())
 
 
 def handle_prompt(event: dict[str, Any], deadline: float) -> None:
@@ -647,7 +707,6 @@ def handle_prompt(event: dict[str, Any], deadline: float) -> None:
     state = load_state(directory, session)
     state["count"] = 0
     state["cursors"] = {}
-    state["open"] = None
 
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     root = policy_root(cwd)
@@ -664,13 +723,12 @@ def handle_prompt(event: dict[str, Any], deadline: float) -> None:
 
 
 def handle_tool(
-    event_name: str,
     event: dict[str, Any],
     *,
     root: Path | None,
     deadline: float,
 ) -> None:
-    """Settle, and before a command that may push, note the open pull requests."""
+    """Settle one tool event: judge the refs whose tip changed, then store the new tips."""
     directory = command_directory(event)
     policy_owner = root or policy_root(directory)
 
@@ -688,19 +746,8 @@ def handle_tool(
     session = str(event.get("session_id") or "unknown")
     state = load_state(state_home, session)
     policy = policy_for(policy_owner)
-    pull_requests = OpenPullRequests(state, common, directory, deadline)
-    settled = settle(state, common, directory, policy, pull_requests, deadline)
-    store_state(state_home, session, state)
-
-    if event_name != "pre" or not settled:
-        return
-
-    command = str((event.get("tool_input") or {}).get("command") or "")
-
-    if not push_mentioned(command):
-        return
-
-    note_pull_requests(state, common, directory, deadline)
+    pull_requests = OpenPullRequests(directory, deadline)
+    settle(state, common, directory, policy, pull_requests, deadline)
     store_state(state_home, session, state)
 
 
@@ -719,7 +766,7 @@ def run(
             handle_prompt(event, deadline)
 
         elif event_name in ("pre", "post"):
-            handle_tool(event_name, event, root=root, deadline=deadline)
+            handle_tool(event, root=root, deadline=deadline)
 
     except Exception:
         return

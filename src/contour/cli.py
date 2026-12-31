@@ -737,6 +737,18 @@ def cmd_push_guard(arguments: list[str]) -> int:
     return 0
 
 
+def _hook_push_guard(arguments: list[str]) -> bool:
+    """Whether *arguments* carry the subcommand, as the adjacent pair ``hook push-guard``.
+
+    The two words somewhere else in the line, or as option values, must not turn the guard on: it
+    would swallow the command it was passed to.
+    """
+    return any(
+        arguments[index] == "hook" and arguments[index + 1] == "push-guard"
+        for index in range(len(arguments) - 1)
+    )
+
+
 def skill_version_notice() -> str:
     """The one line a parsed check names, so a stale skill pin stops being silent.
 
@@ -1081,9 +1093,8 @@ def _archive_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
 def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
 
-    if "push-guard" in arguments and "hook" in arguments:
-        if not ({"-h", "--help"} & set(arguments)):
-            return cmd_push_guard(arguments)
+    if not ({"-h", "--help"} & set(arguments)) and _hook_push_guard(arguments):
+        return cmd_push_guard(arguments)
 
     parser = build_parser()
     args = parser.parse_args(arguments)

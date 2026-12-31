@@ -262,18 +262,21 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 - **Only the reflog decides.** Only an entry whose subject is `update by push` can count, never a
   `fetch`; the old tip comes from the cursor, not from the reflog alone, because a clone writes no
   reflog for remote-tracking refs and entries expire. Each entry adds 1 or 0 however many commits it
-  carries, so two pushes in one command count twice.
+  carries, so two pushes in one command count twice. A ref the cursor never held is compared with
+  every tip the cursor does hold, so mirroring an already pushed branch to a second remote counts 0.
 - **What counts** is a pair (fingerprint, full message) the old tip did not have, on a branch that
-  had an open pull request before the command. The fingerprint hashes the raw bytes of
-  `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped, and the message is
-  never decoded. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a sync
-  merge count 0, which `git patch-id` could not tell apart. Cutting the hunk headers lets an amend
-  that only moves a line keep the pair, so it also counts when the merge base against the pull
-  request's base is unchanged and the tree differs.
-- **The open pull requests are noted, not remembered.** Before a command that may push, `PreToolUse`
-  asks `gh pr list` for the head branches and bases and files the answer against that tool call and
-  that git common dir. The settle that follows uses it and drops it, a note taken in one repository
-  never judges a push in another, and a failed lookup counts the branch as open.
+  had an open pull request created before the push. The fingerprint hashes the raw bytes of
+  `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped; the message comes
+  from `git cat-file`, never decoded, so `log.showSignature` cannot make a signed commit differ from
+  its unsigned replay. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a
+  sync merge count 0, which `git patch-id` could not tell apart. Cutting the hunk headers lets an
+  amend that only moves a line keep the pair, so it also counts when the merge base against the pull
+  request's base is unchanged and the tree differs. A side of more than 50 commits counts 1 without
+  comparing, so a large range settles inside the deadline.
+- **Open means created before the push.** Settling asks one `gh pr list` for `headRefName`,
+  `baseRefName` and `createdAt`, and reads each push's time from its own reflog entry, so a command
+  that pushes and opens the pull request in one go counts 0. A lookup that fails counts the branch
+  as open.
 - **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
   for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
   a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
