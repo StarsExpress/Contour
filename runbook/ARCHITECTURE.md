@@ -247,6 +247,37 @@ tooling for this machine's profiles rather than a product feature, and
 `tests/test_hook_liveness.py` pins the warning, the pass-through and the wait that must not eat
 a piped command's input.
 
+## The Review Push Guard
+
+`contour hook push-guard` is the decision a harness hook calls on every message and around every
+tool call. This part only counts: it refuses nothing and is wired nowhere, so a repository without a
+hook keeps exactly the behavior it had. It exists because `prs.max_pushes_per_request` was a rule the
+skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
+
+- **The count is a cursor.** The state, per session and outside the repository, holds one count and
+  one cursor per git common dir: the tip of every ref under `refs/remotes/`, all remotes. Both tool
+  events settle first — read one `git for-each-ref`, judge the refs whose tip changed, store the new
+  tips — so a push counts once even when `PostToolUse` never runs, and a nested repository keeps its
+  own cursor.
+- **Only the reflog decides.** Only an entry whose subject is `update by push` can count, never a
+  `fetch`; the old tip comes from the cursor, not from the reflog alone, because a clone writes no
+  reflog for remote-tracking refs and entries expire. Each entry adds 1 or 0 however many commits it
+  carries, so two pushes in one command count twice.
+- **What counts** is a pair (fingerprint, full message) the old tip did not have, on a branch that
+  had an open pull request before the command. The fingerprint hashes the raw bytes of
+  `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped, and the message is
+  never decoded. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a sync
+  merge count 0, which `git patch-id` could not tell apart.
+- **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
+  for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
+  a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
+- **It never fails.** The entry point exits 0 with no traceback whatever it is handed, one deadline
+  shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
+  out leaves its cursor as it was.
+
+`src/contour/push_guard.py` holds the decision; the denial and this repository's wiring are a second
+part.
+
 ## What Is Deliberately Not Here
 
 - **No network, no daemon, no database.** The product imports the standard library and `git`.
