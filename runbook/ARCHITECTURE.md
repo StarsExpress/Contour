@@ -247,9 +247,56 @@ tooling for this machine's profiles rather than a product feature, and
 `tests/test_hook_liveness.py` pins the warning, the pass-through and the wait that must not eat
 a piped command's input.
 
+## The Review Push Guard
+
+`contour hook push-guard` is the decision a harness hook calls on every message and around every
+tool call. This part only counts: it refuses nothing and is wired nowhere, so a repository without a
+hook keeps exactly the behavior it had. It exists because `prs.max_pushes_per_request` was a rule the
+skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
+
+- **The count is a cursor.** The state, per session and outside the repository, holds one count and
+  one cursor per git common dir: the tip of every ref under `refs/remotes/`, all remotes. Both tool
+  events settle first — read one `git for-each-ref`, judge the refs whose tip changed, store the new
+  tips — so a push counts once even when `PostToolUse` never runs, and a nested repository keeps its
+  own cursor.
+- **Only the reflog decides.** Only an entry whose subject is `update by push` can count, never a
+  `fetch`; the old tip comes from the cursor, not from the reflog alone, because a clone writes no
+  reflog for remote-tracking refs and entries expire. Each entry adds 1 or 0 however many commits it
+  carries, so two pushes in one command count twice. A ref the cursor never held is compared with
+  every tip the cursor does hold, so mirroring an already pushed branch to a second remote counts 0.
+- **What counts** is a pair (fingerprint, full message) the old tip did not have, on a branch that
+  had an open pull request created before the push. The fingerprint hashes the raw bytes of
+  `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped; the message comes
+  from `git cat-file`, never decoded, so `log.showSignature` cannot make a signed commit differ from
+  its unsigned replay. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a
+  sync merge count 0, which `git patch-id` could not tell apart. A clean rebase over a rename in the
+  base is the exception: the replayed commit names the new path, so its pair is new and the push
+  counts 1, while the same base synced with a merge counts 0. Cutting the hunk headers lets an amend
+  that only moves a line keep the pair, so it also counts when the merge base against the pull
+  request's base is unchanged and the tree differs; a tip that shares no ancestor with the base is
+  judged by its pairs alone. Merge commits are skipped, so the counter does not see an edit made
+  inside one, although the skill counts it and forbids a review fix there. A side of more than 50
+  commits counts 1 without comparing, so a large range settles inside the deadline.
+- **Open means created before the push.** Settling asks `gh pr list --head <branch>`, once per pushed
+  branch, for `headRefName`, `baseRefName` and `createdAt`, and reads each push's time from its own
+  reflog entry, so a command that pushes and opens the pull request in one go counts 0. A lookup that
+  fails counts the branch as open, and no further lookup is made in that settle.
+- **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
+  for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
+  a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
+- **It never fails.** The entry point exits 0 with no traceback whatever it is handed, one deadline
+  shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
+  out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
+  a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
+
+`src/contour/push_guard.py` holds the decision; the denial and this repository's wiring are a second
+part.
+
 ## What Is Deliberately Not Here
 
-- **No network, no daemon, no database.** The product imports the standard library and `git`.
+- **No network, no daemon, no database.** The product imports the standard library and `git`. The one
+  exception is the review push guard, which runs `gh pr list` to learn the open pull requests; a
+  missing `gh` or a failed call counts the branch as open rather than stopping the guard.
 - **No second style engine.** Blusher owns appearance; the product does not check Python style.
 - **No gate in `src/contour/`.** The product states rules where an agent reaches for them and leaves
   enforcement to CI and to humans; the runbook's gate is about this repository's code, not about

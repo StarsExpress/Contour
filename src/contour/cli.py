@@ -218,6 +218,21 @@ def build_parser() -> argparse.ArgumentParser:
     hook_install = hook_actions.add_parser("install", help="write the commit-msg hook")
     hook_install.add_argument("--force", action="store_true", help="overwrite an existing hook")
 
+    hook_guard = hook_actions.add_parser(
+        "push-guard",
+        help="count the pushes one request spends on a pull request's branch",
+    )
+    hook_guard.add_argument(
+        "--event",
+        help="the harness event the payload belongs to: prompt, pre or post",
+    )
+    hook_guard.add_argument(
+        "--root",
+        type=Path,
+        default=argparse.SUPPRESS,
+        help="the checkout to count for; defaults to the payload's own directory",
+    )
+
     archive = sub.add_parser("archive", help="mirror the default branch into a local directory")
     archive_actions = archive.add_subparsers(dest="archive_command", required=True)
     archive_sync = archive_actions.add_parser(
@@ -671,6 +686,69 @@ def cmd_hook(args: argparse.Namespace) -> int:
     return 2
 
 
+def _option_value(arguments: list[str], name: str) -> str | None:
+    """The value of *name*, in either ``--name value`` or ``--name=value`` form.
+
+    A form that is silently ignored turns the guard off, so both are read here rather than left to
+    ``argparse``; a missing or valueless option is None and the caller decides.
+    """
+    for index, argument in enumerate(arguments):
+        if argument == name:
+            if index + 1 >= len(arguments):
+                return None
+
+            value = arguments[index + 1]
+
+            return None if value.startswith("--") else value
+
+        if argument.startswith(f"{name}="):
+            return argument[len(name) + 1 :] or None
+
+    return None
+
+
+def cmd_push_guard(arguments: list[str]) -> int:
+    """The hook's entry point: never exits non-zero, whatever the arguments are.
+
+    ``argparse`` would exit 2 on a missing or unknown ``--event``, and a harness reads that as a
+    block, so this subcommand parses its own two options and treats every problem as no answer.
+    """
+    try:
+        from .push_guard import run
+
+        event_name = _option_value(arguments, "--event") or ""
+        root_value = _option_value(arguments, "--root")
+        root = Path(root_value).expanduser() if root_value else None
+
+        try:
+            payload = json.load(sys.stdin)
+
+        except (json.JSONDecodeError, OSError):
+            payload = {}
+
+        if not isinstance(payload, dict):
+            payload = {}
+
+        run(event_name, payload, root=root)
+
+    except Exception:
+        return 0
+
+    return 0
+
+
+def _hook_push_guard(arguments: list[str]) -> bool:
+    """Whether *arguments* carry the subcommand, as the adjacent pair ``hook push-guard``.
+
+    The two words somewhere else in the line, or as option values, must not turn the guard on: it
+    would swallow the command it was passed to.
+    """
+    return any(
+        arguments[index] == "hook" and arguments[index + 1] == "push-guard"
+        for index in range(len(arguments) - 1)
+    )
+
+
 def skill_version_notice() -> str:
     """The one line a parsed check names, so a stale skill pin stops being silent.
 
@@ -1013,8 +1091,13 @@ def _archive_action(args: argparse.Namespace, root: Path, policy: dict) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+
+    if not ({"-h", "--help"} & set(arguments)) and _hook_push_guard(arguments):
+        return cmd_push_guard(arguments)
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     handlers = {
         "init": cmd_init,
         "check": cmd_check,
