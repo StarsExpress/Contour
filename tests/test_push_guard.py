@@ -601,6 +601,30 @@ class CursorTest(GuardCase):
 
         self.assertEqual(self.count(), 1)
 
+    def orphan_tip(self, date: str) -> None:
+        """Point `orphan` at a parentless commit of HEAD's tree, committed at *date*."""
+        with mock.patch.dict(os.environ, {"GIT_COMMITTER_DATE": date}):
+            commit = self.git("commit-tree", "HEAD^{tree}", "-m", "orphan").stdout.strip()
+
+        self.git("update-ref", "refs/heads/orphan", commit)
+
+    def test_a_rewrite_with_no_merge_base_does_not_freeze_the_count(self) -> None:
+        self.open_pull_requests([("feat", "main"), ("orphan", "main")])
+        self.orphan_tip("2001-01-01T00:00:00Z")
+        self.push("origin", "orphan")
+        self.prompt()
+        self.pre()
+
+        self.orphan_tip("2002-01-01T00:00:00Z")
+        self.push("-f", "origin", "orphan")
+        self.post()
+        self.assertEqual(self.count(), 0)
+
+        self.commit("c1.txt", "first")
+        self.push()
+        self.post()
+        self.assertEqual(self.count(), 1)
+
     def test_a_hanging_gh_still_counts_the_push_and_moves_the_cursor(self) -> None:
         stub = self.root / "bin" / "gh"
         stub.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")

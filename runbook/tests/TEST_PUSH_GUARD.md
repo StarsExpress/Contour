@@ -21,9 +21,9 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   count, because the command is never parsed: the reflog is the evidence.
 - **Cursor** — a failed git call leaves the cursor, a push without a `PostToolUse` is counted by the
   next `PreToolUse`, a push followed by a failing command counts too, a failed push counts nothing, a
-  fetch does not count, a nested repository keeps its own cursor, and mirroring an already pushed
-  branch to a second remote counts 0; the reflog subject the count rests on (`update by push`, never
-  `fetch`) is pinned by name.
+  fetch does not count, a nested repository keeps its own cursor, a rewritten ref with no merge base
+  does not hold the count back, and mirroring an already pushed branch to a second remote counts 0;
+  the reflog subject the count rests on (`update by push`, never `fetch`) is pinned by name.
 - **A hanging `gh`** — a `gh` that never answers still counts the push and moves the cursor, and the
   lookup returns inside its own 8-second limit rather than the whole event's deadline.
 - **Reset** — a message resets; a `[contour-gate]` prompt changes neither count nor cursor; a prompt

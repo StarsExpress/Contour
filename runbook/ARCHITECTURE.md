@@ -271,8 +271,10 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   its unsigned replay. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a
   sync merge count 0, which `git patch-id` could not tell apart. Cutting the hunk headers lets an
   amend that only moves a line keep the pair, so it also counts when the merge base against the pull
-  request's base is unchanged and the tree differs. A side of more than 50 commits counts 1 without
-  comparing, so a large range settles inside the deadline.
+  request's base is unchanged and the tree differs; a tip that shares no ancestor with the base is
+  judged by its pairs alone. Merge commits are skipped, so the counter does not see an edit made
+  inside one, although the skill counts it and forbids a review fix there. A side of more than 50
+  commits counts 1 without comparing, so a large range settles inside the deadline.
 - **Open means created before the push.** Settling asks one `gh pr list` for `headRefName`,
   `baseRefName` and `createdAt`, and reads each push's time from its own reflog entry, so a command
   that pushes and opens the pull request in one go counts 0. A lookup that fails counts the branch

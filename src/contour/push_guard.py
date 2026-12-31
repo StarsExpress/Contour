@@ -534,6 +534,23 @@ def brings_new_commits(
     return amend_moved_a_line(directory, old_tip, new_tip, base, new_commits, deadline)
 
 
+def merge_base(directory: Path, left: str, right: str, deadline: float) -> str | None:
+    """The common ancestor of two commits, or None when they share none.
+
+    git answers that with exit 1: an orphan branch, or shallow history cut above the fork. It is an
+    answer, not a failure, so it must not hold the cursor back.
+    """
+    completed = execute(directory, ["git", "merge-base", left, right], deadline)
+
+    if completed.returncode == 1:
+        return None
+
+    if completed.returncode != 0:
+        raise GitFailure(completed.stderr.decode("utf-8", "replace").strip())
+
+    return completed.stdout.decode("utf-8", "replace").strip()
+
+
 def amend_moved_a_line(
     directory: Path,
     old_tip: str,
@@ -552,10 +569,10 @@ def amend_moved_a_line(
         return False
 
     if base is not None:
-        old_root = git_text(directory, ["merge-base", old_tip, base], deadline).strip()
-        new_root = git_text(directory, ["merge-base", new_tip, base], deadline).strip()
+        old_root = merge_base(directory, old_tip, base, deadline)
+        new_root = merge_base(directory, new_tip, base, deadline)
 
-        if old_root != new_root:
+        if old_root is None or new_root is None or old_root != new_root:
             return False
 
     old_tree = git_text(directory, ["rev-parse", f"{old_tip}^{{tree}}"], deadline)
