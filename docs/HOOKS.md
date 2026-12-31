@@ -1,9 +1,10 @@
 # Hooks
 
-Contour ships two kinds of hook. `contour hook install` writes a `commit-msg` hook that checks every
-message against your policy before the commit exists. `contour hook push-guard` is a harness hook:
-it counts the pushes one user request spends answering reviews, and past the limit it refuses a
-push before the command runs. This page is about the second one, which is the product's first gate.
+Contour ships two kinds of hook. `contour hook install` is opt-in: it writes a `commit-msg` hook that
+rejects a commit whose message breaks your policy, before the commit exists. `contour hook push-guard`
+is a harness hook: it counts the pushes one user request spends answering reviews, and past the limit
+it refuses a push before the command runs. This page is about the second one, which is the product's
+first harness gate: inside the harness it is the only refusal the product makes.
 
 The limit itself is `prs.max_pushes_per_request`; [Configure](./configure) and
 [Policy](./policy) state what counts as a push. The guard counts the same thing the skill states,
@@ -92,6 +93,13 @@ The hook catches forgetting, not an agent that works around it. Accepted limits:
   hook. A push into another checkout from inside a command (`cd ../other && git push`,
   `git -C ../other push`) is not counted while the guard has no cursor for that checkout, and is
   never refused through such a command; one count does not cover every checkout a request touches.
+- **One command can push past the limit.** Nothing is denied under the limit, so a single command
+  that pushes twice runs both pushes and can land one past a limit of one. Both count, and the next
+  matching command is denied.
+- **This checkout's wrapper does not deny a push started from outside it.** `tools/gate/push_guard.py`
+  acts only when the command's directory belongs to this checkout, so a push to this repository's
+  remote run from outside the checkout is not denied here; `contour hook push-guard` wired directly
+  acts on any checkout that carries a policy.
 - **Refusals of normal pushes.** A clean rebase over an upstream rename of a file the branch
   changed counts as a push, and so does a clean rebase of more than 50 commits; both are refused
   past the limit. Bring the base in with a merge instead (`sync.strategy = "merge"`), which counts 0.

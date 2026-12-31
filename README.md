@@ -39,7 +39,7 @@ Every stage of a change lives in the same `.contour/policy.toml`:
 | Merge | `[merges]` | Method, where, the landing message, who may land, squash co-authors | `check --message --as merge` |
 | Sync | `[sync]` | Catch-up after a merge, branches left alone on purpose | `check --sync` |
 | Workspace & archive | `[work]`, `[archive]` | Detached edits before review, record branches | `contour work status`, `contour archive status` |
-| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one request may take | `contour show` (advisory; not gated) |
+| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one request may take | `contour show` (advisory; the push count is denied past the limit where `contour hook push-guard` is wired) |
 
 Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
@@ -173,9 +173,11 @@ entered through `AGENTS.md`; `python3 scripts/check.py --fast` is the mid-turn c
   restates the other, so changing a repository's convention never means rewriting a skill.
 - **The product is not a general gate.** Blocking an agent mid-task teaches it nothing and strands
   work, so the rules are stated where an agent reaches for them, and `check` lets a human or CI hold
-  the line after. The one refusal the product makes is `contour hook push-guard`: past
-  `prs.max_pushes_per_request`, it denies a push before the command runs, and only where the hook is
-  wired. This repository gates its *own* code with `tools/gate/`; that gate never runs
+  the line after. Inside the agent harness the one refusal the product makes is
+  `contour hook push-guard`: past `prs.max_pushes_per_request`, it denies a push before the command
+  runs, and only where the hook is wired. The other refusal is opt-in at the Git level: the
+  `commit-msg` hook from `contour hook install` rejects a message that breaks the policy before the
+  commit exists. This repository gates its *own* code with `tools/gate/`; that gate never runs
   `contour check`.
 - **Fail soft without a policy, fail loud with a broken one.** No policy means documented defaults and a
   single mention; a malformed policy means exit 2, because guessing is worse than stopping.

@@ -251,7 +251,7 @@ a piped command's input.
 
 `contour hook push-guard` is the decision a harness hook calls on every message and around every
 tool call. It counts the pushes, and past `prs.max_pushes_per_request` it refuses a push before the
-command runs — the product's first and only gate. A repository that wires no hook keeps exactly the
+command runs — the product's first harness gate. A repository that wires no hook keeps exactly the
 behavior it had: the limit there stays a skill rule. It exists because the rule was one the skill
 could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 
@@ -314,6 +314,8 @@ gate block nor a style block resets the count. A repository wired by another har
   exception is the review push guard, which runs `gh pr list` to learn the open pull requests; a
   missing `gh` or a failed call counts the branch as open rather than stopping the guard.
 - **No second style engine.** Blusher owns appearance; the product does not check Python style.
-- **No gate in `src/contour/`.** The product states rules where an agent reaches for them and leaves
-  enforcement to CI and to humans; the runbook's gate is about this repository's code, not about
-  anybody's Git habits.
+- **No general gate in `src/contour/`.** The product states rules where an agent reaches for them and
+  leaves enforcement to CI and to humans; the one harness gate it ships is the review push guard in
+  `src/contour/push_guard.py`, beside the opt-in `commit-msg` hook, which rejects a non-compliant
+  message at the Git level. The runbook's gate is about this repository's code, not about anybody's
+  Git habits.
