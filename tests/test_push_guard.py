@@ -248,6 +248,15 @@ class GuardCase(unittest.TestCase):
         self.git("switch", "-q", "feat")
         self.git("rebase", "-q", "origin/main")
 
+    def rename_a_file_on_main(self) -> None:
+        """Rename the file the branch edits, on main, and push it."""
+        self.git("switch", "-q", "main")
+        self.git("mv", "src/a.txt", "src/renamed.txt")
+        self.git("commit", "-q", "-m", "rename a")
+        self.git("push", "-q")
+
+        self.git("switch", "-q", "feat")
+
     def count_one_push(self, action: Callable[[], None], *, expected: int = 1) -> int:
         """Prompt, note the pull requests, run the action and its push, then settle."""
         self.prompt()
@@ -431,6 +440,38 @@ class CountTest(GuardCase):
             self.git("merge", "-q", "--no-edit", "origin/main")
 
         self.assertEqual(self.count_one_push(action), 0)
+
+    def edit_the_file_the_base_will_rename(self) -> None:
+        """Commit an edit to the file the base will rename, push it, and count 1."""
+        self.prompt()
+        self.pre()
+
+        (self.repo / "src" / "a.txt").write_text("feature\nbase\nedit\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "edit a")
+        self.push()
+        self.post()
+
+        self.assertEqual(self.count(), 1)
+
+    def test_a_clean_rebase_over_an_upstream_rename_counts_one(self) -> None:
+        self.edit_the_file_the_base_will_rename()
+
+        self.rename_a_file_on_main()
+        self.git("rebase", "-q", "origin/main")
+        self.push("origin", "feat", "--force-with-lease")
+        self.post()
+
+        self.assertEqual(self.count(), 2)
+
+    def test_a_sync_merge_over_an_upstream_rename_counts_zero(self) -> None:
+        self.edit_the_file_the_base_will_rename()
+
+        self.rename_a_file_on_main()
+        self.git("merge", "-q", "--no-edit", "origin/main")
+        self.push()
+        self.post()
+
+        self.assertEqual(self.count(), 1)
 
     def test_a_push_to_the_pull_request_base_counts_one(self) -> None:
         self.open_pull_requests([("main", "main"), ("feat", "main")])

@@ -269,8 +269,10 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped; the message comes
   from `git cat-file`, never decoded, so `log.showSignature` cannot make a signed commit differ from
   its unsigned replay. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a
-  sync merge count 0, which `git patch-id` could not tell apart. Cutting the hunk headers lets an
-  amend that only moves a line keep the pair, so it also counts when the merge base against the pull
+  sync merge count 0, which `git patch-id` could not tell apart. A clean rebase over a rename in the
+  base is the exception: the replayed commit names the new path, so its pair is new and the push
+  counts 1, while the same base synced with a merge counts 0. Cutting the hunk headers lets an amend
+  that only moves a line keep the pair, so it also counts when the merge base against the pull
   request's base is unchanged and the tree differs; a tip that shares no ancestor with the base is
   judged by its pairs alone. Merge commits are skipped, so the counter does not see an edit made
   inside one, although the skill counts it and forbids a review fix there. A side of more than 50

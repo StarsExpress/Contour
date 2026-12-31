@@ -17,7 +17,8 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   commits counts 1, the size shortcut, and a signed rebase counts 0 under `log.showSignature`; a
   conflicted rebase counts 0 when the commit's own change is kept and 1 when the resolution changes
   it; a pull request is found however many others are open, and a hanging `gh` is asked only once for
-  two branches.
+  two branches; a clean rebase over a rename in the base counts 1, while the same rename synced with
+  a merge counts 0.
 - **When the pull request opened** — a script that pushes and opens the pull request in one go counts
   0, because `createdAt` is later than the push's own reflog time.
 - **Command shape** — a push behind `-u origin HEAD`, a pipe, a subshell, `timeout` and a script all
