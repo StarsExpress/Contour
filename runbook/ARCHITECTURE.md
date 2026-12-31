@@ -282,7 +282,8 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
 - **It never fails.** The entry point exits 0 with no traceback whatever it is handed, one deadline
   shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
-  out leaves its cursor as it was.
+  out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
+  a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
 
 `src/contour/push_guard.py` holds the decision; the denial and this repository's wiring are a second
 part.

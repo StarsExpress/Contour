@@ -33,6 +33,7 @@ STATE_VARIABLE = "CONTOUR_PUSH_GUARD_STATE_DIR"
 DEFAULT_BUDGET_SECONDS = 20.0
 REFLOG_LIMIT = 200
 PAIR_LIMIT = 50
+GH_TIMEOUT_SECONDS = 8.0
 
 
 class GitFailure(RuntimeError):
@@ -177,14 +178,24 @@ def remaining_seconds(deadline: float) -> float:
     return remaining
 
 
-def execute(directory: Path, arguments: list[str], deadline: float) -> subprocess.CompletedProcess:
-    """Run one command without a shell, bounded by the event's single deadline."""
+def execute(
+    directory: Path,
+    arguments: list[str],
+    deadline: float,
+    limit: float | None = None,
+) -> subprocess.CompletedProcess:
+    """Run one command without a shell, bounded by the deadline and an optional own limit."""
+    wait = remaining_seconds(deadline)
+
+    if limit is not None:
+        wait = min(wait, limit)
+
     try:
         return subprocess.run(
             arguments,
             cwd=directory,
             capture_output=True,
-            timeout=remaining_seconds(deadline),
+            timeout=wait,
             check=False,
         )
 
@@ -292,7 +303,11 @@ def parse_time(value: Any) -> float | None:
 
 
 def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequest] | None:
-    """Open pull requests as ``{head: PullRequest}``; a failed lookup is None and counts as open."""
+    """Open pull requests as ``{head: PullRequest}``; a failed lookup is None and counts as open.
+
+    The call keeps its own 8-second limit inside the deadline: a timeout is a failed lookup, so the
+    branch counts as open and the ``git`` calls that follow still have time to run.
+    """
     arguments = [
         "gh",
         "pr",
@@ -306,7 +321,7 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, PullRequ
     ]
 
     try:
-        completed = execute(directory, arguments, deadline)
+        completed = execute(directory, arguments, deadline, limit=GH_TIMEOUT_SECONDS)
 
     except GitFailure:
         return None

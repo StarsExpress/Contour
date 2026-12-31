@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -599,6 +600,27 @@ class CursorTest(GuardCase):
         self.pre("true")
 
         self.assertEqual(self.count(), 1)
+
+    def test_a_hanging_gh_still_counts_the_push_and_moves_the_cursor(self) -> None:
+        stub = self.root / "bin" / "gh"
+        stub.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+        stub.chmod(0o755)
+
+        self.prompt()
+        self.pre()
+        self.commit("c1.txt", "first")
+
+        started = time.monotonic()
+        self.push()
+        self.post()
+
+        self.assertEqual(self.count(), 1)
+
+        tip = self.git("rev-parse", "refs/remotes/origin/feat").stdout.strip()
+        cursors = self.saved_state()["cursors"].values()
+
+        self.assertIn(tip, [value for cursor in cursors for value in cursor.values()])
+        self.assertLess(time.monotonic() - started, push_guard.GH_TIMEOUT_SECONDS + 4)
 
     def test_a_failed_push_counts_nothing(self) -> None:
         self.prompt()

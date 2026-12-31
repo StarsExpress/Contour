@@ -24,6 +24,8 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   fetch does not count, a nested repository keeps its own cursor, and mirroring an already pushed
   branch to a second remote counts 0; the reflog subject the count rests on (`update by push`, never
   `fetch`) is pinned by name.
+- **A hanging `gh`** — a `gh` that never answers still counts the push and moves the cursor, and the
+  lookup returns inside its own 8-second limit rather than the whole event's deadline.
 - **Reset** — a message resets; a `[contour-gate]` prompt changes neither count nor cursor; a prompt
   outside the checkout or without a policy still resets a counted session.
 - **Workdir** — an absolute and a relative `tool_input.workdir` each settle the repository they name;
