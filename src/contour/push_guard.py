@@ -1,14 +1,15 @@
-"""Count the pushes one user request spends on one pull request's branch.
+"""Count the pushes one user request spends on one pull request's branch, and refuse the overrun.
 
-A harness hook calls this on every message and around every tool call. It refuses nothing: it keeps
-a count per session and a cursor of the remote-tracking refs, so a later part can compare the count
-with the limit and decide. Every entry point exits 0 whatever happens, because a hook that exits
-non-zero blocks a tool call.
+A harness hook calls this on every message and around every tool call. It keeps a count per session
+and a cursor of the remote-tracking refs, and once the count has reached the limit it denies a
+matching push before the command runs. Every entry point exits 0 whatever happens, because a hook
+that exits non-zero blocks a tool call; the refusal is a JSON decision, never the exit code.
 
 The count comes from git's remote-tracking reflog, never from the shell. A push that is hidden in a
 script, a pipe or a subshell is counted all the same; what decides whether it counts is whether an
 open pull request for the branch was created before the push, and whether the push brought a commit
-pair the old tip did not have.
+pair the old tip did not have. The refusal reads only a plain ``git push``, and judges it with a
+dry run through the same settle code, so a past-limit command it cannot finish judging is denied.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -26,7 +28,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .policy import POLICY_RELATIVE, PolicyError, build_policy, read_raw
+from .policy import (
+    POLICY_RELATIVE,
+    PolicyError,
+    build_policy,
+    read_raw,
+    review_push_limit,
+)
 
 GATE_PREFIX = "[contour-gate]"
 STATE_VARIABLE = "CONTOUR_PUSH_GUARD_STATE_DIR"
@@ -34,6 +42,20 @@ DEFAULT_BUDGET_SECONDS = 20.0
 REFLOG_LIMIT = 200
 PAIR_LIMIT = 50
 GH_TIMEOUT_SECONDS = 8.0
+ALLOWED_PUSH_OPTIONS = frozenset(
+    {
+        "-u",
+        "--set-upstream",
+        "-f",
+        "--force",
+        "--force-with-lease",
+        "--force-if-includes",
+        "--tags",
+        "--follow-tags",
+        "--all",
+    }
+)
+DRY_RUN_LINE = re.compile(r"^([*=\+\- ])\t(\S*):(\S+)\t(.*)$")
 
 
 class GitFailure(RuntimeError):
@@ -66,13 +88,29 @@ def policy_root(start: Path) -> Path | None:
     return None
 
 
-def policy_for(root: Path) -> dict[str, Any]:
-    """The policy used for branch names, or the defaults when the file cannot be read."""
+def policy_and_raw(root: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The effective policy and its raw file, or the defaults when the file cannot be read."""
     try:
-        return build_policy(read_raw(root))
+        raw = read_raw(root)
+        return build_policy(raw), raw
 
     except (PolicyError, OSError, ValueError):
-        return build_policy(None)
+        return build_policy(None), None
+
+
+def push_limit(policy: dict[str, Any], raw: dict[str, Any] | None) -> int:
+    """The pushes one request may spend; a value that is not a whole number is the default of 1.
+
+    Resolved through ``review_push_limit``, so the deprecated old key still counts until v2.0.0. The
+    guard reads an unvalidated policy, so a string or a boolean limit is the default rather than no
+    guard.
+    """
+    value = review_push_limit(policy, raw)
+
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+        return value
+
+    return 1
 
 
 def state_directory() -> Path | None:
@@ -125,7 +163,7 @@ def load_state(directory: Path, session: str) -> dict[str, Any]:
 
         payload = json.loads(path.read_text(encoding="utf-8"))
 
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return empty_state()
 
     if not isinstance(payload, dict):
@@ -737,6 +775,168 @@ def settle(
     return True
 
 
+def push_mentioned(command: str) -> bool:
+    """Whether any line names git and then push, after continuations and quotes go."""
+    joined = command.replace("\\\r\n", "").replace("\\\n", "")
+    text = joined.replace('"', "").replace("'", "").replace("\\", "")
+
+    return any(re.search(r"\bgit\b.*\bpush\b", line) for line in text.splitlines())
+
+
+def plain_push(command: str) -> list[str] | None:
+    """The words after ``git push`` when the whole command is one such line, else None.
+
+    No ``cd``, no second command, no redirection, pipe, comment or option before ``push``: the
+    whole of the command is ``git push`` followed by words made of letters, digits and
+    ``._/:+=@-``, parted by spaces.
+    """
+    if "\n" in command or "\r" in command:
+        return None
+
+    words = command.split()
+    if len(words) < 2 or words[0] != "git" or words[1] != "push":
+        return None
+
+    for word in words[2:]:
+        if not re.fullmatch(r"[A-Za-z0-9._/:+=@-]+", word):
+            return None
+
+    return words[2:]
+
+
+def configured_remotes(directory: Path, deadline: float) -> set[str]:
+    """The remotes the checkout has configured; a URL such as ``ext::`` is not one."""
+    return set(git_text(directory, ["remote"], deadline).split())
+
+
+def dry_run_tips(status: str) -> tuple[str, str] | None:
+    """The (old, new) tips of a dry run update line, or None for a status without tips."""
+    if status.startswith("["):
+        return None
+
+    if status.endswith(" (forced update)"):
+        status = status[: -len(" (forced update)")]
+
+    for separator in ("...", ".."):
+        if separator in status:
+            old, _, new = status.partition(separator)
+
+            if old and new:
+                return old, new
+
+    return None
+
+
+def deny_decision() -> dict[str, Any]:
+    """The refusal: nothing in the command ran, and what the agent must do instead."""
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                "Nothing in this command ran, a commit included: this request has already spent "
+                "its pushes on an open pull request, and this one would count. A push with "
+                "nothing to count, or to a branch with no open pull request, passes when run "
+                "alone as `git push <remote> <branch>`. Otherwise do not push another way: "
+                "report what is left, open review findings included, and stop. A new message "
+                "from the user allows another push."
+            ),
+        }
+    }
+
+
+def deny_push(
+    state: dict[str, Any],
+    policy: dict[str, Any],
+    directory: Path,
+    command: str,
+    deadline: float,
+) -> dict[str, Any] | None:
+    """The refusal for a matching command past the limit; every failure inside is a refusal.
+
+    The command is read as a plain ``git push`` with allow-listed options and a configured
+    remote, dry run in the command's directory, and judged line by line with the same code that
+    settles a push.
+    """
+    try:
+        common = git_common_dir(directory, deadline)
+        if common is None:
+            return deny_decision()
+
+        words = plain_push(command)
+        if words is None:
+            return deny_decision()
+
+        if any(word not in ALLOWED_PUSH_OPTIONS for word in words if word.startswith("-")):
+            return deny_decision()
+
+        positional = [word for word in words if not word.startswith("-")]
+        if positional and not positional[0].startswith(":"):
+            if positional[0] not in configured_remotes(directory, deadline):
+                return deny_decision()
+
+        pull_requests = OpenPullRequests(directory, deadline)
+        pushed_at = time.time()
+        cursor = state["cursors"].get(common)
+        cursor_tips = cursor if isinstance(cursor, dict) else {}
+        completed = execute(
+            directory,
+            ["git", "push", "--dry-run", "--porcelain", "--no-verify", *words],
+            deadline,
+        )
+
+        if completed.returncode != 0:
+            return deny_decision()
+
+        for line in completed.stdout.decode("utf-8", "replace").splitlines():
+            match = DRY_RUN_LINE.match(line)
+            if match is None:
+                continue
+
+            _flag, local, remote_ref, status = match.groups()
+
+            if not remote_ref.startswith("refs/heads/"):
+                continue
+
+            if status in ("[up to date]", "[deleted]"):
+                continue
+
+            branch = remote_ref.removeprefix("refs/heads/")
+            if not pull_requests.created_before(branch, pushed_at):
+                continue
+
+            if status == "[new branch]":
+                new_tip = resolve_ref(directory, local, deadline)
+                if new_tip is None:
+                    return deny_decision()
+
+                if new_ref_brought_commits(
+                    directory, policy, branch, new_tip, cursor_tips, pull_requests, deadline
+                ):
+                    return deny_decision()
+
+                continue
+
+            tips = dry_run_tips(status)
+            if tips is None:
+                return deny_decision()
+
+            old_tip = resolve_ref(directory, tips[0], deadline)
+            new_tip = resolve_ref(directory, tips[1], deadline)
+            if old_tip is None or new_tip is None:
+                return deny_decision()
+
+            if brings_new_commits(
+                directory, policy, branch, old_tip, new_tip, pull_requests, deadline
+            ):
+                return deny_decision()
+
+        return None
+
+    except Exception:
+        return deny_decision()
+
+
 def handle_prompt(event: dict[str, Any], deadline: float) -> None:
     """Every message resets the count, unless the message is a gate block's own reason."""
     prompt = str(event.get("prompt") or "")
@@ -767,7 +967,7 @@ def handle_prompt(event: dict[str, Any], deadline: float) -> None:
     store_state(directory, session, state)
 
 
-def handle_tool(
+def handle_post(
     event: dict[str, Any],
     *,
     root: Path | None,
@@ -790,10 +990,61 @@ def handle_tool(
 
     session = str(event.get("session_id") or "unknown")
     state = load_state(state_home, session)
-    policy = policy_for(policy_owner)
+    policy, _raw = policy_and_raw(policy_owner)
     pull_requests = OpenPullRequests(directory, deadline)
     settle(state, common, directory, policy, pull_requests, deadline)
     store_state(state_home, session, state)
+
+
+def handle_pre(
+    event: dict[str, Any],
+    *,
+    root: Path | None,
+    deadline: float,
+) -> dict[str, Any] | None:
+    """Settle, and before a matching command past the limit, judge it fail-closed.
+
+    The count is read after the settle, so a push the previous event left unsettled is already
+    spent. Once the count has reached the limit and the command matches, every later failure means
+    deny, an early return such as a failed ``git rev-parse --git-common-dir`` and any exception
+    included.
+    """
+    directory = command_directory(event)
+    command = str((event.get("tool_input") or {}).get("command") or "")
+    matched = push_mentioned(command)
+    state: dict[str, Any] | None = None
+    limit = 1
+
+    try:
+        policy_owner = root or policy_root(directory)
+        if policy_owner is None or not (policy_owner / POLICY_RELATIVE).is_file():
+            return None
+
+        state_home = state_directory()
+        if state_home is None:
+            return None
+
+        session = str(event.get("session_id") or "unknown")
+        state = load_state(state_home, session)
+        policy, raw = policy_and_raw(policy_owner)
+        limit = push_limit(policy, raw)
+
+        common = git_common_dir(directory, deadline)
+        if common is not None:
+            pull_requests = OpenPullRequests(directory, deadline)
+            settle(state, common, directory, policy, pull_requests, deadline)
+            store_state(state_home, session, state)
+
+        if not matched or state["count"] < limit:
+            return None
+
+        return deny_push(state, policy, directory, command, deadline)
+
+    except Exception:
+        if matched and state is not None and state["count"] >= limit:
+            return deny_decision()
+
+        return None
 
 
 def run(
@@ -802,16 +1053,25 @@ def run(
     *,
     root: Path | None = None,
     budget: float | None = None,
-) -> None:
-    """Handle one hook event; any failure means no answer, never a traceback."""
+) -> dict[str, Any] | None:
+    """Handle one hook event; any failure means no answer, never a traceback.
+
+    The answer is the refusal a ``pre`` event earned, or None.
+    """
     try:
-        deadline = time.monotonic() + (budget or DEFAULT_BUDGET_SECONDS)
+        deadline = time.monotonic() + (DEFAULT_BUDGET_SECONDS if budget is None else budget)
 
         if event_name == "prompt":
             handle_prompt(event, deadline)
+            return None
 
-        elif event_name in ("pre", "post"):
-            handle_tool(event, root=root, deadline=deadline)
+        if event_name == "pre":
+            return handle_pre(event, root=root, deadline=deadline)
+
+        if event_name == "post":
+            handle_post(event, root=root, deadline=deadline)
 
     except Exception:
-        return
+        return None
+
+    return None

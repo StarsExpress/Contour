@@ -19,9 +19,10 @@ BUNDLE = ROOT / "tools" / "blusher-hooks"
 VENV = ROOT / ".venv"
 HOOKS = BUNDLE / "hooks.json"
 PATCH = BUNDLE / "cordis.patch.yml"
+STOP = BUNDLE / "stop.py"
 
 MARK_COMMAND = "{python} -m blusher hook --mark"
-STOP_COMMAND = "{python} -m blusher hook"
+STOP_COMMAND = '{python} "{stop}"'
 
 
 def interpreter() -> Path:
@@ -74,7 +75,7 @@ def hooks_document(python: Path) -> dict[str, object]:
                     "hooks": [
                         {
                             "type": "command",
-                            "command": STOP_COMMAND.format(python=python),
+                            "command": STOP_COMMAND.format(python=python, stop=STOP),
                             "timeout": 120,
                         }
                     ],

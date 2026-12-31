@@ -1,7 +1,7 @@
-# TEST_PUSH_GUARD — what counts as a review push, and what resets the count
+# TEST_PUSH_GUARD — what counts as a review push, what resets the count, and what is refused
 
 Add tests here when: you change `src/contour/push_guard.py` or the `contour hook push-guard`
-subcommand, what the count treats as a push, the cursor, or the reset.
+subcommand, what the count treats as a push, the cursor, the reset, or the past-limit refusal.
 
 Every case builds a real repository with a bare remote and pushes to it, because the count comes from
 git's remote-tracking reflog and a mocked git would prove nothing. `gh` is replaced by a shell script
@@ -41,6 +41,15 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   two option values do not reach the guard, which needs the adjacent pair.
 - **State writes** — a write goes through `os.replace`, and a state file that is a symlink is
   replaced rather than written through.
+- **Deny** — past the limit, through the real CLI: a plain push, `git push --all` with another pull
+  request branch ahead, a forced push after an amend with `-f` and with `--force-with-lease`, and
+  commands around a push (`cd x && git push`, `git switch dev && git push`, a comment, a `cat <<< x`,
+  `if`/`{ }` wrappers, `git --git-dir=/x push`, `git --config-env a=B push`, a commit with a push) are
+  each refused as a refusal (`self.denied`), not as any output; a force push after a clean rebase, a
+  sync merge, a new branch with no pull request, a new tag with `--tags` and with `--follow-tags`,
+  mirroring a pull request branch to a second remote, and deleting a remote branch pass; a failed
+  `git rev-parse --git-common-dir` denies; a string limit, a policy that is not UTF-8, and a state
+  file that is not UTF-8 all fall back to the default rather than to no guard.
 
 A test that names a merge makes a merge, and a test that names a Stop gate goes through the guard's
 state: the prefix case counts a push, then sends a prompt that starts with the constant.

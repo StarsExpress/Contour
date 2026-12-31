@@ -25,6 +25,7 @@ export default defineConfig({
           { text: 'Getting Started', link: '/getting-started' },
           { text: 'Install', link: '/install' },
           { text: 'Stealth Mode', link: '/stealth' },
+          { text: 'Hooks', link: '/hooks' },
         ],
       },
       {

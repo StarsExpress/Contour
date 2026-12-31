@@ -26,6 +26,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+GATE_PREFIX_FALLBACK = "[contour-gate]"
 STATE_DIRECTORY_VARIABLE = "CONTOUR_GATE_STATE_DIR"
 MAXIMUM_BLOCKS_WITHOUT_PASS = 5
 MAXIMUM_OUTPUT_LINES = 40
@@ -36,6 +37,22 @@ STEP_PATTERN = re.compile(r"^-- (.+) failed \(exit \d+\)$")
 TEST_PATTERN = re.compile(r"^(FAIL|ERROR): (\S+)")
 TOTAL_PATTERN = re.compile(r"^failed: (.+)$")
 STYLE_PATTERN = re.compile(r"^(\S+?):\d+:\d+: (\[[a-z-]+\].*)$")
+
+
+def gate_prefix() -> str:
+    """The shared prefix from the package, or the literal when the import fails.
+
+    The gate must still block with the right prefix even if ``contour`` cannot be imported, so a
+    broken interpreter or a moved checkout does not turn a block into a count-resetting prompt.
+    """
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+        from contour.push_guard import GATE_PREFIX
+
+        return GATE_PREFIX
+
+    except Exception:
+        return GATE_PREFIX_FALLBACK
 
 
 def read_event() -> dict[str, Any]:
@@ -249,7 +266,10 @@ def decide(
     state.update({"signature": digest, "blocks": blocks + 1, "root": str(root)})
     store_state(root, session_id, state)
 
-    return {"decision": "block", "reason": report(root, code, output, "block")}
+    return {
+        "decision": "block",
+        "reason": f"{gate_prefix()} {report(root, code, output, 'block')}",
+    }
 
 
 def parse_arguments(arguments: list[str] | None) -> argparse.Namespace:
