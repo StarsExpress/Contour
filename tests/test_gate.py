@@ -307,12 +307,24 @@ class PushGuardWrapperTest(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def run_wrapper(self, event: dict, *arguments: str) -> subprocess.CompletedProcess:
+        return self.run_wrapper_with(event, None, *arguments)
+
+    def run_wrapper_with(
+        self,
+        event: dict,
+        environment: dict[str, str] | None,
+        *arguments: str,
+    ) -> subprocess.CompletedProcess:
+        """One wrapper run, optionally with an exact environment instead of the inherited one."""
+        options = {} if environment is None else {"env": environment}
+
         return subprocess.run(
             [sys.executable, str(GUARD_PATH), *arguments],
             input=json.dumps(event),
             capture_output=True,
             text=True,
             check=False,
+            **options,
         )
 
     def other_checkout(self) -> Path:
@@ -359,6 +371,47 @@ class PushGuardWrapperTest(unittest.TestCase):
         state = push_guard.load_state(directory, "w")
         self.assertEqual(state["count"], 0)
         self.assertEqual(state["cursors"], {})
+
+    def test_an_unset_state_variable_falls_back_to_the_temp_area(self) -> None:
+        """The sandbox lesson: no state variable means the temp area, not silence."""
+        session = self.id()
+        fallback = Path(tempfile.gettempdir()) / "contour_push_guard"
+        path = push_guard.state_path(fallback, session)
+        self.addCleanup(path.unlink, missing_ok=True)
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if name != "CONTOUR_PUSH_GUARD_STATE_DIR"
+        }
+
+        completed = self.run_wrapper_with(
+            {"session_id": session, "cwd": str(ROOT), "prompt": "next"},
+            environment,
+            "--event",
+            "prompt",
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertTrue(path.is_file(), "the wrapper wrote no state under the temp area")
+        self.assertEqual(push_guard.load_state(fallback, session)["count"], 0)
+
+    def test_a_blank_state_variable_falls_back_to_the_temp_area_too(self) -> None:
+        """A set-but-blank variable is the package's unset: the wrapper still falls back."""
+        session = self.id()
+        fallback = Path(tempfile.gettempdir()) / "contour_push_guard"
+        path = push_guard.state_path(fallback, session)
+        self.addCleanup(path.unlink, missing_ok=True)
+
+        completed = self.run_wrapper_with(
+            {"session_id": session, "cwd": str(ROOT), "prompt": "next"},
+            {**os.environ, "CONTOUR_PUSH_GUARD_STATE_DIR": "   "},
+            "--event",
+            "prompt",
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertTrue(path.is_file(), "the wrapper wrote no state under the temp area")
+        self.assertEqual(push_guard.load_state(fallback, session)["count"], 0)
 
 
 class BlusherStopWrapperTest(unittest.TestCase):

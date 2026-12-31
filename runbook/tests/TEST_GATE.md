@@ -21,7 +21,9 @@ addressed to `gate.py` and the three guard events to `push_guard.py`.
 
 `PushGuardWrapperTest` covers `tools/gate/push_guard.py`: it is silent in another repository that
 carries a policy, exits 0 through the wrapper on a missing, unknown or valueless `--event` and an
-extra argument, and a prompt from outside this checkout resets a counted session through it.
+extra argument, and a prompt from outside this checkout resets a counted session through it. An
+unset or blank `CONTOUR_PUSH_GUARD_STATE_DIR` falls back to `contour_push_guard` under the temp
+area — the lesson of the 2026-12-31 sandbox trial.
 
 `BlusherStopWrapperTest` covers `tools/blusher-hooks/stop.py`: a block reason gets the
 `[contour-gate]` prefix, a warning, a clean stop and the exit code pass through, and a failed

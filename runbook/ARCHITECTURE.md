@@ -302,7 +302,10 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 
 `src/contour/push_guard.py` holds the decision. This repository wires it in `tools/gate/`:
 `tools/gate/push_guard.py` bounds the guard to this checkout (same git common dir) as the gate does,
-passes every prompt through whatever its `cwd`, and prints the package's refusal; `tools/gate/gate.py`
+passes every prompt through whatever its `cwd`, prints the package's refusal, and points the state at
+`contour_push_guard` under the temp area when `CONTOUR_PUSH_GUARD_STATE_DIR` is unset — hook commands
+run inside the session's file sandbox, which does not cover `~/.local/state`, and `gate.py` keeps its
+own state in `contour_gate` there for the same reason; `tools/gate/gate.py`
 prefixes every block reason with the same `[contour-gate]` constant, and
 `tools/blusher-hooks/stop.py` wraps Blusher's Stop hook to prefix its block reason too, so neither a
 gate block nor a style block resets the count. A repository wired by another harness calls

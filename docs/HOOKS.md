@@ -25,6 +25,10 @@ left and stops, and a new message from the user allows another push.
 
 The state lives outside the repository, one file per session, under
 `~/.local/state/contour/push-guard` (or `$XDG_STATE_HOME`, or `$CONTOUR_PUSH_GUARD_STATE_DIR`).
+A harness that runs hook commands inside a file sandbox may not be able to write there: when the
+state directory is unwritable the guard counts nothing, refuses nothing and says nothing. Set
+`$CONTOUR_PUSH_GUARD_STATE_DIR` to a writable directory in that case — this repository's own
+wiring points it at the temp area, where such sandboxes do allow writes.
 The guard acts only in a checkout that carries `.contour/policy.toml`; a nested repository with no
 policy of its own takes the policy of the checkout around it. It never fails the harness: every
 entry point exits 0 and prints at most one JSON object, so the exit code is never the signal. Past
