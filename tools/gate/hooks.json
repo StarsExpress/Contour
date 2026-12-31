@@ -10,6 +10,39 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "bash|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR}/tools/gate/push_guard.py --event post",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR}/tools/gate/push_guard.py --event prompt",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "bash|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR}/tools/gate/push_guard.py --event pre",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [

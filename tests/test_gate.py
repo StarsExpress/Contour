@@ -7,6 +7,7 @@ functions directly, and the command line through a real subprocess with the JSON
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -18,7 +19,13 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from contour import push_guard  # noqa: E402
+
 GATE_PATH = ROOT / "tools" / "gate" / "gate.py"
+GUARD_PATH = ROOT / "tools" / "gate" / "push_guard.py"
+STOP_PATH = ROOT / "tools" / "blusher-hooks" / "stop.py"
 STUB = '''"""A stand-in for scripts/check.py, driven by two files beside it."""
 
 import sys
@@ -32,7 +39,12 @@ sys.exit(int(ROOT.joinpath("exit_code").read_text(encoding="utf-8").strip()))
 
 def load_gate() -> types.ModuleType:
     """Import tools/gate/gate.py without turning tools/ into a package."""
-    spec = importlib.util.spec_from_file_location("contour_gate", GATE_PATH)
+    return load_script("contour_gate", GATE_PATH)
+
+
+def load_script(name: str, path: Path) -> types.ModuleType:
+    """Import one dev-only script by path, the way the bridge runs it."""
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
 
     spec.loader.exec_module(module)
@@ -90,6 +102,13 @@ class GateDecisionTest(unittest.TestCase):
         self.assertEqual(decision["decision"], "block")
         self.assertIn("test_a", decision["reason"])
         self.assertIn(str(self.root), decision["reason"])
+
+    def test_a_block_reason_starts_with_the_guard_prefix_constant(self) -> None:
+        self.fail_with("FAIL: test_a (module.Case.test_a)")
+
+        decision = self.stop()
+
+        self.assertTrue(decision["reason"].startswith(push_guard.GATE_PREFIX))
 
     def test_the_same_failure_only_warns(self) -> None:
         self.fail_with("FAIL: test_a (module.Case.test_a)")
@@ -223,20 +242,177 @@ class GateCommandTest(unittest.TestCase):
 class HookWiringTest(unittest.TestCase):
     """The tracked config must stay portable; only the generated patch may carry paths."""
 
-    def test_the_hook_config_uses_the_project_dir_and_no_absolute_path(self) -> None:
-        document = json.loads((ROOT / "tools" / "gate" / "hooks.json").read_text(encoding="utf-8"))
-        commands = [
-            hook["command"]
-            for entries in document["hooks"].values()
+    def setUp(self) -> None:
+        self.document = json.loads(
+            (ROOT / "tools" / "gate" / "hooks.json").read_text(encoding="utf-8")
+        )["hooks"]
+
+    def rows(self) -> list[tuple[str, str, str, int]]:
+        """(event, matcher, command, timeout) for every hook the tracked config registers."""
+        return [
+            (event, entry.get("matcher", ""), hook["command"], hook["timeout"])
+            for event, entries in self.document.items()
             for entry in entries
             for hook in entry["hooks"]
         ]
 
-        self.assertEqual(len(commands), 2)
-
-        for command in commands:
-            self.assertIn("${CLAUDE_PROJECT_DIR}/tools/gate/gate.py", command)
+    def test_the_hook_config_uses_the_project_dir_and_no_absolute_path(self) -> None:
+        for _event, _matcher, command, _timeout in self.rows():
+            self.assertIn("${CLAUDE_PROJECT_DIR}", command)
             self.assertNotIn(str(ROOT), command)
+
+    def test_each_event_carries_its_full_command_and_matcher(self) -> None:
+        guard = "${CLAUDE_PROJECT_DIR}/tools/gate/push_guard.py"
+        gate = "${CLAUDE_PROJECT_DIR}/tools/gate/gate.py"
+
+        self.assertEqual(
+            sorted(self.rows()),
+            sorted(
+                [
+                    ("Stop", "", f"python3 {gate}", 300),
+                    (
+                        "PostToolUse",
+                        "write|edit|Write|Edit|MultiEdit",
+                        f"python3 {gate} --mark",
+                        60,
+                    ),
+                    ("PostToolUse", "bash|Bash", f"python3 {guard} --event post", 30),
+                    ("PreToolUse", "bash|Bash", f"python3 {guard} --event pre", 30),
+                    ("UserPromptSubmit", "", f"python3 {guard} --event prompt", 30),
+                ]
+            ),
+        )
+
+
+class PushGuardWrapperTest(unittest.TestCase):
+    """The bundle's wrapper: bounded to this checkout, silent elsewhere, exit 0 in every case."""
+
+    def setUp(self) -> None:
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name).resolve()
+        environment = mock.patch.dict(
+            os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(self.root / "state")}
+        )
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def run_wrapper(self, event: dict, *arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(GUARD_PATH), *arguments],
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def other_checkout(self) -> Path:
+        """A throwaway repository that carries a policy of its own."""
+        other = self.root / "other"
+        (other / ".contour").mkdir(parents=True)
+        (other / ".contour" / "policy.toml").write_text("contour = 1\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(other)], check=True, capture_output=True)
+
+        return other
+
+    def test_the_wrapper_is_silent_in_another_repository_with_a_policy(self) -> None:
+        other = self.other_checkout()
+
+        completed = self.run_wrapper(
+            {"session_id": "w", "cwd": str(other), "tool_input": {"command": "git push"}},
+            "--event",
+            "pre",
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout.strip(), "")
+
+    def test_a_missing_unknown_or_valueless_event_exits_zero_through_the_wrapper(self) -> None:
+        event = {"session_id": "w", "cwd": str(ROOT), "tool_input": {"command": "true"}}
+
+        for arguments in ((), ("--event", "nonsense"), ("--event",), ("--event=prompt", "extra")):
+            with self.subTest(arguments=arguments):
+                completed = self.run_wrapper(event, *arguments)
+                self.assertEqual(completed.returncode, 0)
+
+    def test_a_prompt_from_outside_this_checkout_resets_a_counted_session(self) -> None:
+        directory = push_guard.state_directory()
+        assert directory is not None
+        push_guard.store_state(directory, "w", {"count": 1, "cursors": {"x": {"y": "z"}}})
+        outside = self.root / "elsewhere"
+        outside.mkdir()
+
+        completed = self.run_wrapper(
+            {"session_id": "w", "cwd": str(outside), "prompt": "next"}, "--event", "prompt"
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        state = push_guard.load_state(directory, "w")
+        self.assertEqual(state["count"], 0)
+        self.assertEqual(state["cursors"], {})
+
+
+class BlusherStopWrapperTest(unittest.TestCase):
+    """The Blusher wrapper: a block reason gets the prefix, everything else passes through."""
+
+    def setUp(self) -> None:
+        self.stop = load_script("contour_blusher_stop", STOP_PATH)
+
+    def test_a_block_reason_starts_with_the_prefix(self) -> None:
+        block = json.dumps({"decision": "block", "reason": "Blusher finds 2 issues"}).encode()
+
+        out = self.stop.prefix_block(block + b"\n", push_guard.GATE_PREFIX)
+        decision = json.loads(out)
+
+        self.assertEqual(decision["decision"], "block")
+        self.assertTrue(decision["reason"].startswith(f"{push_guard.GATE_PREFIX} Blusher"))
+
+    def test_a_warning_and_a_clean_stop_pass_through_unchanged(self) -> None:
+        warning = json.dumps({"systemMessage": "same findings"}).encode() + b"\n"
+
+        self.assertEqual(self.stop.prefix_block(warning, push_guard.GATE_PREFIX), warning)
+        self.assertEqual(self.stop.prefix_block(b"", push_guard.GATE_PREFIX), b"")
+        self.assertEqual(self.stop.prefix_block(b"not json", push_guard.GATE_PREFIX), b"not json")
+
+    def test_the_exit_code_and_stderr_pass_through(self) -> None:
+        block = json.dumps({"decision": "block", "reason": "Blusher finds 2 issues"}).encode()
+        fake = subprocess.CompletedProcess(["blusher"], 1, block + b"\n", b"a warning\n")
+
+        with (
+            mock.patch.object(self.stop.subprocess, "run", return_value=fake),
+            mock.patch.object(self.stop, "gate_prefix", return_value=push_guard.GATE_PREFIX),
+        ):
+            stdout = io.BytesIO()
+            stderr = io.BytesIO()
+            with (
+                mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(b"{}"))),
+                mock.patch.object(sys, "stdout", types.SimpleNamespace(buffer=stdout)),
+                mock.patch.object(sys, "stderr", types.SimpleNamespace(buffer=stderr)),
+            ):
+                code = self.stop.main()
+
+        self.assertEqual(code, 1)
+        self.assertTrue(json.loads(stdout.getvalue())["reason"].startswith(push_guard.GATE_PREFIX))
+        self.assertEqual(stderr.getvalue(), b"a warning\n")
+
+    def test_a_failed_rewrite_still_delivers_the_block(self) -> None:
+        block = json.dumps({"decision": "block", "reason": "Blusher finds 2 issues"}).encode()
+        fake = subprocess.CompletedProcess(["blusher"], 1, block + b"\n", b"")
+
+        with (
+            mock.patch.object(self.stop.subprocess, "run", return_value=fake),
+            mock.patch.object(self.stop, "gate_prefix", side_effect=RuntimeError("no import")),
+        ):
+            stdout = io.BytesIO()
+            with (
+                mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(b"{}"))),
+                mock.patch.object(sys, "stdout", types.SimpleNamespace(buffer=stdout)),
+                mock.patch.object(sys, "stderr", types.SimpleNamespace(buffer=io.BytesIO())),
+            ):
+                code = self.stop.main()
+
+        self.assertEqual(code, 1)
+        self.assertEqual(stdout.getvalue(), block + b"\n")
 
 
 class GateDefinitionTest(unittest.TestCase):

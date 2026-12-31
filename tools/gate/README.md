@@ -1,20 +1,22 @@
 # gate
 
-This repository's own gate, as two hooks: a fast check after a write, and the full check on Stop.
+This repository's own gate, as hooks: a fast check after a write, the full check on Stop, and the
+review push guard around every bash call.
 
-It is not the product. `src/contour/` checks a repository's *version-control policy* and never blocks
-an agent; this folder checks *this checkout's code* and is development tooling only. The wheel does
-not carry it.
+It is not the product. `src/contour/` checks a repository's *version-control policy*; the one refusal
+it makes is `contour hook push-guard`, and only where a harness wires it. This folder checks *this
+checkout's code* and is development tooling only. The wheel does not carry it.
 
 | File | Tracked? | What it is |
 |---|---|---|
 | `gate.py` | yes | the decision engine: run `scripts/check.py`, block once per distinct failure, warn, cap, forget on clean |
-| `hooks.json` | yes | the two events, addressed through `${CLAUDE_PROJECT_DIR}` so the file is portable |
+| `push_guard.py` | yes | the review push guard wrapper: pass the event to `contour.push_guard`, bounded to this checkout's git common dir |
+| `hooks.json` | yes | the events, addressed through `${CLAUDE_PROJECT_DIR}` so the file is portable |
 | `package.json` | yes | the bundle manifest, pinning the bridge and its protocol at `0.3.0-rc.1`; it needs a DSH `0.3.0-rc.1` host exactly |
 | `README.md` | yes | this page |
 | `cordis.patch.yml` | no | generated: the profile row with absolute paths |
 
-## The two events
+## The events
 
 - **`PostToolUse` (`write|edit`) → `gate.py --mark`.** Runs skill copies, unit tests and style
   (`scripts/check.py --fast`). A failure is posted as `hookSpecificOutput.additionalContext`, the
@@ -25,6 +27,13 @@ not carry it.
   warns, and five blocks since the last clean stop is the cap, so a file the agent cannot fix costs a
   warning rather than a trapped session. The warning is a `systemMessage`, which Claude Code shows;
   DeepSeek Harness's bridge logs and ignores that field, so there the Stop is simply allowed.
+- **`UserPromptSubmit`, `PreToolUse` (`bash|Bash`), `PostToolUse` (`bash|Bash`) → `push_guard.py`.**
+  Counts the pushes one request spends on a pull request's branch, and past
+  `prs.max_pushes_per_request` denies a matching `git push` before it runs. The wrapper acts only
+  when the command's directory shares this checkout's git common dir; a prompt is passed through
+  whatever its `cwd`, so a count built through `workdir` still resets. `gate.py` and the Blusher
+  wrapper start every block reason with `[contour-gate]`, so a block steers a turn without resetting
+  the count.
 
 ## Install
 

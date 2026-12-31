@@ -16,6 +16,19 @@ Two layers, tested separately:
 `HookWiringTest` pins the portable half of the wiring: the tracked `hooks.json` addresses the script
 through `${CLAUDE_PROJECT_DIR}` and carries no absolute path, so only the generated patch is
 machine-specific.
+It also pins the full command and matcher of every event, so `Stop` and the write `PostToolUse` stay
+addressed to `gate.py` and the three guard events to `push_guard.py`.
+
+`PushGuardWrapperTest` covers `tools/gate/push_guard.py`: it is silent in another repository that
+carries a policy, exits 0 through the wrapper on a missing, unknown or valueless `--event` and an
+extra argument, and a prompt from outside this checkout resets a counted session through it.
+
+`BlusherStopWrapperTest` covers `tools/blusher-hooks/stop.py`: a block reason gets the
+`[contour-gate]` prefix, a warning, a clean stop and the exit code pass through, and a failed
+rewrite still delivers the block as Blusher wrote it.
+
+`GateDecisionTest` pins that a block reason from `gate.py` starts with the one constant
+`contour.push_guard.GATE_PREFIX` that the guard also reads.
 
 `GateDefinitionTest` is the one test about `scripts/check.py`: the mid-turn subset must remain a subset
 of the full gate. If a step is added to one list and not the other, that test is what notices.

@@ -250,9 +250,10 @@ a piped command's input.
 ## The Review Push Guard
 
 `contour hook push-guard` is the decision a harness hook calls on every message and around every
-tool call. This part only counts: it refuses nothing and is wired nowhere, so a repository without a
-hook keeps exactly the behavior it had. It exists because `prs.max_pushes_per_request` was a rule the
-skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
+tool call. It counts the pushes, and past `prs.max_pushes_per_request` it refuses a push before the
+command runs — the product's first and only gate. A repository that wires no hook keeps exactly the
+behavior it had: the limit there stays a skill rule. It exists because the rule was one the skill
+could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 
 - **The count is a cursor.** The state, per session and outside the repository, holds one count and
   one cursor per git common dir: the tip of every ref under `refs/remotes/`, all remotes. Both tool
@@ -284,13 +285,28 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 - **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
   for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
   a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
+- **The refusal reads a plain push, not the shell.** Only past the limit and only for a command whose
+  line carries the word `git` and then the word `push` does the guard look at all, and it looks with
+  `git push --dry-run --porcelain --no-verify`, judging each branch line with the same settle code —
+  there is no second copy of the count. A command runs only when it is one plain `git push` with
+  allow-listed options and a configured remote; a `cd`, a pipe, a URL, an option before `push` or a
+  commit in the same command is refused unread. A `[new branch]` line is judged as settling judges a
+  ref the cursor never held, so mirroring passes; a `[deleted]` or a tag line is free; a dry run that
+  fails, a tip that cannot be resolved, or a deadline that runs out all deny. Once the count has
+  reached the limit and the command matches, every later failure denies: the early returns and the
+  exceptions that part 1 swallowed now refuse, because a refusal that cannot be sure still refuses.
 - **It never fails.** The entry point exits 0 with no traceback whatever it is handed, one deadline
   shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
   out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
   a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
 
-`src/contour/push_guard.py` holds the decision; the denial and this repository's wiring are a second
-part.
+`src/contour/push_guard.py` holds the decision. This repository wires it in `tools/gate/`:
+`tools/gate/push_guard.py` bounds the guard to this checkout (same git common dir) as the gate does,
+passes every prompt through whatever its `cwd`, and prints the package's refusal; `tools/gate/gate.py`
+prefixes every block reason with the same `[contour-gate]` constant, and
+`tools/blusher-hooks/stop.py` wraps Blusher's Stop hook to prefix its block reason too, so neither a
+gate block nor a style block resets the count. A repository wired by another harness calls
+`contour hook push-guard` directly and acts on any checkout that carries a policy.
 
 ## What Is Deliberately Not Here
 

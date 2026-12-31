@@ -662,6 +662,200 @@ class CommandShapeTest(GuardCase):
         self.assertEqual(self.count(), 2)
 
 
+class DenyTest(GuardCase):
+    """Once the count has reached the limit, a matching command is judged fail-closed."""
+
+    def spent_the_limit(self) -> None:
+        """One counted push, so the next matching command is past the limit."""
+        self.prompt()
+        self.pre("git push")
+
+        self.commit("c1.txt", "first")
+        self.shell("git push")
+        self.post()
+
+        self.assertEqual(self.count(), 1)
+
+    def run_guard_with(
+        self, event_name: str, payload: dict, *arguments: str
+    ) -> subprocess.CompletedProcess:
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(ROOT / "src")
+
+        return subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "contour",
+                "hook",
+                "push-guard",
+                "--event",
+                event_name,
+                *arguments,
+            ],
+            cwd=str(self.repo),
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+
+    def denied(self, command: str) -> dict:
+        """Run a pre event through the CLI and assert the refusal, not any output."""
+        completed = self.run_guard_with("pre", self.payload(command))
+        self.assertEqual(completed.returncode, 0)
+        decision = json.loads(completed.stdout)
+
+        self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        return decision
+
+    def passed(self, command: str) -> None:
+        """Run a pre event through the CLI and assert the guard said nothing."""
+        completed = self.run_guard_with("pre", self.payload(command))
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout.strip(), "")
+
+    def test_a_plain_push_is_denied_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.commit("c2.txt", "second")
+
+        self.denied("git push")
+
+    def test_push_all_is_denied_with_another_pull_request_branch_ahead(self) -> None:
+        self.open_pull_requests([("feat", "main"), ("second", "main")])
+        self.spent_the_limit()
+
+        self.git("switch", "-q", "-c", "second")
+        self.commit("s1.txt", "second one")
+        self.push("-u", "origin", "second")
+        self.post()
+        self.assertEqual(self.count(), 2)
+
+        self.git("switch", "-q", "feat")
+        self.commit("c2.txt", "second")
+        self.denied("git push --all")
+
+    def test_a_forced_push_is_denied_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        (self.repo / "src" / "c1.txt").write_text("amended\n", encoding="utf-8")
+        self.git("commit", "-q", "-a", "--amend", "--no-edit")
+
+        self.denied("git push -f")
+        self.denied("git push --force-with-lease")
+
+    def test_commands_around_a_push_are_denied_past_the_limit(self) -> None:
+        self.spent_the_limit()
+
+        for command in (
+            "cd src && git push",
+            "git switch dev && git push",
+            "# fix\ngit push",
+            "cat <<< x; git push",
+            "if true; then git push; fi",
+            "{ git push; }",
+            "git --git-dir=/x push",
+            "git --config-env a=B push",
+            'git commit -am "x" && git push',
+        ):
+            with self.subTest(command=command):
+                self.denied(command)
+
+    def test_a_force_push_after_a_clean_rebase_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.rebase_onto_a_new_main()
+
+        self.passed("git push -f")
+
+    def test_a_sync_merge_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.git("switch", "-q", "main")
+        (self.repo / "src" / "b.txt").write_text("main\n", encoding="utf-8")
+
+        self.git("commit", "-q", "-am", "main change")
+        self.git("push", "-q")
+        self.git("switch", "-q", "feat")
+        self.git("merge", "-q", "--no-edit", "origin/main")
+
+        self.passed("git push")
+
+    def test_a_new_branch_without_a_pull_request_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.git("switch", "-q", "-c", "fresh")
+        self.commit("f1.txt", "fresh")
+
+        self.passed("git push -u origin fresh")
+
+    def test_a_new_tag_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.git("tag", "v1")
+
+        self.passed("git push --tags")
+
+    def test_follow_tags_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        self.git("tag", "-a", "v1", "-m", "v1")
+
+        self.passed("git push --follow-tags")
+
+    def test_mirroring_a_pull_request_branch_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        mirror = self.root / "mirror.git"
+        self.git_init(mirror, bare=True)
+        self.git("remote", "add", "mirror", str(mirror))
+
+        self.passed("git push -u mirror feat")
+
+    def test_deleting_a_remote_branch_passes_past_the_limit(self) -> None:
+        self.spent_the_limit()
+
+        self.passed("git push origin :feat")
+
+    def test_a_failed_common_dir_denies_past_the_limit(self) -> None:
+        self.spent_the_limit()
+        plain = self.root / "plain"
+        plain.mkdir()
+
+        completed = self.run_guard_with(
+            "pre", {**self.payload("git push"), "cwd": str(plain)}, "--root", str(self.repo)
+        )
+        self.assertEqual(completed.returncode, 0)
+        decision = json.loads(completed.stdout)
+
+        self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_a_string_limit_is_the_default(self) -> None:
+        (self.repo / ".contour" / "policy.toml").write_text(
+            'contour = 1\n\n[prs]\nmax_pushes_per_request = "1"\n', encoding="utf-8"
+        )
+        self.spent_the_limit()
+        self.commit("c2.txt", "second")
+
+        self.denied("git push")
+
+    def test_a_non_utf8_policy_is_the_default(self) -> None:
+        (self.repo / ".contour" / "policy.toml").write_bytes(b"contour = \xff\xfe\n")
+        self.spent_the_limit()
+        self.commit("c2.txt", "second")
+
+        self.denied("git push")
+
+    def test_a_non_utf8_state_file_is_fresh(self) -> None:
+        self.spent_the_limit()
+        push_guard.state_path(self.state, "s1").write_bytes(b"\xff\xfe not json")
+
+        self.prompt()
+        self.assertEqual(self.count(), 0)
+
+        self.pre("git push")
+        self.commit("c2.txt", "second")
+        self.shell("git push")
+        self.post()
+        self.assertEqual(self.count(), 1)
+
+
 class CursorTest(GuardCase):
     """The state keeps a cursor, not a memory of every push."""
 

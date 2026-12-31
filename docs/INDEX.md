@@ -34,7 +34,7 @@ features:
 <div class="vp-doc home-body">
 
 > [!IMPORTANT]
-> **Contour is not a gate.** The skill states the rules to an agent, and `contour check` lets a human or CI verify what Git records. Rules such as who may press Merge or how many review pushes an agent may make are not enforced by the checker.
+> **Contour is not a general gate.** The skill states the rules to an agent, and `contour check` lets a human or CI verify what Git records. Rules such as who may press Merge are not enforced by the checker. The one refusal the product makes is the review push guard: where `contour hook push-guard` is wired as a harness hook, it denies a push past `prs.max_pushes_per_request` before the command runs. See [Hooks](./hooks).
 
 ## Start Here
 

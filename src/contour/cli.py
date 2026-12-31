@@ -712,6 +712,8 @@ def cmd_push_guard(arguments: list[str]) -> int:
 
     ``argparse`` would exit 2 on a missing or unknown ``--event``, and a harness reads that as a
     block, so this subcommand parses its own two options and treats every problem as no answer.
+    The answer, when the guard earns one, is one JSON object on stdout: the exit code is never
+    the signal.
     """
     try:
         from .push_guard import run
@@ -729,7 +731,10 @@ def cmd_push_guard(arguments: list[str]) -> int:
         if not isinstance(payload, dict):
             payload = {}
 
-        run(event_name, payload, root=root)
+        decision = run(event_name, payload, root=root)
+
+        if decision is not None:
+            print(json.dumps(decision))
 
     except Exception:
         return 0

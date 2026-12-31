@@ -26,6 +26,10 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from contour.push_guard import GATE_PREFIX  # noqa: E402
+
 STATE_DIRECTORY_VARIABLE = "CONTOUR_GATE_STATE_DIR"
 MAXIMUM_BLOCKS_WITHOUT_PASS = 5
 MAXIMUM_OUTPUT_LINES = 40
@@ -249,7 +253,10 @@ def decide(
     state.update({"signature": digest, "blocks": blocks + 1, "root": str(root)})
     store_state(root, session_id, state)
 
-    return {"decision": "block", "reason": report(root, code, output, "block")}
+    return {
+        "decision": "block",
+        "reason": f"{GATE_PREFIX} {report(root, code, output, 'block')}",
+    }
 
 
 def parse_arguments(arguments: list[str] | None) -> argparse.Namespace:
