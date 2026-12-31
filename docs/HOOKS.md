@@ -17,17 +17,18 @@ from git's remote-tracking reflog, and it never parses shell.
 | `PreToolUse` | Pushes since the last look are counted, and a past-limit command that mentions `git` and then `push` is judged by a dry run and denied before it runs. |
 | `PostToolUse` | The command's pushes are counted, so the limit holds for the next call. |
 
-A refusal says that nothing in the command ran, a commit included, and that a push with nothing to
-count — or to a branch with no open pull request — passes when run alone as `git push <remote>
-<branch>`. The agent must not push another way around it: it reports what is left and stops, and a
-new message from the user allows another push.
+A refusal says that nothing in the command ran, a commit included, and that a plain push with
+nothing to count — or to a branch with no open pull request — passes when run alone, for example as
+`git push origin feat`. The agent must not push another way around a refusal: it reports what is
+left and stops, and a new message from the user allows another push.
 
 The state lives outside the repository, one file per session, under
 `~/.local/state/contour/push-guard` (or `$XDG_STATE_HOME`, or `$CONTOUR_PUSH_GUARD_STATE_DIR`).
 The guard acts only in a checkout that carries `.contour/policy.toml`; a nested repository with no
 policy of its own takes the policy of the checkout around it. It never fails the harness: every
-entry point exits 0, and a hook that cannot decide leaves the push through rather than blocking a
-session with an error.
+entry point exits 0 and prints at most one JSON object, so the exit code is never the signal. Past
+the limit a matching command the guard cannot finish judging is denied; under the limit, or with no
+match, it says nothing and the command runs.
 
 ## What is refused past the limit
 
@@ -49,10 +50,34 @@ $ echo '{"session_id":"s","cwd":"/repo","tool_input":{"command":"git push"}}' \
     | contour hook push-guard --event pre
 ```
 
-Register it for `UserPromptSubmit`, `PreToolUse` and `PostToolUse` in your harness's hook config —
-for DSH and Claude Code, that is a `hooks.json` the same way this repository wires its own gate in
-`tools/gate/`. Under `branch.side` policies nothing changes for repositories that wire no hook: the
-limit stays a skill rule there, exactly as before.
+Register it for the three events in your harness's hook config. Claude Code reads
+`.claude/settings.json`; DSH reads a `hooks.json` through the same bridge, which is how this
+repository wires its own gate in `tools/gate/hooks.json`. The shape:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "contour hook push-guard --event prompt" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "bash|Bash",
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event pre" }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "bash|Bash",
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event post" }]
+      }
+    ]
+  }
+}
+```
+
+A repository that wires no hook keeps exactly the behavior it had: the limit there stays a skill
+rule the agent follows on its own, and `contour check` never enforced it before and still does not.
 
 ## Known gaps
 

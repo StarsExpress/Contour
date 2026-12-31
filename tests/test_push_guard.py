@@ -8,6 +8,7 @@ test wrote, which makes "had an open pull request" a fact of the fixture rather 
 from __future__ import annotations
 
 import datetime
+import importlib.util
 import json
 import os
 import stat
@@ -834,6 +835,37 @@ class DenyTest(GuardCase):
         self.commit("c2.txt", "second")
 
         self.denied("git push")
+
+    def test_the_deprecated_old_key_sets_the_limit(self) -> None:
+        (self.repo / ".contour" / "policy.toml").write_text(
+            "contour = 1\n\n[prs]\nsingle_attempted_address_max_steps = 2\n", encoding="utf-8"
+        )
+        self.spent_the_limit()
+        self.commit("c2.txt", "second")
+
+        self.passed("git push")
+        self.shell("git push")
+        self.post()
+
+        self.assertEqual(self.count(), 2)
+
+        self.commit("c3.txt", "third")
+        self.denied("git push")
+
+    def test_a_plain_push_is_denied_through_the_bundle_wrapper(self) -> None:
+        spec = importlib.util.spec_from_file_location(
+            "gate_push_guard_wrapper", ROOT / "tools" / "gate" / "push_guard.py"
+        )
+        wrapper = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(wrapper)
+        self.spent_the_limit()
+        self.commit("c2.txt", "second")
+
+        decision = wrapper.guard("pre", self.payload("git push"), self.repo)
+
+        self.assertIsNotNone(decision)
+        self.assertEqual(decision["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_a_non_utf8_policy_is_the_default(self) -> None:
         (self.repo / ".contour" / "policy.toml").write_bytes(b"contour = \xff\xfe\n")

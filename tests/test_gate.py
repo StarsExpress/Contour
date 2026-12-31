@@ -110,6 +110,15 @@ class GateDecisionTest(unittest.TestCase):
 
         self.assertTrue(decision["reason"].startswith(push_guard.GATE_PREFIX))
 
+    def test_a_failing_import_falls_back_to_the_literal_prefix(self) -> None:
+        self.fail_with("FAIL: test_a (module.Case.test_a)")
+
+        with mock.patch.dict(sys.modules, {"contour.push_guard": None}):
+            decision = self.stop()
+
+        self.assertEqual(self.gate.gate_prefix(), self.gate.GATE_PREFIX_FALLBACK)
+        self.assertTrue(decision["reason"].startswith(f"{self.gate.GATE_PREFIX_FALLBACK} "))
+
     def test_the_same_failure_only_warns(self) -> None:
         self.fail_with("FAIL: test_a (module.Case.test_a)")
         self.stop()

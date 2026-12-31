@@ -1,14 +1,15 @@
-"""Count the pushes one user request spends on one pull request's branch.
+"""Count the pushes one user request spends on one pull request's branch, and refuse the overrun.
 
-A harness hook calls this on every message and around every tool call. It refuses nothing: it keeps
-a count per session and a cursor of the remote-tracking refs, so a later part can compare the count
-with the limit and decide. Every entry point exits 0 whatever happens, because a hook that exits
-non-zero blocks a tool call.
+A harness hook calls this on every message and around every tool call. It keeps a count per session
+and a cursor of the remote-tracking refs, and once the count has reached the limit it denies a
+matching push before the command runs. Every entry point exits 0 whatever happens, because a hook
+that exits non-zero blocks a tool call; the refusal is a JSON decision, never the exit code.
 
 The count comes from git's remote-tracking reflog, never from the shell. A push that is hidden in a
 script, a pipe or a subshell is counted all the same; what decides whether it counts is whether an
 open pull request for the branch was created before the push, and whether the push brought a commit
-pair the old tip did not have.
+pair the old tip did not have. The refusal reads a plain ``git push`` at all, and judges it with a
+dry run through the same settle code, so a past-limit command it cannot finish judging is denied.
 """
 
 from __future__ import annotations
@@ -27,7 +28,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .policy import POLICY_RELATIVE, PolicyError, build_policy, read_raw
+from .policy import (
+    POLICY_RELATIVE,
+    PolicyError,
+    build_policy,
+    read_raw,
+    review_push_limit,
+)
 
 GATE_PREFIX = "[contour-gate]"
 STATE_VARIABLE = "CONTOUR_PUSH_GUARD_STATE_DIR"
@@ -81,22 +88,24 @@ def policy_root(start: Path) -> Path | None:
     return None
 
 
-def policy_for(root: Path) -> dict[str, Any]:
-    """The policy used for branch names, or the defaults when the file cannot be read."""
+def policy_and_raw(root: Path) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The effective policy and its raw file, or the defaults when the file cannot be read."""
     try:
-        return build_policy(read_raw(root))
+        raw = read_raw(root)
+        return build_policy(raw), raw
 
     except (PolicyError, OSError, ValueError):
-        return build_policy(None)
+        return build_policy(None), None
 
 
-def push_limit(policy: dict[str, Any]) -> int:
+def push_limit(policy: dict[str, Any], raw: dict[str, Any] | None) -> int:
     """The pushes one request may spend; a value that is not a whole number is the default of 1.
 
-    The guard reads an unvalidated policy, so a string or a boolean limit is the default rather
-    than no guard.
+    Resolved through ``review_push_limit``, so the deprecated old key still counts until v2.0.0. The
+    guard reads an unvalidated policy, so a string or a boolean limit is the default rather than no
+    guard.
     """
-    value = policy["prs"]["max_pushes_per_request"]
+    value = review_push_limit(policy, raw)
 
     if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
         return value
@@ -981,7 +990,7 @@ def handle_post(
 
     session = str(event.get("session_id") or "unknown")
     state = load_state(state_home, session)
-    policy = policy_for(policy_owner)
+    policy, _raw = policy_and_raw(policy_owner)
     pull_requests = OpenPullRequests(directory, deadline)
     settle(state, common, directory, policy, pull_requests, deadline)
     store_state(state_home, session, state)
@@ -1017,8 +1026,8 @@ def handle_pre(
 
         session = str(event.get("session_id") or "unknown")
         state = load_state(state_home, session)
-        policy = policy_for(policy_owner)
-        limit = push_limit(policy)
+        policy, raw = policy_and_raw(policy_owner)
+        limit = push_limit(policy, raw)
 
         common = git_common_dir(directory, deadline)
         if common is not None:

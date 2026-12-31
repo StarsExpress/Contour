@@ -48,23 +48,32 @@ def option_value(arguments: list[str], name: str) -> str | None:
     return None
 
 
+def guard(event_name: str, event: dict, checkout: Path) -> dict | None:
+    """The package's decision for one event, bounded to *checkout*; None means say nothing.
+
+    A prompt is passed through whatever its ``cwd``, so a count built through ``workdir`` still
+    resets. A ``pre`` or ``post`` acts only when the command's directory shares *checkout*'s git
+    common dir; when that cannot be read the wrapper passes, since it cannot claim the event.
+    """
+    sys.path.insert(0, str(ROOT / "src"))
+    from contour import push_guard
+
+    deadline = time.monotonic() + push_guard.DEFAULT_BUDGET_SECONDS
+
+    if event_name in ("pre", "post"):
+        ours = push_guard.git_common_dir(checkout, deadline)
+        theirs = push_guard.git_common_dir(push_guard.command_directory(event), deadline)
+        if ours is None or theirs != ours:
+            return None
+
+    return push_guard.run(event_name, event, budget=deadline - time.monotonic())
+
+
 def main() -> int:
     """Pass the event to the package for this checkout, and always exit 0."""
     try:
-        sys.path.insert(0, str(ROOT / "src"))
-        from contour import push_guard
-
         event_name = option_value(sys.argv[1:], "--event") or ""
-        event = read_event()
-        deadline = time.monotonic() + push_guard.DEFAULT_BUDGET_SECONDS
-
-        if event_name in ("pre", "post"):
-            ours = push_guard.git_common_dir(ROOT, deadline)
-            theirs = push_guard.git_common_dir(push_guard.command_directory(event), deadline)
-            if ours is None or theirs != ours:
-                return 0
-
-        decision = push_guard.run(event_name, event, budget=deadline - time.monotonic())
+        decision = guard(event_name, read_event(), ROOT)
 
         if decision is not None:
             print(json.dumps(decision))
