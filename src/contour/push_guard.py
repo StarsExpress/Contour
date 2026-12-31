@@ -8,7 +8,7 @@ that exits non-zero blocks a tool call; the refusal is a JSON decision, never th
 The count comes from git's remote-tracking reflog, never from the shell. A push that is hidden in a
 script, a pipe or a subshell is counted all the same; what decides whether it counts is whether an
 open pull request for the branch was created before the push, and whether the push brought a commit
-pair the old tip did not have. The refusal reads a plain ``git push`` at all, and judges it with a
+pair the old tip did not have. The refusal reads only a plain ``git push``, and judges it with a
 dry run through the same settle code, so a past-limit command it cannot finish judging is denied.
 """
 

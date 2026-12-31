@@ -19,8 +19,10 @@ from git's remote-tracking reflog, and it never parses shell.
 | `PostToolUse` | The command's pushes are counted, so the limit holds for the next call. |
 
 A refusal says that nothing in the command ran, a commit included, and that a plain push with
-nothing to count — or to a branch with no open pull request — passes when run alone, for example as
-`git push origin feat`. The agent must not push another way around a refusal: it reports what is
+nothing to count passes when run alone, for example as `git push origin feat`. A plain push to a
+branch with no open pull request passes only where `gh pr list` can answer: when the lookup fails
+(no `gh`, no login, no network in the hook sandbox), the branch is treated as open and the push is
+denied past the limit. The agent must not push another way around a refusal: it reports what is
 left and stops, and a new message from the user allows another push.
 
 The state lives outside the repository, one file per session, under
