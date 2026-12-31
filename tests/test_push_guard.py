@@ -170,6 +170,13 @@ class GuardCase(unittest.TestCase):
 
         return int(json.loads(files[0].read_text(encoding="utf-8"))["count"])
 
+    def saved_state(self) -> dict:
+        """The one state file the session writes, read back for its count and cursors."""
+        files = sorted(self.state.glob("*.json"))
+        self.assertTrue(files)
+
+        return json.loads(files[0].read_text(encoding="utf-8"))
+
     def commit(self, name: str, message: str = "change") -> None:
         (self.repo / "src" / name).write_text(f"{message}\n", encoding="utf-8")
         self.git("add", "-A")
@@ -229,7 +236,7 @@ class CountTest(GuardCase):
             self.push()
             self.post()
             (self.repo / "src" / "c1.txt").write_text("other\n", encoding="utf-8")
-            self.git("commit", "-q", "-am", "first")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
 
         self.assertEqual(self.count_one_push(action), 2)
 
@@ -239,7 +246,7 @@ class CountTest(GuardCase):
             self.push()
             self.post()
             (self.repo / "src" / "c1.txt").write_text("first\n\n", encoding="utf-8")
-            self.git("commit", "-q", "-am", "first")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
 
         self.assertEqual(self.count_one_push(action), 2)
 
@@ -253,7 +260,7 @@ class CountTest(GuardCase):
             self.push()
             self.post()
             target.write_bytes(b"line\r\n")
-            self.git("commit", "-q", "-am", "crlf")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
 
         self.assertEqual(self.count_one_push(action), 2)
 
@@ -267,7 +274,7 @@ class CountTest(GuardCase):
             self.push()
             self.post()
             target.write_bytes(b"caf\xe8\n")
-            self.git("commit", "-q", "-am", "bytes")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
 
         self.assertEqual(self.count_one_push(action), 2)
 
@@ -281,7 +288,7 @@ class CountTest(GuardCase):
             self.push()
             self.post()
             binary.write_bytes(b"\x00\x01\x03")
-            self.git("commit", "-q", "-am", "binary")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
 
         self.assertEqual(self.count_one_push(action), 2)
 
@@ -290,6 +297,22 @@ class CountTest(GuardCase):
             self.git("commit", "-q", "--allow-empty", "-m", "empty")
 
         self.assertEqual(self.count_one_push(action), 1)
+
+    def test_an_amend_that_only_moves_a_line_counts_one(self) -> None:
+        target = self.repo / "src" / "move.txt"
+        target.write_text("a\na\na\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "move seed")
+
+        def action() -> None:
+            target.write_text("a\nNEW\na\na\n", encoding="utf-8")
+            self.git("commit", "-q", "-am", "move")
+            self.push()
+            self.post()
+            target.write_text("a\na\na\nNEW\n", encoding="utf-8")
+            self.git("commit", "-q", "-a", "--amend", "--no-edit")
+
+        self.assertEqual(self.count_one_push(action), 2)
 
     def test_a_clean_rebase_counts_zero(self) -> None:
         def action() -> None:
@@ -351,6 +374,28 @@ class CountTest(GuardCase):
 
         self.assertEqual(self.count(), 1)
 
+    def test_a_script_push_after_the_pull_request_opens_counts_one(self) -> None:
+        self.open_pull_requests([])
+        self.prompt()
+        self.pre("git push -u origin HEAD")
+
+        self.commit("open.txt", "open")
+        self.shell("git push -q -u origin HEAD")
+        self.post("git push -u origin HEAD")
+        self.assertEqual(self.count(), 0)
+
+        self.open_pull_requests([("feat", "main")])
+        script = self.repo / "deploy.sh"
+        script.write_text("#!/bin/sh\ngit push -q\n", encoding="utf-8")
+        script.chmod(0o755)
+
+        self.pre("./deploy.sh")
+        self.commit("after.txt", "after")
+        self.shell("./deploy.sh")
+        self.post("./deploy.sh")
+
+        self.assertEqual(self.count(), 1)
+
     def test_a_fresh_clone_counts_only_its_new_commit(self) -> None:
         clone = self.clone("feat")
         self.send("prompt", self.event_at(clone, prompt="go"))
@@ -377,6 +422,15 @@ class CountTest(GuardCase):
 
         self.assertEqual(self.count(), 2)
 
+    def test_two_pushes_moving_one_ref_in_one_command_count_two(self) -> None:
+        self.prompt()
+        self.pre("git push")
+        self.commit("one.txt", "one")
+        self.shell("git push -q && git commit -q --allow-empty -m again && git push -q")
+        self.post("git push")
+
+        self.assertEqual(self.count(), 2)
+
 
 class CommandShapeTest(GuardCase):
     """A push counts whatever shape the command has; it is never read by a shell parser."""
@@ -390,8 +444,8 @@ class CommandShapeTest(GuardCase):
 
         return self.count()
 
-    def test_a_push_with_dash_u_counts(self) -> None:
-        self.assertEqual(self.counted_after(lambda: self.shell("git push -u origin feat")), 1)
+    def test_a_push_with_dash_u_to_head_counts(self) -> None:
+        self.assertEqual(self.counted_after(lambda: self.shell("git push -u origin HEAD")), 1)
 
     def test_a_piped_push_counts(self) -> None:
         self.assertEqual(self.counted_after(lambda: self.shell("git push 2>&1 | tail -2")), 1)
@@ -408,6 +462,19 @@ class CommandShapeTest(GuardCase):
         script.chmod(0o755)
 
         self.assertEqual(self.counted_after(lambda: self.shell("./deploy.sh")), 1)
+
+    def test_a_push_followed_by_a_failing_command_counts_without_a_post(self) -> None:
+        self.prompt()
+        self.pre()
+        self.commit("c1.txt", "first")
+
+        completed = subprocess.run(
+            "git push -q && false", shell=True, cwd=str(self.repo), capture_output=True
+        )
+        self.assertNotEqual(completed.returncode, 0)
+
+        self.pre("true")
+        self.assertEqual(self.count(), 1)
 
     def test_a_forced_push_with_a_plus_counts(self) -> None:
         self.prompt()
@@ -452,11 +519,8 @@ class CursorTest(GuardCase):
         self.prompt()
         self.pre()
         self.commit("c1.txt", "first")
-        failed = subject = "rejected"
 
-        completed = self.run_git(self.repo, "push", "-q", "origin", "main:feat")
-        self.assertNotEqual(completed.returncode, 0, subject)
-        self.assertNotEqual(failed, "")
+        self.run_git(self.repo, "push", "-q", "origin", "main:feat")
 
         self.post()
         self.assertEqual(self.count(), 0)
@@ -471,6 +535,20 @@ class CursorTest(GuardCase):
         self.pre()
         self.git("fetch", "-q")
         self.post()
+
+        self.assertEqual(self.count(), 0)
+
+    def test_a_note_from_one_repository_does_not_judge_another(self) -> None:
+        other = self.clone("feat", "other")
+        self.prompt()
+        self.pre("git push")
+        self.send("pre", self.event_at(other, "true"))
+        self.open_pull_requests([])
+
+        (other / "src" / "a.txt").write_text("elsewhere\n", encoding="utf-8")
+        self.run_git(other, "commit", "-q", "-am", "elsewhere")
+        self.run_git(other, "push", "-q")
+        self.send("post", self.event_at(other, "git push"))
 
         self.assertEqual(self.count(), 0)
 
@@ -522,7 +600,7 @@ class CursorTest(GuardCase):
 
 
 class ResetTest(GuardCase):
-    """The count belongs to one message, and a gate block is not a message."""
+    """The count belongs to one message, and the gate's own block reason is not one."""
 
     def counted_session(self) -> None:
         self.prompt()
@@ -532,17 +610,24 @@ class ResetTest(GuardCase):
         self.post()
         self.assertEqual(self.count(), 1)
 
-    def test_a_message_resets_the_count(self) -> None:
+    def test_a_message_resets_the_count_and_every_cursor(self) -> None:
         self.counted_session()
+        other = self.clone("feat", "other")
+        self.send("pre", self.event_at(other, "true"))
+        self.assertEqual(len(self.saved_state()["cursors"]), 2)
+
         self.prompt("next")
-        self.assertEqual(self.count(), 0)
+        state = self.saved_state()
+
+        self.assertEqual(state["count"], 0)
+        self.assertEqual(len(state["cursors"]), 1)
 
     def test_a_gate_prompt_changes_neither_count_nor_cursor(self) -> None:
         self.counted_session()
-        before = json.loads(sorted(self.state.glob("*.json"))[0].read_text())
+        before = self.saved_state()
 
         self.prompt(f"{push_guard.GATE_PREFIX} The gate fails.")
-        after = json.loads(sorted(self.state.glob("*.json"))[0].read_text())
+        after = self.saved_state()
 
         self.assertEqual(after["count"], 1)
         self.assertEqual(after["cursors"], before["cursors"])
@@ -621,15 +706,72 @@ class EntryPointTest(GuardCase):
         completed = self.run_cli("hook", "push-guard", "--event", "prompt", "extra")
         self.assertEqual(completed.returncode, 0)
 
-    def test_a_root_without_a_policy_counts_nothing(self) -> None:
-        plain = self.root / "plain"
-        plain.mkdir()
-        payload = json.dumps(self.payload("git push"))
+    def test_the_equals_event_form_acts_like_the_space_form(self) -> None:
+        self.prompt()
+        self.pre()
+        self.commit("c1.txt", "first")
+        self.push()
+        self.post()
+        self.assertEqual(self.count(), 1)
 
         completed = self.run_cli(
-            "hook", "push-guard", "--event", "pre", "--root", str(plain), payload=payload
+            "hook",
+            "push-guard",
+            "--event=pre",
+            payload=json.dumps(self.payload("git push")),
         )
         self.assertEqual(completed.returncode, 0)
+        self.assertIsNotNone(self.saved_state()["open"])
+
+        completed = self.run_cli(
+            "hook",
+            "push-guard",
+            "--event=prompt",
+            payload=json.dumps(self.payload(prompt="next")),
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(self.count(), 0)
+
+    def test_the_equals_root_form_acts_like_the_space_form(self) -> None:
+        plain = self.clone("feat", "plain")
+        self.send("prompt", self.event_at(plain, prompt="go"))
+        self.send("pre", self.event_at(plain, "git push"))
+
+        (plain / "src" / "a.txt").write_text("plain\n", encoding="utf-8")
+        self.run_git(plain, "commit", "-q", "-am", "plain")
+        self.run_git(plain, "push", "-q")
+        (plain / ".contour" / "policy.toml").unlink()
+
+        completed = self.run_cli(
+            "hook",
+            "push-guard",
+            "--event=post",
+            f"--root={self.repo}",
+            payload=json.dumps(self.event_at(plain, "git push")),
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(self.count(), 1)
+
+    def test_a_root_without_a_policy_counts_nothing_where_a_policy_would_count(self) -> None:
+        plain = self.root / "plain"
+        plain.mkdir()
+
+        self.prompt()
+        self.pre()
+        self.commit("c1.txt", "first")
+        self.push()
+        self.post()
+        self.assertEqual(self.count(), 1)
+
+        self.prompt()
+        payload = json.dumps(self.payload("git push"))
+        self.run_cli("hook", "push-guard", "--event", "pre", "--root", str(plain), payload=payload)
+        self.commit("c2.txt", "second")
+        self.push()
+        self.run_cli("hook", "push-guard", "--event", "post", "--root", str(plain), payload=payload)
+
         self.assertEqual(self.count(), 0)
 
     def test_the_state_directory_is_private(self) -> None:
@@ -645,6 +787,32 @@ class EntryPointTest(GuardCase):
 
         with mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(link)}):
             self.assertIsNone(push_guard.state_directory())
+
+
+class StateWriteTest(GuardCase):
+    """The state file is replaced, not written in place, and a symlink there is not followed."""
+
+    def test_a_state_write_goes_through_os_replace(self) -> None:
+        with mock.patch.object(os, "replace", wraps=os.replace) as replaced:
+            self.prompt()
+
+        self.assertGreater(replaced.call_count, 0)
+
+    def test_a_symlinked_state_file_is_not_written_through(self) -> None:
+        self.prompt()
+        victim = self.root / "victim.json"
+        victim.write_text("keep\n", encoding="utf-8")
+        path = push_guard.state_path(self.state, "s1")
+        self.assertTrue(path.is_file())
+
+        path.unlink()
+        path.symlink_to(victim)
+
+        self.prompt("again")
+
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep\n")
+        self.assertFalse(path.is_symlink())
+        self.assertEqual(self.saved_state()["count"], 0)
 
 
 if __name__ == "__main__":

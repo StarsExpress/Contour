@@ -15,8 +15,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -137,12 +139,31 @@ def load_state(directory: Path, session: str) -> dict[str, Any]:
 
 
 def store_state(directory: Path, session: str, state: dict[str, Any]) -> None:
-    """Save the state; a failed write only costs the next event its memory."""
+    """Save the state atomically; a failed write only costs the next event its memory.
+
+    The temporary file is written beside the state file and moved over it, so no reader sees half
+    a file and a symlink at that name is replaced rather than written through.
+    """
     try:
-        state_path(directory, session).write_text(json.dumps(state), encoding="utf-8")
+        descriptor, temporary = tempfile.mkstemp(
+            dir=directory, prefix=".push-guard-", suffix=".tmp"
+        )
 
     except OSError:
         return
+
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(state, handle)
+
+        os.replace(temporary, state_path(directory, session))
+
+    except OSError:
+        try:
+            os.unlink(temporary)
+
+        except OSError:
+            pass
 
 
 def remaining_seconds(deadline: float) -> float:
@@ -290,10 +311,21 @@ def lookup_pull_requests(directory: Path, deadline: float) -> dict[str, str] | N
 
 
 class OpenPullRequests:
-    """Open pull requests before the command, from the note the pre-event took or one lookup."""
+    """Open pull requests before the command, from the note the pre-event took or one lookup.
 
-    def __init__(self, state: dict[str, Any], directory: Path, deadline: float) -> None:
-        self.note = state.get("open")
+    The note belongs to the git common dir it was taken in: one taken in another repository is
+    ignored here rather than judging this one's branches.
+    """
+
+    def __init__(
+        self, state: dict[str, Any], common: str, directory: Path, deadline: float
+    ) -> None:
+        note = state.get("open")
+        self.note = (
+            note.get("heads")
+            if isinstance(note, dict) and note.get("common") == common
+            else None
+        )
         self.directory = directory
         self.deadline = deadline
         self.looked_up = False
@@ -446,10 +478,42 @@ def brings_new_commits(
         directory, ["rev-list", "--no-merges", old_tip, *excluded_old], deadline
     ).split()
 
-    return bool(
-        commit_pairs(directory, new_commits, deadline)
-        - commit_pairs(directory, old_commits, deadline)
-    )
+    if commit_pairs(directory, new_commits, deadline) - commit_pairs(
+        directory, old_commits, deadline
+    ):
+        return True
+
+    return amend_moved_a_line(directory, old_tip, new_tip, base, new_commits, deadline)
+
+
+def amend_moved_a_line(
+    directory: Path,
+    old_tip: str,
+    new_tip: str,
+    base: str | None,
+    new_commits: list[str],
+    deadline: float,
+) -> bool:
+    """An amend that only moves a line keeps the pair, so compare the merge base and the tree.
+
+    The hunk headers are cut to ``@@``, so an addition at line 2 and the same addition at line 9
+    share a fingerprint.  A clean rebase moves the merge base against the pull request's base and
+    is told apart here; a commit that only changed a message leaves the tree alone.
+    """
+    if not new_commits:
+        return False
+
+    if base is not None:
+        old_root = git_text(directory, ["merge-base", old_tip, base], deadline).strip()
+        new_root = git_text(directory, ["merge-base", new_tip, base], deadline).strip()
+
+        if old_root != new_root:
+            return False
+
+    old_tree = git_text(directory, ["rev-parse", f"{old_tip}^{{tree}}"], deadline)
+    new_tree = git_text(directory, ["rev-parse", f"{new_tip}^{{tree}}"], deadline)
+
+    return old_tree != new_tree
 
 
 def reflog_entries(directory: Path, ref: str, deadline: float) -> list[tuple[str, str]]:
@@ -506,16 +570,13 @@ def count_ref_push(
 
 def settle(
     state: dict[str, Any],
+    common: str,
     directory: Path,
     policy: dict[str, Any],
     pull_requests: OpenPullRequests,
     deadline: float,
 ) -> bool:
     """Judge the refs whose tip changed since the cursor, then store the new tips."""
-    common = git_common_dir(directory, deadline)
-    if common is None:
-        return False
-
     tips = remote_tips(directory, deadline)
     cursor = state["cursors"].get(common)
 
@@ -540,13 +601,27 @@ def settle(
 
     state["count"] += counted
     state["cursors"][common] = tips
+    forget_note(state, common)
 
     return True
 
 
-def note_pull_requests(state: dict[str, Any], directory: Path, deadline: float) -> None:
+def forget_note(state: dict[str, Any], common: str) -> None:
+    """Drop the note this common dir's settle just used, so a later push is looked up again."""
+    note = state.get("open")
+
+    if isinstance(note, dict) and note.get("common") == common:
+        state["open"] = None
+
+
+def note_pull_requests(
+    state: dict[str, Any], common: str, directory: Path, deadline: float
+) -> None:
     """Take the open pull requests after settling, before a command that may push runs."""
-    state["open"] = lookup_pull_requests(directory, deadline)
+    state["open"] = {
+        "common": common,
+        "heads": lookup_pull_requests(directory, deadline),
+    }
 
 
 def push_mentioned(command: str) -> bool:
@@ -554,10 +629,7 @@ def push_mentioned(command: str) -> bool:
     joined = command.replace("\\\r\n", "").replace("\\\n", "")
     text = joined.replace('"', "").replace("'", "").replace("\\", "")
 
-    return any(
-        "git" in line and "push" in line and line.index("git") < line.rindex("push")
-        for line in text.splitlines()
-    )
+    return any(re.search(r"\bgit\b.*\bpush\b", line) for line in text.splitlines())
 
 
 def handle_prompt(event: dict[str, Any], deadline: float) -> None:
@@ -605,7 +677,8 @@ def handle_tool(
     if policy_owner is None or not (policy_owner / POLICY_RELATIVE).is_file():
         return
 
-    if git_common_dir(directory, deadline) is None:
+    common = git_common_dir(directory, deadline)
+    if common is None:
         return
 
     state_home = state_directory()
@@ -615,8 +688,8 @@ def handle_tool(
     session = str(event.get("session_id") or "unknown")
     state = load_state(state_home, session)
     policy = policy_for(policy_owner)
-    pull_requests = OpenPullRequests(state, directory, deadline)
-    settled = settle(state, directory, policy, pull_requests, deadline)
+    pull_requests = OpenPullRequests(state, common, directory, deadline)
+    settled = settle(state, common, directory, policy, pull_requests, deadline)
     store_state(state_home, session, state)
 
     if event_name != "pre" or not settled:
@@ -627,7 +700,7 @@ def handle_tool(
     if not push_mentioned(command):
         return
 
-    note_pull_requests(state, directory, deadline)
+    note_pull_requests(state, common, directory, deadline)
     store_state(state_home, session, state)
 
 

@@ -687,18 +687,24 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
 
 def _option_value(arguments: list[str], name: str) -> str | None:
-    """The value written after *name*, or None when it is absent or has no value."""
-    if name not in arguments:
-        return None
+    """The value of *name*, in either ``--name value`` or ``--name=value`` form.
 
-    index = arguments.index(name)
+    A form that is silently ignored turns the guard off, so both are read here rather than left to
+    ``argparse``; a missing or valueless option is None and the caller decides.
+    """
+    for index, argument in enumerate(arguments):
+        if argument == name:
+            if index + 1 >= len(arguments):
+                return None
 
-    if index + 1 >= len(arguments):
-        return None
+            value = arguments[index + 1]
 
-    value = arguments[index + 1]
+            return None if value.startswith("--") else value
 
-    return None if value.startswith("--") else value
+        if argument.startswith(f"{name}="):
+            return argument[len(name) + 1 :] or None
+
+    return None
 
 
 def cmd_push_guard(arguments: list[str]) -> int:

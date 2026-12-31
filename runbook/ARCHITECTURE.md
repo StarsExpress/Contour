@@ -267,7 +267,13 @@ skill could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   had an open pull request before the command. The fingerprint hashes the raw bytes of
   `git diff-tree` with every `@@` line cut and non-binary `index` lines dropped, and the message is
   never decoded. A reword, an amend, a CRLF-only or binary amend count 1; a clean rebase and a sync
-  merge count 0, which `git patch-id` could not tell apart.
+  merge count 0, which `git patch-id` could not tell apart. Cutting the hunk headers lets an amend
+  that only moves a line keep the pair, so it also counts when the merge base against the pull
+  request's base is unchanged and the tree differs.
+- **The open pull requests are noted, not remembered.** Before a command that may push, `PreToolUse`
+  asks `gh pr list` for the head branches and bases and files the answer against that tool call and
+  that git common dir. The settle that follows uses it and drops it, a note taken in one repository
+  never judges a push in another, and a failed lookup counts the branch as open.
 - **The prompt resets.** Every message sets the count to 0, drops every cursor and takes a fresh one
   for `cwd` where a policy exists. A Stop gate block steers a new turn and fires the same event, so
   a prompt that starts with `[contour-gate]` changes nothing; the constant lives in the package.
@@ -280,7 +286,9 @@ part.
 
 ## What Is Deliberately Not Here
 
-- **No network, no daemon, no database.** The product imports the standard library and `git`.
+- **No network, no daemon, no database.** The product imports the standard library and `git`. The one
+  exception is the review push guard, which runs `gh pr list` to learn the open pull requests; a
+  missing `gh` or a failed call counts the branch as open rather than stopping the guard.
 - **No second style engine.** Blusher owns appearance; the product does not check Python style.
 - **No gate in `src/contour/`.** The product states rules where an agent reaches for them and leaves
   enforcement to CI and to humans; the runbook's gate is about this repository's code, not about
