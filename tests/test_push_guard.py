@@ -1527,8 +1527,8 @@ class EventStampTest(GuardCase):
 class DoctorTest(GuardCase):
     """`hook doctor` says what the guard needs and what it found.
 
-    CI installs no `contour`, so the tests that expect a ready doctor put a stub of one
-    first on PATH; the doctor only asks where the name resolves.
+    CI installs no `contour`, so the tests that expect a ready doctor put a stub of a
+    working one first on PATH; the doctor runs it and reads its version.
     """
 
     def setUp(self) -> None:
@@ -1537,7 +1537,12 @@ class DoctorTest(GuardCase):
         self.stub_bin = self.root / "stub-bin"
         self.stub_bin.mkdir()
         stub = self.stub_bin / "contour"
-        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        stub.write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = "--version" ]; then echo "contour {push_guard.__version__}"; fi\n'
+            "exit 0\n",
+            encoding="utf-8",
+        )
         stub.chmod(0o755)
 
     def run_doctor(self) -> subprocess.CompletedProcess:

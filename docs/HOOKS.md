@@ -57,6 +57,10 @@ never touches the `commit-msg` hook and never writes a policy: a checkout withou
 
 For Claude Code, the rows are merged into `.claude/settings.json`: every key and hook already there
 is kept, a file that cannot be parsed is refused with nothing written, and a second run adds nothing.
+A `.claude/` directory or settings file that is a symlink, a broken link included, or a settings file
+that is not writable is refused before it is read or overwritten, and the install exits 2 with a
+`contour:` message. The refusal is a permission-bit check, so a process running as root can still
+overwrite the file.
 For DSH, the command writes a hook bundle under `~/.config/contour/push-guard/` — `hooks.json`, a `package.json`
 whose bridge dependency is pinned at `0.3.0-rc.1`, and a generated `cordis.patch.yml` — and prints
 the command to run:
@@ -74,7 +78,10 @@ checkout in a profile that carries a policy. The bridge pin is exact on purpose:
 does not match the running DSH mounts nothing and says nothing, which is why the pin stays and
 `tools/hook-liveness/` exists for this repository's machine. Reinstalling this Contour writes the
 same pin, so a newer DSH needs a Contour release carrying a newer pin, or a manual edit of the
-bundle's `package.json` before it is added again.
+bundle's `package.json` before it is added again. A reinstall also overwrites a hand-edited
+`package.json`. A `hooks.json`, `package.json` or `cordis.patch.yml` that is a symlink, not a
+regular file, or not writable is refused before anything is written; the `~/.config/contour`
+directory itself may be a symlink.
 
 Every wired command ends in `|| exit 0`: the guard refuses through JSON, never the exit code, so an
 old or missing `contour` blocks nothing. **The guard needs Contour 1.6.0 or later.** Contour 1.5.0
@@ -91,6 +98,8 @@ from inside a harness session, because the sandbox is what fails:
 ```console
 $ contour hook doctor
 ok    contour on PATH
+ok    contour hook push-guard --help runs
+ok    contour 1.6.0 or later on PATH
 ok    python 3.11 or later
 ok    state directory /tmp/contour-push-guard-501
 ok    gh on PATH
@@ -101,12 +110,17 @@ latest event: 2 second(s) ago
 ```
 
 Exit 0 means everything the guard needs is here; 1 names what is missing; 2 means the doctor could
-not run. The last line is the age of the newest event any session's state has recorded for this
-repository: a fresh age shows only that some session's hooks stamped it, not that the session the
-doctor runs in is wired. "No hook event has arrived" does not prove a dead mount either: a shell
-inside a file sandbox can have a different `TMPDIR` from the hooks, so it reads a state directory
-the hooks never write. When there is no event, the report names the directory it looked in;
-compare that answer with the hooks' own directory before concluding the wiring is dead.
+not run. It runs the `contour` it finds on PATH: `hook push-guard --help` must exit 0 and
+`--version` must be at least the running CLI's version, because every wired command ends in
+`|| exit 0` and an older CLI would silence the guard. A failed, timed-out or unparsable answer is a
+failure, and an answer that cannot be decoded is one too, so the doctor exits 1 instead of calling
+an old CLI ready or crashing with 2. The last line is the age of the
+newest event any session's state has recorded for this repository: a fresh age shows only that some
+session's hooks stamped it, not that the session the doctor runs in is wired. "No hook event has
+arrived" does not prove a dead mount either: a shell inside a file sandbox can have a different
+`TMPDIR` from the hooks, so it reads a state directory the hooks never write. When there is no
+event, the report names the directory it looked in; compare that answer with the hooks' own
+directory before concluding the wiring is dead.
 
 ## What is refused past the limit
 
