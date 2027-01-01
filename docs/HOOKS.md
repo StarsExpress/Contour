@@ -33,14 +33,14 @@ cannot split. On a shared machine the name carries your user id, and a directory
 current user does not own is refused rather than written through. A temporary directory cleared
 during a request resets the count; the guard starts over on the next event.
 
-When the state directory is unusable, the guard counts nothing, refuses nothing, and says so once
-per session — as `hookSpecificOutput.additionalContext`, never as a block — through a prompt or a
-`PostToolUse` event only. A `pre` event says nothing, because the DSH bridge drops a PreToolUse
-context and the warning would be lost. If even that one-time marker cannot be written, prompt
-events warn every time and tool events stay silent. The marker lives beside the state directory
-when `$CONTOUR_PUSH_GUARD_STATE_DIR` is set, and in the system temporary area otherwise. Set
-`$CONTOUR_PUSH_GUARD_STATE_DIR` to a directory this user can write when the
-default does not suit the machine.
+When the state directory is unusable, the guard counts nothing, refuses nothing, and says so at
+most once per session while its marker can be written — as `hookSpecificOutput.additionalContext`,
+never as a block — through a prompt or a `PostToolUse` event only. A `pre` event says nothing,
+because the DSH bridge drops a PreToolUse context and the warning would be lost. When even the
+marker cannot be written, prompt events warn every time and tool events stay silent. The marker
+lives inside the directory named by `$CONTOUR_PUSH_GUARD_STATE_DIR` when that variable is set, and
+in the system temporary area otherwise. Set `$CONTOUR_PUSH_GUARD_STATE_DIR` to a directory this
+user can write when the default does not suit the machine.
 The guard acts only in a checkout that carries `.contour/policy.toml`; a nested repository with no
 policy of its own takes the policy of the checkout around it. It never fails the harness: every
 entry point exits 0 and prints at most one JSON object, so the exit code is never the signal. Past
@@ -65,14 +65,14 @@ push guard bundle written: /home/user/.config/contour/push-guard
 next: dsh plugin --profile <name> add ~/.config/contour/push-guard
 ```
 
-The bundle lives outside any checkout (under `~/.config/contour/push-guard/`), so install it on
-every machine that runs sessions, under the profile those sessions use. A DSH profile keeps one bundle per package name:
-installing a second repository's bundle replaces the first, both being `@contour/push-guard`.
-Nothing is lost — the wired commands name no checkout, so one installation guards every checkout in
-that profile that carries a policy. The bridge pin is exact on purpose: a bridge that
+The bundle lives outside any checkout (under `~/.config/contour/push-guard/`), one per user, so it is
+written once per machine; the `dsh plugin --profile <name> add` command wires it into each profile
+that should run the guard. The wired commands name no checkout, so one installation guards every
+checkout in a profile that carries a policy. The bridge pin is exact on purpose: a bridge that
 does not match the running DSH mounts nothing and says nothing, which is why the pin stays and
-`tools/hook-liveness/` exists for this repository's machine. After a DSH upgrade, reinstall the
-bundle into the profiles you use.
+`tools/hook-liveness/` exists for this repository's machine. Reinstalling this Contour writes the
+same pin, so a newer DSH needs a Contour release carrying a newer pin, or a manual edit of the
+bundle's `package.json` before it is added again.
 
 Every wired command ends in `|| exit 0`: the guard refuses through JSON, never the exit code, so an
 old or missing `contour` blocks nothing. **The guard needs Contour 1.6.0 or later.** Contour 1.5.0
@@ -100,12 +100,11 @@ latest event: 2 second(s) ago
 
 Exit 0 means everything the guard needs is here; 1 names what is missing; 2 means the doctor could
 not run. The last line is the age of the newest event any session's state has recorded for this
-repository: run from inside a session, the doctor's own command has just fired the harness's
-`PreToolUse` hook, so an age of seconds means events arrive. "No hook event has arrived" does not
-by itself prove the wiring is dead: a shell inside a file sandbox can have a different `TMPDIR`
-from the hooks, so it reads a state directory the hooks never write. The report names the
-directory it looked in — when the hooks' directory differs, a bundle that is wired but has not fired shows
-no recent events even when every check passes, and the doctor's own answer is the one to compare.
+repository: a fresh age shows only that some session's hooks stamped it, not that the session the
+doctor runs in is wired. "No hook event has arrived" does not prove a dead mount either: a shell
+inside a file sandbox can have a different `TMPDIR` from the hooks, so it reads a state directory
+the hooks never write. When there is no event, the report names the directory it looked in;
+compare that answer with the hooks' own directory before concluding the wiring is dead.
 
 ## What is refused past the limit
 
@@ -137,18 +136,18 @@ Register it for the three events in your harness's hook config. Claude Code read
 {
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "contour hook push-guard --event prompt || exit 0" }] }
+      { "hooks": [{ "type": "command", "command": "contour hook push-guard --event prompt || exit 0", "timeout": 30 }] }
     ],
     "PreToolUse": [
       {
         "matcher": "bash|Bash",
-        "hooks": [{ "type": "command", "command": "contour hook push-guard --event pre || exit 0" }]
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event pre || exit 0", "timeout": 30 }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "bash|Bash",
-        "hooks": [{ "type": "command", "command": "contour hook push-guard --event post || exit 0" }]
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event post || exit 0", "timeout": 30 }]
       }
     ]
   }

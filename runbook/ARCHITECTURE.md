@@ -303,18 +303,22 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
   out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
   a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
-- **An unusable state is said once.** When the state directory cannot be used — not writable, a
-  symlink, owned by another user — the guard counts nothing and refuses nothing, and says so once
-  per session as `hookSpecificOutput.additionalContext` and never a block, through a prompt or a
-  post event; a pre is silent, because on DSH the bridge drops a PreToolUse context and the warning
-  would be lost while its marker recorded it as seen. The once lives in a marker file named by
-  session hash beside the state, and when even the marker cannot be written, prompt events warn
-  every time and tool events stay silent.
+- **An unusable state is said at most once.** When the state directory cannot be used — not
+  writable, a symlink, owned by another user — the guard counts nothing and refuses nothing, and
+  says so at most once per session while its marker can be written, as
+  `hookSpecificOutput.additionalContext` and never a block, through a prompt or a post event; a pre
+  is silent, because on DSH the bridge drops a PreToolUse context and the warning would be lost
+  while its marker recorded it as seen. The marker is named by session hash and lives inside the
+  `$CONTOUR_PUSH_GUARD_STATE_DIR` directory when set, and in the system temporary area otherwise;
+  when even the marker cannot be written, prompt events warn every time and tool events stay
+  silent.
 - **The doctor asks what the hook asks.** `contour hook doctor` runs from inside a session, checks
   `contour` on PATH, the interpreter, the state directory, `gh`, a policy at the root and the
   remote, and prints the age of the newest event any session's state has stamped for this
-  repository's git common dir — its own `PreToolUse` fires just before the doctor runs, so an age
-  of seconds proves the wiring is live and "no hook event" proves a dead mount.
+  repository's git common dir. A fresh age shows only that some session's hooks stamped this
+  repository, not that the doctor's own session is wired; "no hook event" does not prove a dead
+  mount, because a shell inside a sandbox can use a different `TMPDIR` from the hooks. With no
+  event, the report names the directory it looked in.
 
 `src/contour/push_guard.py` holds the decision. This repository wires it in `tools/gate/`:
 `tools/gate/push_guard.py` bounds the guard to this checkout (same git common dir) as the gate does,
@@ -328,7 +332,7 @@ gate block nor a style block resets the count. A repository wired by another har
 `contour hook push-guard` directly and acts on any checkout that carries a policy. `contour hook
 install --push-guard {dsh,claude-code}` is the product's own installer for that wiring — a
 `.claude/settings.json` merge for Claude Code, a `~/.config/contour/push-guard/` bundle (bridge pinned
-at `0.3.0-rc.1`, its own `.gitignore`, generated patch) plus a printed `dsh plugin … add` command for
+at `0.3.0-rc.1`, generated patch) plus a printed `dsh plugin … add` command for
 DSH, deliberately apart from the skill bundle in `plugin/` so a bridge mismatch cannot take the
 skill down — and every command it writes ends in `|| exit 0`, so an old or missing `contour` blocks
 nothing.

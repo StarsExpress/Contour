@@ -8,11 +8,10 @@ The install pin test reads `README.md` and `docs/*.md` from this checkout, and f
 `__version__` or when it finds no pin at all.
 
 The push guard install tests pin what `contour hook install --push-guard` writes: the DSH bundle
-(`hooks.json`, `package.json` with the bridge pin, generated `cordis.patch.yml`, a `.gitignore` of
-`*`), every wired command ending in `|| exit 0` and naming no path, the `bash|Bash` matcher on the
-two tool rows and none on `UserPromptSubmit`, a second DSH run rewriting the generated patch (a
-moved repository is repaired on reinstall), the
-Claude Code merge keeping every existing key and hook and adding nothing on a second run, an
+(`hooks.json`, `package.json` with the bridge pin, generated `cordis.patch.yml`), every wired
+command ending in `|| exit 0` and naming no path, the `bash|Bash` matcher on the two tool rows and
+none on `UserPromptSubmit`, a second DSH run rewriting the generated patch, the Claude Code merge
+keeping every existing key and hook and adding nothing on a second run, an
 unparsable or non-object settings file refused with nothing written, bare `hook install` untouched,
 an unknown harness refused by the parser, and the install naming a missing policy without writing
 one. The doctor tests pin its exit code without a policy and its report lines.

@@ -11,6 +11,9 @@ node_modules/
 .DS_Store
 .idea/
 
+# Claude Code's per-checkout local settings stay local.
+.claude/settings.local.json
+
 tools/blusher-hooks/hooks.json
 tools/blusher-hooks/cordis.patch.yml
 tools/gate/cordis.patch.yml
