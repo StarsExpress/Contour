@@ -13,7 +13,14 @@ from pathlib import Path
 from . import __version__
 from .archive import status as archive_status
 from .archive import sync as archive_sync
-from .hooks import HookError, install as install_hook
+from .hooks import (
+    DSH_BRIDGE_PIN,
+    HookError,
+    install as install_hook,
+    install_push_guard,
+    policy_missing_hint,
+)
+from .push_guard import doctor_report
 from .checks import (
     check_branch,
     check_commit,
@@ -213,10 +220,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     actions.add_parser("discard", help="delete the workspace; the repository is untouched")
 
-    hook = sub.add_parser("hook", help="install the commit-msg hook")
+    hook = sub.add_parser(
+        "hook", help="install the commit-msg hook, or the review push guard's wiring"
+    )
     hook_actions = hook.add_subparsers(dest="hook_command", required=True)
     hook_install = hook_actions.add_parser("install", help="write the commit-msg hook")
     hook_install.add_argument("--force", action="store_true", help="overwrite an existing hook")
+    hook_install.add_argument(
+        "--push-guard",
+        choices=("dsh", "claude-code"),
+        help=(
+            "install the review push guard's wiring for one harness instead of the "
+            "commit-msg hook: dsh writes a hook bundle under .contour/push-guard/, "
+            "claude-code merges the rows into .claude/settings.json"
+        ),
+    )
 
     hook_guard = hook_actions.add_parser(
         "push-guard",
@@ -231,6 +249,10 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=argparse.SUPPRESS,
         help="the checkout to count for; defaults to the payload's own directory",
+    )
+    hook_actions.add_parser(
+        "doctor",
+        help="say whether the review push guard can work here, and whether events arrive",
     )
 
     archive = sub.add_parser("archive", help="mirror the default branch into a local directory")
@@ -665,11 +687,47 @@ def _revision_findings(
         return [], 2, None
 
 
+def _print_policy_hint(root: Path) -> None:
+    """Say when a checkout carries no policy, since the guard is silent there."""
+    hint = policy_missing_hint(root)
+
+    if hint is not None:
+        print(f"note: {hint}")
+
+
 def cmd_hook(args: argparse.Namespace) -> int:
     root = _root(args)
     if root is None:
         print("contour: not inside a git repository; pass --root", file=sys.stderr)
         return 2
+
+    if args.hook_command == "install" and args.push_guard:
+        try:
+            target = install_push_guard(root, harness=args.push_guard)
+
+        except HookError as error:
+            print(f"contour: {error}", file=sys.stderr)
+            return 2
+
+        if args.push_guard == "dsh":
+            print(f"push guard bundle written: {target}")
+            print(f"next: dsh plugin --profile <name> add {target}")
+            print(
+                "the bundle is local-only: its .gitignore keeps it out of version control, "
+                "so install it in every clone that runs sessions"
+            )
+            print(
+                f"the bridge is pinned at {DSH_BRIDGE_PIN}; after a DSH upgrade, reinstall "
+                "the bundle and check `contour hook doctor` from a session"
+            )
+
+        else:
+            print(f"push guard rows merged into {target}")
+            print("second run adds nothing; remove the `contour hook push-guard` rows to opt out")
+
+        _print_policy_hint(root)
+        print("check it from inside a harness: contour hook doctor (exit 0 ready, 1 not ready)")
+        return 0
 
     if args.hook_command == "install":
         try:
@@ -683,7 +741,45 @@ def cmd_hook(args: argparse.Namespace) -> int:
         print('it runs `contour check --message "$1" --as commit`; remove the file to opt out')
         return 0
 
+    if args.hook_command == "doctor":
+        return _hook_doctor(root)
+
     return 2
+
+
+def _hook_doctor(root: Path) -> int:
+    """Say what the guard needs here, and whether any event has arrived for this repository.
+
+    Run it from inside a harness session, in the checkout it should guard: the call itself
+    fires the harness's `PreToolUse` hook, so its own answer stamps the state, and an age of
+    seconds means events arrive. Exit 0 means everything the guard needs is here; 1 names
+    what is missing; 2 means the doctor could not run.
+    """
+    try:
+        ready, checks, age, looked_in = doctor_report(root)
+
+    except Exception as error:  # noqa: BLE001
+        print(f"contour: the doctor could not run: {error}", file=sys.stderr)
+        return 2
+
+    for ok, finding in checks:
+        print(f"{'ok  ' if ok else 'fail'}  {finding}")
+
+    if age is None:
+        print("no hook event has arrived for this repository's state yet")
+        print(f"      looked in {looked_in}")
+        print(
+            "      a shell inside a sandbox can have a different TMPDIR from the hooks; "
+            "run any command in a session and check again"
+        )
+
+    else:
+        print(f"latest event: {age:.0f} second(s) ago")
+
+    if not ready:
+        return 1
+
+    return 0
 
 
 def _option_value(arguments: list[str], name: str) -> str | None:

@@ -6,11 +6,10 @@ this checkout (the same git common dir), as the gate does; a prompt event is alw
 package, whatever its ``cwd``, because a prompt has no command, and a count built up through
 ``workdir`` must still reset.
 
-Hook commands run inside the session's file sandbox, whose writable roots cover the workspace and
-the temp area but not ``~/.local/state``: with the package's default state directory the wrapper
-would count nothing and refuse nothing in silence. So when ``CONTOUR_PUSH_GUARD_STATE_DIR`` is
-unset or blank, this wrapper points it at ``contour_push_guard`` under the temp area, the way
-``gate.py`` keeps its own state in ``contour_gate`` there.
+The package's state directory defaults to a per-user directory under the temp area, which the
+session's file sandbox can write in every mode, so this wrapper does not point it anywhere: the
+count it keeps is the count ``contour hook install --push-guard dsh`` would keep in the same
+session, and an unusable directory is said by the package itself, once per session.
 
 It exits 0 with no traceback in every case ``contour hook push-guard`` does, and prints the
 package's refusal, when there is one, as the one JSON object on stdout.
@@ -19,14 +18,11 @@ package's refusal, when there is one, as the one JSON object on stdout.
 from __future__ import annotations
 
 import json
-import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FALLBACK_STATE_NAME = "contour_push_guard"
 
 
 def read_event() -> dict:
@@ -66,11 +62,6 @@ def guard(event_name: str, event: dict, checkout: Path) -> dict | None:
     """
     sys.path.insert(0, str(ROOT / "src"))
     from contour import push_guard
-
-    if not os.environ.get(push_guard.STATE_VARIABLE, "").strip():
-        os.environ[push_guard.STATE_VARIABLE] = str(
-            Path(tempfile.gettempdir()) / FALLBACK_STATE_NAME
-        )
 
     deadline = time.monotonic() + push_guard.DEFAULT_BUDGET_SECONDS
 

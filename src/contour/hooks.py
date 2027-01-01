@@ -1,10 +1,20 @@
-"""Install a commit-msg hook that runs the checker before the commit exists."""
+"""Install a commit-msg hook that runs the checker before the commit exists.
+
+The same subcommand installs the review push guard with ``--push-guard {dsh,claude-code}``,
+opt-in the same way and independent of the commit-msg hook: for Claude Code it merges the
+three hook rows into ``.claude/settings.json``, and for DSH it writes a hook bundle of its
+own under ``.contour/push-guard/``. The guard is wired bare, without a checkout path: the
+hook payload's own directory decides where it acts.
+"""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 
 from .checks import git
+from .policy import POLICY_RELATIVE
 
 HOOK = """#!/bin/sh
 # Contour: check this message before the commit exists.
@@ -12,6 +22,30 @@ HOOK = """#!/bin/sh
 command -v contour >/dev/null 2>&1 || exit 0
 exec contour check --message "$1" --as commit
 """
+
+# The events the guard answers, and the matcher that bounds the tool events to the shell.
+# Every command ends in `|| exit 0`: the guard refuses through JSON, never the exit code,
+# so an old or missing `contour`, or a Python it cannot run, blocks nothing.
+GUARD_COMMANDS = {
+    "prompt": "contour hook push-guard --event prompt || exit 0",
+    "pre": "contour hook push-guard --event pre || exit 0",
+    "post": "contour hook push-guard --event post || exit 0",
+}
+GUARD_EVENTS = {
+    "prompt": "UserPromptSubmit",
+    "pre": "PreToolUse",
+    "post": "PostToolUse",
+}
+GUARD_MATCHER = "bash|Bash"
+GUARD_TIMEOUT_SECONDS = 30
+
+CLAUDE_SETTINGS = Path(".claude") / "settings.json"
+
+DSH_BUNDLE = Path(".contour") / "push-guard"
+DSH_BRIDGE = "@deepseek-ai/dsh-hooks-claude-code"
+DSH_PROTOCOL = "@deepseek-ai/dsh-hook-protocol"
+DSH_BRIDGE_PIN = "0.3.0-rc.1"
+DSH_BUNDLE_ID = "contour-push-guard"
 
 
 class HookError(RuntimeError):
@@ -43,3 +77,161 @@ def install(root: Path, *, force: bool = False) -> Path:
     target.chmod(0o755)
 
     return target
+
+
+def guard_rows() -> dict[str, list[dict[str, Any]]]:
+    """The three rows the guard is wired with, shaped as the harness hook configs read."""
+    rows: dict[str, list[dict[str, Any]]] = {}
+
+    for event_flag, event_name in GUARD_EVENTS.items():
+        row: dict[str, Any] = {
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": GUARD_COMMANDS[event_flag],
+                    "timeout": GUARD_TIMEOUT_SECONDS,
+                }
+            ]
+        }
+
+        if event_flag != "prompt":
+            row["matcher"] = GUARD_MATCHER
+
+        rows[event_name] = [row]
+
+    return rows
+
+
+def settings_path(root: Path) -> Path:
+    """The settings file Claude Code reads for this checkout."""
+    return root / CLAUDE_SETTINGS
+
+
+def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
+    """Merge the guard into ``.claude/settings.json``, keeping every key and hook already there.
+
+    A file that cannot be parsed is refused with nothing written, so one broken run never
+    rewrites a whole settings file. A second run adds nothing: a row that is already present
+    is left alone.
+    """
+    target = settings_path(root)
+    settings: dict[str, Any] = {}
+
+    try:
+        if target.exists():
+            loaded = json.loads(target.read_text(encoding="utf-8"))
+
+            if not isinstance(loaded, dict):
+                raise ValueError("the file is not a JSON object")
+
+            settings = loaded
+
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise HookError(f"{target} cannot be parsed; nothing was written: {error}") from error
+
+    hooks_section = settings.get("hooks")
+    if hooks_section is None:
+        hooks_section = {}
+        settings["hooks"] = hooks_section
+
+    if not isinstance(hooks_section, dict):
+        raise HookError(f"{target} has a `hooks` value that is not an object; nothing was written")
+
+    rows = guard_rows()
+
+    for event_name, entries in rows.items():
+        existing = hooks_section.get(event_name)
+        if existing is None:
+            hooks_section[event_name] = []
+            existing = hooks_section[event_name]
+
+        if not isinstance(existing, list):
+            raise HookError(
+                f"{target} has a `hooks.{event_name}` value that is not a list; "
+                "nothing was written"
+            )
+
+        if not any(entry == entries[0] for entry in existing):
+            existing.append(entries[0])
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+    return target, True
+
+
+def dsh_bundle_path(root: Path) -> Path:
+    """The hook bundle's directory, beside the repository's own ``.contour`` folder."""
+    return root / DSH_BUNDLE
+
+
+def write_dsh_bundle(root: Path) -> Path:
+    """Write the DSH hook bundle and return its directory.
+
+    The tracked half is portable: ``hooks.json`` names no path and the bridge resolves
+    ``CLAUDE_PROJECT_DIR`` from the session. The machine-specific half is ``cordis.patch.yml``,
+    generated every run, whose one absolute path is the ``configPath`` the bridge
+    reads. The bundle is deliberately apart from ``plugin/``: the bridge pins one DSH version
+    and a mismatch must not take the skill down.
+    """
+    bundle = dsh_bundle_path(root)
+    bundle.mkdir(parents=True, exist_ok=True)
+
+    hooks_document = {"hooks": guard_rows()}
+    (bundle / "hooks.json").write_text(
+        json.dumps(hooks_document, indent=2) + "\n", encoding="utf-8"
+    )
+
+    manifest = {
+        "name": "@contour/push-guard",
+        "version": "0.1.0",
+        "private": True,
+        "type": "module",
+        "description": (
+            "Contour's review push guard, wired for DeepSeek Harness hook events. "
+            "Install with `dsh plugin --profile <name> add <repository>/.contour/push-guard`."
+        ),
+        "files": ["cordis.patch.yml", "hooks.json", "package.json"],
+        "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
+        "dependencies": {DSH_BRIDGE: DSH_BRIDGE_PIN, DSH_PROTOCOL: DSH_BRIDGE_PIN},
+    }
+    (bundle / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    (bundle / ".gitignore").write_text("*\n", encoding="utf-8")
+
+    patch = bundle / "cordis.patch.yml"
+    config_path = (bundle / "hooks.json").resolve()
+    patch.write_text(
+        "# Generated by `contour hook install --push-guard dsh`; do not edit.\n"
+        "- insert:\n"
+        f"    - id: {DSH_BUNDLE_ID}\n"
+        f"      name: '{DSH_BRIDGE}'\n"
+        "      config:\n"
+        f"        configPath: '{config_path}'\n",
+        encoding="utf-8",
+    )
+
+    return bundle
+
+
+def install_push_guard(root: Path, *, harness: str) -> Path:
+    """Install the guard for one harness and return where its wiring landed."""
+    if harness == "claude-code":
+        target, _updated = install_push_guard_claude(root)
+        return target
+
+    if harness == "dsh":
+        return write_dsh_bundle(root)
+
+    raise HookError(f"unknown harness {harness!r}; expected dsh or claude-code")
+
+
+def policy_missing_hint(root: Path) -> str | None:
+    """What to say when the checkout carries no policy, since the guard stays silent there."""
+    if (root / POLICY_RELATIVE).is_file():
+        return None
+
+    return (
+        f"no {POLICY_RELATIVE} at {root}; the guard counts nothing and refuses nothing "
+        "until one exists — `contour init` writes one"
+    )

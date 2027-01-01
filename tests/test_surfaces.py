@@ -255,5 +255,194 @@ class VersionNoticeTest(unittest.TestCase):
         self.assertEqual(output.getvalue(), "")
 
 
+class PushGuardInstallTest(unittest.TestCase):
+    """`hook install --push-guard` wires the guard for one harness, opt-in and repeatable."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+
+    def test_dsh_writes_a_local_bundle(self) -> None:
+        code = cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+
+        self.assertEqual(code, 0)
+        bundle = self.root / ".contour" / "push-guard"
+
+        for name in ("hooks.json", "package.json", "cordis.patch.yml"):
+            self.assertTrue((bundle / name).is_file(), name)
+
+        self.assertEqual((bundle / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+        manifest = json.loads((bundle / "package.json").read_text(encoding="utf-8"))
+        self.assertIn(
+            "@deepseek-ai/dsh-hooks-claude-code",
+            manifest["dependencies"],
+        )
+
+    def test_the_dsh_wiring_ends_in_exit_zero_and_names_no_path(self) -> None:
+        cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+        hooks_json = json.loads(
+            (self.root / ".contour" / "push-guard" / "hooks.json").read_text(encoding="utf-8")
+        )
+        rows = hooks_json["hooks"]
+
+        self.assertEqual(sorted(rows), ["PostToolUse", "PreToolUse", "UserPromptSubmit"])
+
+        for event, entries in rows.items():
+            command = entries[0]["hooks"][0]["command"]
+
+            self.assertTrue(command.endswith("|| exit 0"), command)
+            self.assertNotIn("${CLAUDE_PROJECT_DIR}", command)
+            self.assertNotIn(str(self.root), command)
+
+        self.assertEqual(rows["PreToolUse"][0]["matcher"], "bash|Bash")
+        self.assertNotIn("matcher", rows["UserPromptSubmit"][0])
+
+    def test_a_second_dsh_run_rewrites_the_patch_for_the_same_place(self) -> None:
+        cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+        first = (self.root / ".contour" / "push-guard" / "cordis.patch.yml").read_text(
+            encoding="utf-8"
+        )
+        cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+        second = (self.root / ".contour" / "push-guard" / "cordis.patch.yml").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertEqual(first, second)
+        self.assertIn("configPath:", second)
+
+    def test_claude_code_merges_into_settings(self) -> None:
+        code = cli.main(
+            ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+        )
+
+        self.assertEqual(code, 0)
+        settings = json.loads(
+            (self.root / ".claude" / "settings.json").read_text(encoding="utf-8")
+        )
+        rows = settings["hooks"]
+
+        self.assertEqual(sorted(rows), ["PostToolUse", "PreToolUse", "UserPromptSubmit"])
+        self.assertTrue(rows["PreToolUse"][0]["hooks"][0]["command"].endswith("|| exit 0"))
+
+    def test_a_second_claude_code_run_adds_nothing(self) -> None:
+        for _ in range(2):
+            cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        settings = json.loads(
+            (self.root / ".claude" / "settings.json").read_text(encoding="utf-8")
+        )
+
+        self.assertEqual(len(settings["hooks"]["PreToolUse"]), 1)
+        self.assertEqual(len(settings["hooks"]["UserPromptSubmit"]), 1)
+        self.assertEqual(len(settings["hooks"]["PostToolUse"]), 1)
+
+    def test_claude_code_keeps_every_existing_key_and_hook(self) -> None:
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            json.dumps(
+                {
+                    "model": "opus",
+                    "hooks": {
+                        "Stop": [{"hooks": [{"type": "command", "command": "echo stop"}]}]
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"])
+        settings = json.loads(target.read_text(encoding="utf-8"))
+
+        self.assertEqual(settings["model"], "opus")
+        self.assertEqual(settings["hooks"]["Stop"][0]["hooks"][0]["command"], "echo stop")
+        self.assertEqual(len(settings["hooks"]["PreToolUse"]), 1)
+
+    def test_an_unparsable_settings_file_is_refused_and_unchanged(self) -> None:
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("{not json", encoding="utf-8")
+
+        code = cli.main(
+            ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(target.read_text(encoding="utf-8"), "{not json")
+
+    def test_a_non_object_settings_file_is_refused(self) -> None:
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("[1, 2]", encoding="utf-8")
+
+        code = cli.main(
+            ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(target.read_text(encoding="utf-8"), "[1, 2]")
+
+    def test_bare_install_still_writes_only_the_commit_message_hook(self) -> None:
+        code = cli.main(["--root", str(self.root), "hook", "install"])
+
+        self.assertEqual(code, 0)
+        self.assertFalse((self.root / ".contour" / "push-guard").exists())
+        self.assertFalse((self.root / ".claude" / "settings.json").exists())
+        self.assertTrue(hooks.hook_path(self.root).is_file())
+
+    def test_an_unknown_harness_is_refused_by_the_parser(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                cli.main(
+                    ["--root", str(self.root), "hook", "install", "--push-guard", "codex"]
+                )
+
+    def test_the_install_says_the_guard_is_silent_without_a_policy(self) -> None:
+        (self.root / ".contour" / "policy.toml").unlink()
+        output, errors = io.StringIO(), io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("no .contour/policy.toml", output.getvalue())
+
+
+class HookDoctorTest(unittest.TestCase):
+    """`hook doctor` reports what the guard needs; 0 is ready and 1 is not."""
+
+    def setUp(self) -> None:
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.root = make_git_repo(Path(holder.name))
+
+    def test_without_a_policy_it_reports_one_and_exits_one(self) -> None:
+        (self.root / ".contour" / "policy.toml").unlink()
+        output, errors = io.StringIO(), io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "hook", "doctor"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("no policy", output.getvalue())
+
+    def test_it_reports_the_contour_on_path_and_the_interpreter(self) -> None:
+        output, errors = io.StringIO(), io.StringIO()
+
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            code = cli.main(["--root", str(self.root), "hook", "doctor"])
+
+        text = output.getvalue()
+
+        self.assertIn("contour on PATH", text)
+        self.assertIn("python 3.11 or later", text)
+        self.assertIn("state directory", text)
+        self.assertIn(code, (0, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

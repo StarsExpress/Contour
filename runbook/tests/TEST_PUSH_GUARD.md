@@ -39,6 +39,23 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   policy in it counts nothing where the same push counts with a policy; the state directory is mode
   0700, an existing one keeps its mode, and a symlink there is refused; `hook` and `push-guard` as
   two option values do not reach the guard, which needs the adjacent pair.
+- **State directory** — the default is a per-user directory under the system temporary area
+  (`contour-push-guard-<uid>` on this platform), the name carries the user id where the platform
+  has one, and a directory the current user does not own is refused with a reason.
+- **Unusable state notice** — an unusable state directory is said once per session as
+  `hookSpecificOutput.additionalContext`, naming the event and never a `permissionDecision`, through
+  a prompt or a post event; a `pre` stays silent and writes no marker, because the DSH bridge drops
+  a PreToolUse context and the warning would be lost; when the marker cannot be written either,
+  prompt events warn every time and tool events stay silent; another session gets its own notice;
+  an unknown event name stays silent.
+- **State check concurrency** — eighty concurrent `state_directory_status` calls all find the
+  directory usable, so no probe name is shared.
+- **Event stamp and doctor** — a prompt and a `pre` stamp the repository's git common dir into the
+  state's `seen` map, the age of a stamped event is small, an unstamped common dir has no age, and
+  a garbled state file has neither age nor crash; `contour hook doctor` exits 0 on a ready
+  repository (with a stubbed `contour` on PATH, since CI installs none), exits 1 without a policy,
+  reports a fresh event's age, reports a `contour` missing from PATH, and names the state directory
+  it looked in beside the TMPDIR caveat when no event is found.
 - **State writes** — a write goes through `os.replace`, and a state file that is a symlink is
   replaced rather than written through.
 - **Deny** — past the limit, through the real CLI: a plain push, `git push --all` with another pull

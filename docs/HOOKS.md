@@ -25,17 +25,83 @@ branch with no open pull request passes only where `gh pr list` can answer: when
 denied past the limit. The agent must not push another way around a refusal: it reports what is
 left and stops, and a new message from the user allows another push.
 
-The state lives outside the repository, one file per session, under
-`~/.local/state/contour/push-guard` (or `$XDG_STATE_HOME`, or `$CONTOUR_PUSH_GUARD_STATE_DIR`).
-A harness that runs hook commands inside a file sandbox may not be able to write there: when the
-state directory is unwritable the guard counts nothing, refuses nothing and says nothing. Set
-`$CONTOUR_PUSH_GUARD_STATE_DIR` to a writable directory in that case — this repository's own
-wiring points it at the temp area, where such sandboxes do allow writes.
+The state lives outside the repository, one file per session, in a per-user directory under the
+system temporary area — `contour-push-guard-<uid>` on macOS and Linux, or `$CONTOUR_PUSH_GUARD_STATE_DIR`
+when that variable is set. The hooks of one session can run under different file-sandbox modes, and
+the temporary area is writable in each of them, so one directory serves them all and one count
+cannot split. On a shared machine the name carries your user id, and a directory there that the
+current user does not own is refused rather than written through. A temporary directory cleared
+during a request resets the count; the guard starts over on the next event.
+
+When the state directory is unusable, the guard counts nothing, refuses nothing, and says so once
+per session — as `hookSpecificOutput.additionalContext`, never as a block — through a prompt or a
+`PostToolUse` event only. A `pre` event says nothing, because the DSH bridge drops a PreToolUse
+context and the warning would be lost. If even that one-time marker cannot be written, prompt
+events warn every time and tool events stay silent. The marker lives beside the state directory
+when `$CONTOUR_PUSH_GUARD_STATE_DIR` is set, and in the system temporary area otherwise. Set
+`$CONTOUR_PUSH_GUARD_STATE_DIR` to a directory this user can write when the
+default does not suit the machine.
 The guard acts only in a checkout that carries `.contour/policy.toml`; a nested repository with no
 policy of its own takes the policy of the checkout around it. It never fails the harness: every
 entry point exits 0 and prints at most one JSON object, so the exit code is never the signal. Past
 the limit a matching command the guard cannot finish judging is denied; under the limit, or with no
 match, it says nothing and the command runs.
+
+## Install it
+
+`contour hook install --push-guard {dsh,claude-code}` wires the three events for one harness. It
+never touches the `commit-msg` hook and never writes a policy: a checkout without
+`.contour/policy.toml` keeps the guard silent, and `contour init` creates a policy.
+
+For Claude Code, the rows are merged into `.claude/settings.json`: every key and hook already there
+is kept, a file that cannot be parsed is refused with nothing written, and a second run adds nothing.
+For DSH, the command writes a hook bundle under `.contour/push-guard/` — `hooks.json`, a `package.json`
+whose bridge dependency is pinned at `0.3.0-rc.1`, and a generated `cordis.patch.yml` — and prints
+the command to run:
+
+```console
+$ contour hook install --push-guard dsh
+push guard bundle written: /repo/.contour/push-guard
+next: dsh plugin --profile <name> add /repo/.contour/push-guard
+```
+
+The bundle is local-only (its own `.gitignore` holds `*`), so install it in every clone that runs
+sessions, under the profile those sessions use. The bridge pin is exact on purpose: a bridge that
+does not match the running DSH mounts nothing and says nothing, which is why the pin stays and
+`tools/hook-liveness/` exists for this repository's machine. After a DSH upgrade, reinstall the
+bundle into the profiles you use.
+
+Every wired command ends in `|| exit 0`: the guard refuses through JSON, never the exit code, so an
+old or missing `contour` blocks nothing. **The guard needs Contour 1.6.0 or later.** Contour 1.5.0
+has neither `hook push-guard` nor the `--push-guard` option: an older CLI wired as a harness hook
+would exit 2 on every prompt and tool call, which a harness reads as a block, so upgrade the CLI
+before wiring.
+
+## Check it
+
+`contour hook doctor` says whether the guard can work where it is run, and it is meant to be run
+from inside a harness session, because the sandbox is what fails:
+
+```console
+$ contour hook doctor
+ok    contour on PATH
+ok    python 3.11 or later
+ok    state directory /tmp/contour-push-guard-501
+ok    gh on PATH
+ok    gh logged in
+ok    policy found at /repo/.contour/policy.toml
+ok    remote reachable
+latest event: 2 second(s) ago
+```
+
+Exit 0 means everything the guard needs is here; 1 names what is missing; 2 means the doctor could
+not run. The last line is the age of the newest event any session's state has recorded for this
+repository: run from inside a session, the doctor's own command has just fired the harness's
+`PreToolUse` hook, so an age of seconds means events arrive. "No hook event has arrived" does not
+by itself prove the wiring is dead: a shell inside a file sandbox can have a different `TMPDIR`
+from the hooks, so it reads a state directory the hooks never write. The report names the
+directory it looked in — when the hooks' directory differs, a bundle that did not mount fails no
+check above, and the doctor's own answer is the one to compare.
 
 ## What is refused past the limit
 
@@ -58,30 +124,34 @@ $ echo '{"session_id":"s","cwd":"/repo","tool_input":{"command":"git push"}}' \
 ```
 
 Register it for the three events in your harness's hook config. Claude Code reads
-`.claude/settings.json`; DSH reads a `hooks.json` through the same bridge, which is how this
-repository wires its own gate in `tools/gate/hooks.json`. The shape:
+`.claude/settings.json`; DSH reads a `hooks.json` through the same bridge. `contour hook install
+--push-guard` writes this shape for either harness, with `|| exit 0` on every command; the shape:
 
 ```json
 {
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "contour hook push-guard --event prompt" }] }
+      { "hooks": [{ "type": "command", "command": "contour hook push-guard --event prompt || exit 0" }] }
     ],
     "PreToolUse": [
       {
         "matcher": "bash|Bash",
-        "hooks": [{ "type": "command", "command": "contour hook push-guard --event pre" }]
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event pre || exit 0" }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "bash|Bash",
-        "hooks": [{ "type": "command", "command": "contour hook push-guard --event post" }]
+        "hooks": [{ "type": "command", "command": "contour hook push-guard --event post || exit 0" }]
       }
     ]
   }
 }
 ```
+
+Wiring the command by hand — into a config no installer touches — is fine, but the guard stays
+silent in every checkout such a config does not reach; `contour hook doctor` is how a session
+tells whether the wiring it runs under is live.
 
 A repository that wires no hook keeps exactly the behavior it had: the limit there stays a skill
 rule the agent follows on its own, and `contour check` never enforced it before and still does not.
@@ -128,6 +198,13 @@ The hook catches forgetting, not an agent that works around it. Accepted limits:
   which gives one more push to the same request.
 - **No lock on the state file.** Two sessions sharing one state file can lose a count; the follow-up
   is recorded in the runbook.
+- **The guarded agent can reset its own count.** The agent's hooks run with its permissions, so it
+  can write the state directory, including deleting a state file or setting
+  `$CONTOUR_PUSH_GUARD_STATE_DIR` to a fresh directory. The guard catches forgetting, not an agent
+  that chooses to defeat it.
+- **A cleared temporary directory resets the count.** The state lives under the system temporary
+  area so every sandbox mode can write it; the accepted cost is that the temporary area being
+  cleared during a request starts the count over.
 
 ## What the guard does not judge
 

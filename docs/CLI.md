@@ -36,6 +36,8 @@ All commands run from the repository root.
 | `contour show` | Effective policy, defaults resolved. |
 | `contour show --json` | The same, machine-readable. |
 | `contour hook install` | Opt in: check the message before a commit exists. |
+| `contour hook install --push-guard {dsh,claude-code}` | Opt in: wire the review push guard's three hook events for one harness. Independent of the commit-msg hook; [Hooks](./hooks) has the details. |
+| `contour hook doctor` | Say whether the push guard can work where it runs, and whether any hook event has arrived for this repository. Run it from inside a harness session. Exit 0 ready, 1 not ready, 2 could not run. |
 
 In CI, fetch the full history (`fetch-depth: 0` in GitHub Actions); with a shallow clone the base is
 missing and the command exits 2.
