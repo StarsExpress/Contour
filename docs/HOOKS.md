@@ -66,7 +66,10 @@ next: dsh plugin --profile <name> add /repo/.contour/push-guard
 ```
 
 The bundle is local-only (its own `.gitignore` holds `*`), so install it in every clone that runs
-sessions, under the profile those sessions use. The bridge pin is exact on purpose: a bridge that
+sessions, under the profile those sessions use. A DSH profile keeps one bundle per package name:
+installing a second repository's bundle replaces the first, both being `@contour/push-guard`.
+Nothing is lost — the wired commands name no checkout, so one installation guards every checkout in
+that profile that carries a policy. The bridge pin is exact on purpose: a bridge that
 does not match the running DSH mounts nothing and says nothing, which is why the pin stays and
 `tools/hook-liveness/` exists for this repository's machine. After a DSH upgrade, reinstall the
 bundle into the profiles you use.
