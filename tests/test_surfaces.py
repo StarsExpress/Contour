@@ -25,8 +25,14 @@ YAML_PACKAGE = (
     "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/yaml"
 )
 
-from contour import __version__, cli, hooks  # noqa: E402
+from contour import __version__, cli, hooks, push_guard  # noqa: E402
 from support import make_git_repo  # noqa: E402
+
+
+def skip_if_root(case: unittest.TestCase) -> None:
+    """A permission-bit test means nothing under root, which writes through the bits."""
+    if os.name == "posix" and os.geteuid() == 0:
+        case.skipTest("root ignores the permission bits this test relies on")
 
 
 def version_notice() -> str:
@@ -273,6 +279,7 @@ class PushGuardInstallTest(unittest.TestCase):
         # instead of the real ~/.config/contour/push-guard/.
         fake_home = Path(holder.name) / "fake_home"
         fake_home.mkdir()
+        self.home = fake_home
         patcher = mock.patch("pathlib.Path.home", return_value=fake_home)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -399,6 +406,285 @@ class PushGuardInstallTest(unittest.TestCase):
 
         self.assertEqual(code, 2)
         self.assertEqual(target.read_text(encoding="utf-8"), "[1, 2]")
+
+    def test_a_symlinked_settings_file_is_refused_before_it_is_read(self) -> None:
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        real = self.root / "real-settings.json"
+        real.write_text('{"env": {"TOKEN": "secret"}}', encoding="utf-8")
+        target.symlink_to(real)
+        errors = io.StringIO()
+
+        with mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("read through the link")
+        ), contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(real.read_text(encoding="utf-8"), '{"env": {"TOKEN": "secret"}}')
+        self.assertIn("contour:", errors.getvalue())
+
+    def test_a_broken_symlink_settings_file_is_refused(self) -> None:
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(self.root / "missing-settings.json")
+
+        with mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("read through the link")
+        ), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertTrue(target.is_symlink())
+
+    def test_a_symlinked_claude_directory_is_refused(self) -> None:
+        real = self.root / "real-claude"
+        real.mkdir()
+        (self.root / ".claude").symlink_to(real)
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertTrue((self.root / ".claude").is_symlink())
+        self.assertFalse((real / "settings.json").exists())
+
+    def test_a_claude_path_that_is_a_file_is_refused(self) -> None:
+        (self.root / ".claude").write_text("not a directory", encoding="utf-8")
+        errors = io.StringIO()
+
+        with mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("read a settings file")
+        ), contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("is not a directory", errors.getvalue())
+        self.assertEqual(
+            (self.root / ".claude").read_text(encoding="utf-8"), "not a directory"
+        )
+
+    def test_a_read_only_settings_file_is_refused_before_it_is_read(self) -> None:
+        skip_if_root(self)
+
+        target = self.root / ".claude" / "settings.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text('{"model": "opus"}', encoding="utf-8")
+        os.chmod(target, 0o444)
+        self.addCleanup(lambda: os.chmod(target, 0o644))
+
+        errors = io.StringIO()
+
+        with mock.patch.object(
+            Path, "read_text", side_effect=AssertionError("read the file")
+        ), contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertIn("not writable", errors.getvalue())
+        self.assertEqual(target.read_text(encoding="utf-8"), '{"model": "opus"}')
+
+    def test_a_claude_directory_with_mode_zero_is_refused(self) -> None:
+        skip_if_root(self)
+        claude = self.root / ".claude"
+        claude.mkdir()
+        os.chmod(claude, 0o000)
+        self.addCleanup(lambda: os.chmod(claude, 0o755))
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertIn("cannot be checked", errors.getvalue())
+
+    def test_a_claude_directory_without_the_search_bit_is_refused(self) -> None:
+        skip_if_root(self)
+        claude = self.root / ".claude"
+        claude.mkdir()
+        os.chmod(claude, 0o600)
+        self.addCleanup(lambda: os.chmod(claude, 0o755))
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertIn("cannot be checked", errors.getvalue())
+
+    def test_an_unwritable_claude_directory_is_refused(self) -> None:
+        skip_if_root(self)
+        claude = self.root / ".claude"
+        claude.mkdir()
+        os.chmod(claude, 0o555)
+        self.addCleanup(lambda: os.chmod(claude, 0o755))
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "claude-code"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertFalse((claude / "settings.json").exists())
+
+    def test_an_unwritable_config_area_is_refused(self) -> None:
+        skip_if_root(self)
+        os.chmod(self.home, 0o555)
+        self.addCleanup(lambda: os.chmod(self.home, 0o755))
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertFalse(hooks.dsh_bundle_path().exists())
+
+    def test_a_symlinked_dsh_bundle_file_is_refused_before_any_write(self) -> None:
+        bundle = hooks.dsh_bundle_path()
+        bundle.mkdir(parents=True)
+        real = self.root / "real-package.json"
+        real.write_text("{}", encoding="utf-8")
+        (bundle / "package.json").symlink_to(real)
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertFalse((bundle / "hooks.json").exists())
+        self.assertFalse((bundle / "cordis.patch.yml").exists())
+        self.assertEqual(real.read_text(encoding="utf-8"), "{}")
+
+    def test_a_read_only_dsh_bundle_file_is_refused_before_any_write(self) -> None:
+        skip_if_root(self)
+
+        bundle = hooks.dsh_bundle_path()
+        bundle.mkdir(parents=True)
+        target = bundle / "hooks.json"
+        target.write_text("{}", encoding="utf-8")
+        os.chmod(target, 0o444)
+        self.addCleanup(lambda: os.chmod(target, 0o644))
+
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertFalse((bundle / "package.json").exists())
+        self.assertFalse((bundle / "cordis.patch.yml").exists())
+        self.assertEqual(target.read_text(encoding="utf-8"), "{}")
+
+    def test_a_dsh_directory_where_package_json_belongs_is_refused(self) -> None:
+        bundle = hooks.dsh_bundle_path()
+        bundle.mkdir(parents=True)
+
+        hooks_file = bundle / "hooks.json"
+        hooks_file.write_text("old hooks", encoding="utf-8")
+        (bundle / "package.json").mkdir()
+        patch = bundle / "cordis.patch.yml"
+        patch.write_text("old patch", encoding="utf-8")
+
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertIn("is not a regular file", errors.getvalue())
+        self.assertEqual(hooks_file.read_text(encoding="utf-8"), "old hooks")
+        self.assertTrue((bundle / "package.json").is_dir())
+        self.assertEqual(patch.read_text(encoding="utf-8"), "old patch")
+
+    def test_a_dsh_directory_where_the_patch_belongs_is_refused(self) -> None:
+        bundle = hooks.dsh_bundle_path()
+        bundle.mkdir(parents=True)
+
+        hooks_file = bundle / "hooks.json"
+        hooks_file.write_text("old hooks", encoding="utf-8")
+        manifest = bundle / "package.json"
+        manifest.write_text("old manifest", encoding="utf-8")
+        (bundle / "cordis.patch.yml").mkdir()
+
+        errors = io.StringIO()
+
+        with contextlib.redirect_stderr(errors):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 2)
+        self.assertIn("contour:", errors.getvalue())
+        self.assertIn("is not a regular file", errors.getvalue())
+        self.assertEqual(hooks_file.read_text(encoding="utf-8"), "old hooks")
+        self.assertEqual(manifest.read_text(encoding="utf-8"), "old manifest")
+        self.assertTrue((bundle / "cordis.patch.yml").is_dir())
+
+    def test_a_symlinked_config_directory_is_still_usable(self) -> None:
+        (self.home / ".config").mkdir()
+        real = self.root / "real-contour"
+        real.mkdir()
+        (self.home / ".config" / "contour").symlink_to(real)
+
+        code = cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+
+        self.assertEqual(code, 0)
+        self.assertTrue((real / "push-guard" / "hooks.json").is_file())
+
+    def test_the_dsh_bundle_files_are_written_atomically(self) -> None:
+        with mock.patch("contour.hooks.os.replace", wraps=os.replace) as replace:
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(replace.call_count, 3)
+
+    def test_the_dsh_install_explains_the_pin_and_the_reinstall(self) -> None:
+        output = io.StringIO()
+
+        with contextlib.redirect_stdout(output):
+            code = cli.main(
+                ["--root", str(self.root), "hook", "install", "--push-guard", "dsh"]
+            )
+
+        self.assertEqual(code, 0)
+        text = output.getvalue()
+        self.assertIn("writes the same pin", text)
+        self.assertIn("Contour release carrying a newer pin", text)
+        self.assertIn("overwrites a hand-edited package.json", text)
 
     def test_bare_install_still_writes_only_the_commit_message_hook(self) -> None:
         code = cli.main(["--root", str(self.root), "hook", "install"])
@@ -532,6 +818,115 @@ class HookDoctorTest(unittest.TestCase):
         self.assertIn("python 3.11 or later", text)
         self.assertIn("state directory", text)
         self.assertIn(code, (0, 1))
+
+    def test_an_old_cli_makes_the_doctor_exit_one(self) -> None:
+        def run(arguments: list[str], timeout: float) -> subprocess.CompletedProcess:
+            if "--version" in arguments:
+                return subprocess.CompletedProcess(arguments, 0, "contour 0.9.9\n", "")
+
+            return subprocess.CompletedProcess(arguments, 0, "", "")
+
+        output = io.StringIO()
+
+        with mock.patch.object(push_guard, "run_cli", side_effect=run), mock.patch.object(
+            push_guard.shutil,
+            "which",
+            side_effect=lambda name: "/bin/contour" if name == "contour" else None,
+        ), contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "hook", "doctor"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("contour --version >= ", output.getvalue())
+
+    def test_an_undecodable_answer_makes_the_doctor_exit_one(self) -> None:
+        def run(arguments: list[str], timeout: float) -> subprocess.CompletedProcess:
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+        output = io.StringIO()
+
+        with mock.patch.object(push_guard, "run_cli", side_effect=run), mock.patch.object(
+            push_guard.shutil,
+            "which",
+            side_effect=lambda name: "/bin/contour" if name == "contour" else None,
+        ), contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["--root", str(self.root), "hook", "doctor"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("contour --version >= ", output.getvalue())
+
+
+class DoctorCliCheckTest(unittest.TestCase):
+    """The doctor runs the PATH contour; these cases mock both probes, so none is installed."""
+
+    def checks(
+        self,
+        *,
+        help_exit: int = 0,
+        version: str | None = None,
+        error: Exception | None = None,
+    ) -> list[tuple[bool, str]]:
+        def run(arguments: list[str], timeout: float) -> subprocess.CompletedProcess:
+            if error is not None:
+                raise error
+
+            if "hook" in arguments:
+                return subprocess.CompletedProcess(arguments, help_exit, "", "")
+
+            if version is None:
+                return subprocess.CompletedProcess(arguments, 1, "", "")
+
+            return subprocess.CompletedProcess(arguments, 0, version, "")
+
+        with mock.patch.object(push_guard, "run_cli", side_effect=run):
+            return push_guard.contour_cli_checks("/bin/contour")
+
+    def test_a_matching_version_and_the_guard_subcommand_are_ready(self) -> None:
+        checks = self.checks(version=f"contour {__version__}\n")
+
+        self.assertTrue(all(ok for ok, _ in checks))
+        self.assertIn(
+            f"contour {__version__} or later on PATH",
+            [finding for _, finding in checks],
+        )
+
+    def test_a_newer_version_is_ready(self) -> None:
+        checks = self.checks(version="contour 9.9.9\n")
+
+        self.assertTrue(all(ok for ok, _ in checks))
+
+    def test_an_older_version_is_not_ready(self) -> None:
+        checks = self.checks(version="contour 0.9.9\n")
+
+        self.assertFalse(all(ok for ok, _ in checks))
+        self.assertTrue(any("found 0.9.9" in finding for _, finding in checks))
+
+    def test_an_unparsable_version_is_not_ready(self) -> None:
+        checks = self.checks(version="contour dev\n")
+
+        self.assertFalse(all(ok for ok, _ in checks))
+        self.assertTrue(any("cannot be read" in finding for _, finding in checks))
+
+    def test_a_failed_guard_subcommand_is_not_ready(self) -> None:
+        checks = self.checks(help_exit=1, version=f"contour {__version__}\n")
+
+        self.assertFalse(all(ok for ok, _ in checks))
+        self.assertTrue(
+            any(
+                finding.startswith("contour hook push-guard --help runs (exit 1)")
+                for _, finding in checks
+            )
+        )
+
+    def test_a_timed_out_probe_is_not_ready(self) -> None:
+        checks = self.checks(error=subprocess.TimeoutExpired(["contour"], 10))
+
+        self.assertFalse(all(ok for ok, _ in checks))
+
+    def test_a_decode_error_is_a_failed_check(self) -> None:
+        error = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        checks = self.checks(error=error)
+
+        self.assertFalse(all(ok for ok, _ in checks))
 
 
 if __name__ == "__main__":

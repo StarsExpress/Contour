@@ -110,6 +110,52 @@ def settings_path(root: Path) -> Path:
     return root / CLAUDE_SETTINGS
 
 
+def _stat(path: Path, *, follow: bool = True) -> os.stat_result | None:
+    """The path's stat, or None when it does not exist; any other OSError is a HookError."""
+    try:
+        return os.stat(path) if follow else os.lstat(path)
+
+    except FileNotFoundError:
+        return None
+
+    except OSError as error:
+        raise HookError(f"{path} cannot be checked: {error}") from error
+
+
+def _writable(path: Path) -> bool:
+    """Whether the current user may write *path*; an OSError is a HookError."""
+    try:
+        return os.access(path, os.W_OK)
+
+    except OSError as error:
+        raise HookError(f"{path} cannot be checked: {error}") from error
+
+
+def _refuse_symlink(path: Path) -> None:
+    """Refuse *path* when it is a symlink, a broken link included, before it is read or written."""
+    status = _stat(path, follow=False)
+
+    if status is not None and stat.S_ISLNK(status.st_mode):
+        raise HookError(f"{path} is a symlink; the guard refuses to write through it")
+
+
+def _refuse_bundle_file(target: Path) -> None:
+    """Refuse a bundle file that is a symlink, not a regular file, or not writable."""
+    status = _stat(target, follow=False)
+
+    if status is None:
+        return
+
+    if stat.S_ISLNK(status.st_mode):
+        raise HookError(f"{target} is a symlink; the guard refuses to write through it")
+
+    if not stat.S_ISREG(status.st_mode):
+        raise HookError(f"{target} is not a regular file; nothing was written")
+
+    if not _writable(target):
+        raise HookError(f"{target} is not writable; nothing was written")
+
+
 def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
     """Merge the guard into ``.claude/settings.json``, keeping every key and hook already there.
 
@@ -120,8 +166,22 @@ def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
     target = settings_path(root)
     settings: dict[str, Any] = {}
 
+    _refuse_symlink(target.parent)
+
+    parent_stat = _stat(target.parent)
+
+    if parent_stat is not None and not stat.S_ISDIR(parent_stat.st_mode):
+        raise HookError(f"{target.parent} is not a directory; nothing was written")
+
+    _refuse_symlink(target)
+
+    target_stat = _stat(target)
+
+    if target_stat is not None and not _writable(target):
+        raise HookError(f"{target} is not writable; nothing was written")
+
     try:
-        if target.exists():
+        if target_stat is not None:
             loaded = json.loads(target.read_text(encoding="utf-8"))
 
             if not isinstance(loaded, dict):
@@ -157,12 +217,23 @@ def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
         if not any(entry == entries[0] for entry in existing):
             existing.append(entries[0])
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(settings, indent=2) + "\n"
-    mode = _file_mode(target)
-    descriptor, temporary = tempfile.mkstemp(
-        dir=target.parent, prefix=".settings-", suffix=".tmp",
-    )
+    _atomic_write(target, json.dumps(settings, indent=2) + "\n")
+
+    return target, True
+
+
+def _atomic_write(target: Path, payload: str) -> None:
+    """Write *payload* atomically, keeping *target*'s mode; any write error is a HookError."""
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        mode = _file_mode(target)
+        descriptor, temporary = tempfile.mkstemp(
+            dir=target.parent, prefix=f".{target.name}-", suffix=".tmp",
+        )
+
+    except OSError as error:
+        raise HookError(f"{target} cannot be written: {error}") from error
+
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(payload)
@@ -170,16 +241,22 @@ def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
         os.chmod(temporary, mode)
         os.replace(temporary, target)
 
+    except OSError as error:
+        _remove(temporary)
+        raise HookError(f"{target} cannot be written: {error}") from error
+
     except BaseException:
-        try:
-            os.unlink(temporary)
-
-        except OSError:
-            pass
-
+        _remove(temporary)
         raise
 
-    return target, True
+
+def _remove(path: Path) -> None:
+    """Remove a temporary file; a missing file is fine."""
+    try:
+        os.unlink(path)
+
+    except OSError:
+        pass
 
 
 def _file_mode(target: Path) -> int:
@@ -212,12 +289,21 @@ def write_dsh_bundle() -> Path:
     and a mismatch must not take the skill down.
     """
     bundle = dsh_bundle_path()
-    bundle.mkdir(parents=True, exist_ok=True)
+    hooks_file = bundle / "hooks.json"
+    manifest_file = bundle / "package.json"
+    patch = bundle / "cordis.patch.yml"
+
+    for target in (hooks_file, manifest_file, patch):
+        _refuse_bundle_file(target)
+
+    try:
+        bundle.mkdir(parents=True, exist_ok=True)
+
+    except OSError as error:
+        raise HookError(f"{bundle} cannot be written: {error}") from error
 
     hooks_document = {"hooks": guard_rows()}
-    (bundle / "hooks.json").write_text(
-        json.dumps(hooks_document, indent=2) + "\n", encoding="utf-8"
-    )
+    _atomic_write(hooks_file, json.dumps(hooks_document, indent=2) + "\n")
 
     manifest = {
         "name": "@contour/push-guard",
@@ -232,18 +318,17 @@ def write_dsh_bundle() -> Path:
         "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
         "dependencies": {DSH_BRIDGE: DSH_BRIDGE_PIN, DSH_PROTOCOL: DSH_BRIDGE_PIN},
     }
-    (bundle / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    _atomic_write(manifest_file, json.dumps(manifest, indent=2) + "\n")
 
-    patch = bundle / "cordis.patch.yml"
-    config_path = (bundle / "hooks.json").resolve()
-    patch.write_text(
+    config_path = hooks_file.resolve()
+    _atomic_write(
+        patch,
         "# Generated by `contour hook install --push-guard dsh`; do not edit.\n"
         "- insert:\n"
         f"    - id: {DSH_BUNDLE_ID}\n"
         f"      name: '{DSH_BRIDGE}'\n"
         "      config:\n"
         f"        configPath: '{str(config_path).replace(chr(39), chr(39)*2)}'\n",
-        encoding="utf-8",
     )
 
     return bundle

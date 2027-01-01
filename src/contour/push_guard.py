@@ -49,6 +49,7 @@ DEFAULT_BUDGET_SECONDS = 20.0
 REFLOG_LIMIT = 200
 PAIR_LIMIT = 50
 GH_TIMEOUT_SECONDS = 8.0
+CLI_CHECK_SECONDS = 10.0
 NOTICE_EVENT_NAMES = {"prompt": "UserPromptSubmit", "pre": "PreToolUse", "post": "PostToolUse"}
 ALLOWED_PUSH_OPTIONS = frozenset(
     {
@@ -1300,6 +1301,72 @@ def executable_on_path(name: str) -> bool:
     return shutil.which(name) is not None
 
 
+def parse_version(text: str) -> tuple[int, int, int] | None:
+    """The first three-part version in *text*, or None when there is none."""
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", text)
+
+    if match is None:
+        return None
+
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+
+def run_cli(arguments: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run one ``contour`` on PATH for the doctor; a failure is the caller's finding."""
+    return subprocess.run(
+        arguments, capture_output=True, text=True, timeout=timeout, check=False
+    )
+
+
+def contour_cli_checks(executable: str) -> list[tuple[bool, str]]:
+    """The PATH contour must run the guard subcommand and be at least this version.
+
+    A wired command ends in ``|| exit 0``, so an older CLI turns the guard off in silence.
+    A run that fails or times out, and a version that cannot be read, are failures: the
+    doctor cannot promise the guard works.
+    """
+    checks: list[tuple[bool, str]] = []
+
+    try:
+        completed = run_cli([executable, "hook", "push-guard", "--help"], CLI_CHECK_SECONDS)
+        help_ok = completed.returncode == 0
+        detail = "" if help_ok else f" (exit {completed.returncode})"
+
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError) as error:
+        help_ok = False
+        detail = f" ({error})"
+
+    checks.append((help_ok, f"contour hook push-guard --help runs{detail}"))
+
+    expected = parse_version(__version__)
+
+    try:
+        completed = run_cli([executable, "--version"], CLI_CHECK_SECONDS)
+
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError) as error:
+        checks.append(
+            (False, f"contour --version >= {__version__} (could not run: {error})")
+        )
+
+        return checks
+
+    found = parse_version(completed.stdout) if completed.returncode == 0 else None
+
+    if found is None:
+        checks.append((False, f"contour --version >= {__version__} (cannot be read)"))
+
+    elif expected is not None and found < expected:
+        found_text = ".".join(map(str, found))
+        checks.append(
+            (False, f"contour --version >= {__version__} (found {found_text})")
+        )
+
+    else:
+        checks.append((True, f"contour {__version__} or later on PATH"))
+
+    return checks
+
+
 def python_ok() -> bool:
     """Whether the hook interpreter would run: this CLI's Python is 3.11 or later."""
     return sys.version_info >= MINIMUM_PYTHON
@@ -1337,7 +1404,12 @@ def doctor_checks(root: Path) -> list[tuple[bool, str]]:
     would run in, so a doctor call fired by a harness hook answers for the harness.
     """
     checks: list[tuple[bool, str]] = []
-    checks.append((executable_on_path("contour"), "contour on PATH"))
+    contour = shutil.which("contour")
+    checks.append((contour is not None, "contour on PATH"))
+
+    if contour is not None:
+        checks.extend(contour_cli_checks(contour))
+
     checks.append((python_ok(), f"python {'.'.join(map(str, MINIMUM_PYTHON))} or later"))
 
     directory, reason = state_directory_status()

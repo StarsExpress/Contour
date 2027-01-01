@@ -718,9 +718,11 @@ def cmd_hook(args: argparse.Namespace) -> int:
                 "install it on every machine that runs sessions"
             )
             print(
-                f"the bridge is pinned at {DSH_BRIDGE_PIN}; after a DSH upgrade, reinstall "
-                "the bundle and check `contour hook doctor` from a session"
+                f"the bridge is pinned at {DSH_BRIDGE_PIN}; a reinstall writes the same pin, "
+                "so a newer DSH needs a Contour release carrying a newer pin, or a manual "
+                f"edit of {target / 'package.json'}"
             )
+            print("a reinstall overwrites a hand-edited package.json")
 
         else:
             print(f"push guard rows merged into {target}")

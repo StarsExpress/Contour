@@ -14,4 +14,14 @@ none on `UserPromptSubmit`, a second DSH run rewriting the generated patch, the 
 keeping every existing key and hook and adding nothing on a second run, an
 unparsable or non-object settings file refused with nothing written, bare `hook install` untouched,
 an unknown harness refused by the parser, and the install naming a missing policy without writing
-one. The doctor tests pin its exit code without a policy and its report lines.
+one. They also pin a symlinked `.claude/` directory or settings file, a broken link included,
+refused before the target is read; a read-only settings file refused before it is parsed; a
+`.claude/` directory at mode 000 or 0600 refused as uncheckable; an unwritable `.claude/` or
+`~/.config` exiting 2 with a `contour:` message and nothing written; a symlinked, read-only, or
+directory-instead-of-file DSH bundle file refused before any of the three is written, while a
+symlinked `~/.config/contour` stays usable; the DSH files written through `os.replace`; and the
+install message naming the pin and the overwritten `package.json`. The doctor tests pin its exit
+code without a policy, its report lines,
+the mocked CLI probes (`hook push-guard --help` and `--version` against `__version__`, so no local
+`contour` is needed), an old CLI exiting 1, and an undecodable answer exiting 1. Permission-bit
+cases skip under euid 0, which writes through the bits.
