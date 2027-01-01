@@ -41,7 +41,9 @@ on `PATH` that prints the open pull requests the test wrote, so an open pull req
   two option values do not reach the guard, which needs the adjacent pair.
 - **State directory** — the default is a per-user directory under the system temporary area
   (`contour-push-guard-<uid>` on this platform), the name carries the user id where the platform
-  has one, and a directory the current user does not own is refused with a reason.
+  has one, and a directory the current user does not own is refused with a reason. A readable
+  directory that refuses writes still refuses a push from the stored count at the limit and allows
+  one under it; a symlink or another user's directory is never read.
 - **Unusable state notice** — an unusable state directory is said once per session as
   `hookSpecificOutput.additionalContext`, naming the event and never a `permissionDecision`, through
   a prompt or a post event; a `pre` stays silent and writes no marker, because the DSH bridge drops

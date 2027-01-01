@@ -33,14 +33,16 @@ cannot split. On a shared machine the name carries your user id, and a directory
 current user does not own is refused rather than written through. A temporary directory cleared
 during a request resets the count; the guard starts over on the next event.
 
-When the state directory is unusable, the guard counts nothing, refuses nothing, and says so at
+When the state directory cannot be used, the guard cannot save the session's count and says so at
 most once per session while its marker can be written — as `hookSpecificOutput.additionalContext`,
 never as a block — through a prompt or a `PostToolUse` event only. A `pre` event says nothing,
-because the DSH bridge drops a PreToolUse context and the warning would be lost. When even the
-marker cannot be written, prompt events warn every time and tool events stay silent. The marker
-lives inside the directory named by `$CONTOUR_PUSH_GUARD_STATE_DIR` when that variable is set, and
-in the system temporary area otherwise. Set `$CONTOUR_PUSH_GUARD_STATE_DIR` to a directory this
-user can write when the default does not suit the machine.
+because the DSH bridge drops a PreToolUse context and the warning would be lost. A count the
+directory still lets the guard read refuses a push past the limit; a directory it cannot read — a
+symlink or another user's — is never read. When even the marker cannot be written, prompt events
+warn every time and tool events stay silent. The marker lives inside the directory named by
+`$CONTOUR_PUSH_GUARD_STATE_DIR` when that variable is set, and in the system temporary area
+otherwise. Set `$CONTOUR_PUSH_GUARD_STATE_DIR` to a directory this user can write when the default
+does not suit the machine.
 The guard acts only in a checkout that carries `.contour/policy.toml`; a nested repository with no
 policy of its own takes the policy of the checkout around it. It never fails the harness: every
 entry point exits 0 and prints at most one JSON object, so the exit code is never the signal. Past

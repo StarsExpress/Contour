@@ -888,6 +888,44 @@ class DenyTest(GuardCase):
         self.post()
         self.assertEqual(self.count(), 1)
 
+    def test_a_read_only_state_directory_still_denies_past_the_limit(self) -> None:
+        """A readable directory that refuses writes still refuses the push it stored."""
+        self.spent_the_limit()
+        os.chmod(self.state, 0o555)
+        self.addCleanup(lambda: os.chmod(self.state, 0o755))
+        self.commit("c2.txt", "second")
+
+        self.denied("git push")
+
+    def test_a_read_only_state_directory_passes_under_the_limit(self) -> None:
+        self.prompt()
+        os.chmod(self.state, 0o555)
+        self.addCleanup(lambda: os.chmod(self.state, 0o755))
+
+        self.passed("git push")
+
+    def test_a_symlinked_state_directory_is_not_read(self) -> None:
+        """A refused directory is never read, even when it holds a count at the limit."""
+        self.state.mkdir()
+        push_guard.state_path(self.state, "s1").write_text(
+            json.dumps({"count": 1, "cursors": {}, "seen": {}}), encoding="utf-8"
+        )
+        link = self.root / "linked-state"
+        link.symlink_to(self.state)
+
+        with mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(link)}):
+            self.assertIsNone(push_guard.run("pre", self.payload("git push")))
+
+    def test_another_users_state_directory_is_not_read(self) -> None:
+        """The same refusal for a directory the current user does not own."""
+        self.state.mkdir()
+        push_guard.state_path(self.state, "s1").write_text(
+            json.dumps({"count": 1, "cursors": {}, "seen": {}}), encoding="utf-8"
+        )
+
+        with mock.patch.object(push_guard, "user_id", return_value=-1):
+            self.assertIsNone(push_guard.run("pre", self.payload("git push")))
+
 
 class CursorTest(GuardCase):
     """The state keeps a cursor, not a memory of every push."""
@@ -1366,7 +1404,10 @@ class UnusableNoticeTest(GuardCase):
 
         self.assertEqual(notice["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
         self.assertNotIn("permissionDecision", notice["hookSpecificOutput"])
-        self.assertIn("counts nothing", notice["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(
+            "cannot save this session's count",
+            notice["hookSpecificOutput"]["additionalContext"],
+        )
 
     def test_a_tool_event_is_silent_when_the_marker_cannot_be_written(self) -> None:
         target = self.arm_unusable()

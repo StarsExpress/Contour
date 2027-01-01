@@ -198,6 +198,38 @@ def state_directory() -> Path | None:
     return directory
 
 
+def readable_state_directory() -> Path | None:
+    """The state directory when it is safe to read, even if it cannot be written.
+
+    A read-only directory still holds the count, and the refusal must not depend on being able
+    to write it. A symlink, a path that is not a directory, or another user's directory is
+    refused exactly as ``state_directory_status`` refuses it, so the guard never reads what it
+    would not write.
+    """
+    override = os.environ.get(STATE_VARIABLE, "").strip()
+
+    if override:
+        base = Path(override).expanduser()
+
+    else:
+        base = default_state_base()
+
+    try:
+        if base.is_symlink():
+            return None
+
+        if base.exists():
+            status = base.stat()
+
+            if not stat.S_ISDIR(status.st_mode) or not owned_by_current_user(status):
+                return None
+
+    except OSError:
+        return None
+
+    return base
+
+
 def warning_marker(session: str) -> Path:
     """The once-per-session marker of an unusable state directory, named by the session's hash.
 
@@ -228,10 +260,11 @@ def notice_object(event_name: str, reason: str | None) -> dict[str, Any] | None:
         "hookSpecificOutput": {
             "hookEventName": event,
             "additionalContext": (
-                "[contour push-guard] The push guard's state directory is unusable, so it "
-                "counts nothing and refuses nothing in this session: "
-                f"{detail}. Set {STATE_VARIABLE} to a directory this user can write, and "
-                "start a new request to arm it again."
+                "[contour push-guard] The push guard's state directory cannot be used, so "
+                "it cannot save this session's count: "
+                f"{detail}. It still refuses a push past a count it can read. "
+                f"Set {STATE_VARIABLE} to a directory this user can write, and start a new "
+                "request to arm it again."
             ),
         }
     }
@@ -1163,13 +1196,14 @@ def handle_pre(
             return None
 
         state_home, _state_reason = state_directory_status()
+        read_home = state_home or readable_state_directory()
 
-        if state_home is None:
+        if read_home is None:
             # No notice on pre and no marker written: on DSH the bridge drops a PreToolUse
             # context, so a warning here would be lost while the marker recorded it as seen.
             return None
 
-        state = load_state(state_home, session)
+        state = load_state(read_home, session)
         policy, raw = policy_and_raw(policy_owner)
         limit = push_limit(policy, raw)
 
@@ -1178,7 +1212,9 @@ def handle_pre(
             pull_requests = OpenPullRequests(directory, deadline)
             settle(state, common, directory, policy, pull_requests, deadline)
             state["seen"][common] = time.time()
-            store_state(state_home, session, state)
+
+            if state_home is not None:
+                store_state(state_home, session, state)
 
         if not matched or state["count"] < limit:
             return None

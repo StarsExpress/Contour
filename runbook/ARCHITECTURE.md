@@ -303,15 +303,16 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
   out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
   a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
-- **An unusable state is said at most once.** When the state directory cannot be used — not
-  writable, a symlink, owned by another user — the guard counts nothing and refuses nothing, and
-  says so at most once per session while its marker can be written, as
+- **An unusable state cannot save a count.** When the state directory cannot be used — not
+  writable, a symlink, owned by another user — the guard cannot save the session's count, and says
+  so at most once per session while its marker can be written, as
   `hookSpecificOutput.additionalContext` and never a block, through a prompt or a post event; a pre
   is silent, because on DSH the bridge drops a PreToolUse context and the warning would be lost
-  while its marker recorded it as seen. The marker is named by session hash and lives inside the
-  `$CONTOUR_PUSH_GUARD_STATE_DIR` directory when set, and in the system temporary area otherwise;
-  when even the marker cannot be written, prompt events warn every time and tool events stay
-  silent.
+  while its marker recorded it as seen. A count the directory still lets the guard read refuses a
+  push past the limit; a symlink or another user's directory is never read. The marker is named by
+  session hash and lives inside the `$CONTOUR_PUSH_GUARD_STATE_DIR` directory when set, and in the
+  system temporary area otherwise; when even the marker cannot be written, prompt events warn every
+  time and tool events stay silent.
 - **The doctor asks what the hook asks.** `contour hook doctor` runs from inside a session, checks
   `contour` on PATH, the interpreter, the state directory, `gh`, a policy at the root and the
   remote, and prints the age of the newest event any session's state has stamped for this
