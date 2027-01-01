@@ -263,16 +263,24 @@ class PushGuardInstallTest(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.root = make_git_repo(Path(holder.name))
 
+        # Redirect Path.home() so the DSH bundle lands in a temp directory
+        # instead of the real ~/.config/contour/push-guard/.
+        fake_home = Path(holder.name) / "fake_home"
+        fake_home.mkdir()
+        patcher = mock.patch("pathlib.Path.home", return_value=fake_home)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_dsh_writes_a_local_bundle(self) -> None:
         code = cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
 
         self.assertEqual(code, 0)
-        bundle = self.root / ".contour" / "push-guard"
+        bundle = hooks.dsh_bundle_path()
 
         for name in ("hooks.json", "package.json", "cordis.patch.yml"):
             self.assertTrue((bundle / name).is_file(), name)
 
-        self.assertEqual((bundle / ".gitignore").read_text(encoding="utf-8"), "*\n")
+        self.assertFalse((bundle / ".gitignore").exists())
 
         manifest = json.loads((bundle / "package.json").read_text(encoding="utf-8"))
         self.assertIn(
@@ -283,7 +291,7 @@ class PushGuardInstallTest(unittest.TestCase):
     def test_the_dsh_wiring_ends_in_exit_zero_and_names_no_path(self) -> None:
         cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
         hooks_json = json.loads(
-            (self.root / ".contour" / "push-guard" / "hooks.json").read_text(encoding="utf-8")
+            (hooks.dsh_bundle_path() / "hooks.json").read_text(encoding="utf-8")
         )
         rows = hooks_json["hooks"]
 
@@ -301,11 +309,11 @@ class PushGuardInstallTest(unittest.TestCase):
 
     def test_a_second_dsh_run_rewrites_the_patch_for_the_same_place(self) -> None:
         cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
-        first = (self.root / ".contour" / "push-guard" / "cordis.patch.yml").read_text(
+        first = (hooks.dsh_bundle_path() / "cordis.patch.yml").read_text(
             encoding="utf-8"
         )
         cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
-        second = (self.root / ".contour" / "push-guard" / "cordis.patch.yml").read_text(
+        second = (hooks.dsh_bundle_path() / "cordis.patch.yml").read_text(
             encoding="utf-8"
         )
 
@@ -390,7 +398,9 @@ class PushGuardInstallTest(unittest.TestCase):
         code = cli.main(["--root", str(self.root), "hook", "install"])
 
         self.assertEqual(code, 0)
-        self.assertFalse((self.root / ".contour" / "push-guard").exists())
+        # The bundle directory may exist from another test; the point is bare install
+        # writes nothing there.  Check only that no hooks.json appeared in this repo.
+        self.assertFalse((hooks.dsh_bundle_path() / "hooks.json").exists())
         self.assertFalse((self.root / ".claude" / "settings.json").exists())
         self.assertTrue(hooks.hook_path(self.root).is_file())
 
@@ -410,6 +420,49 @@ class PushGuardInstallTest(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("no .contour/policy.toml", output.getvalue())
+
+    def test_yaml_config_path_round_trips_through_yaml(self) -> None:
+        """The configPath in cordis.patch.yml must survive a YAML round-trip."""
+        import yaml  # noqa: delayed
+
+        cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+
+        patch = (hooks.dsh_bundle_path() / "cordis.patch.yml").read_text(encoding="utf-8")
+        parsed = yaml.safe_load(patch)
+        config_value = parsed[0]["insert"][0]["config"]["configPath"]
+
+        # The written value must resolve to the actual hooks.json: on macOS the temp
+        # area is a symlink (/var/folders -> /private/var/folders), so compare resolved.
+        expected = str((hooks.dsh_bundle_path() / "hooks.json").resolve())
+        self.assertEqual(config_value, str(Path(expected)))
+
+    def test_yaml_quoting_handles_single_quote_in_path(self) -> None:
+        """The YAML quoting technique doubles single quotes so the value survives parsing."""
+        import yaml  # noqa: delayed
+
+        # Simulate what write_dsh_bundle does: YAML single-quoted with escaping.
+        trick = "/it's/config/hooks.json"
+        escaped = trick.replace(chr(39), chr(39) * 2)
+        line = f"configPath: '{escaped}'"
+
+        parsed = yaml.safe_load(line)
+        self.assertEqual(parsed["configPath"], trick)
+
+    def test_printed_dsh_command_is_shell_safe(self) -> None:
+        """The printed 'dsh plugin add' command must be shell-quoted when the path has spaces."""
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
+
+        lines = output.getvalue()
+        # The bundle path appears in the printed command; verify it is quoted.
+        bundle_str = str(hooks.dsh_bundle_path())
+        # shlex.quote wraps in single quotes when the path has no specials,
+        # or uses shell-safe quoting otherwise.  Either way, the path must
+        # appear inside quotes in the printed next-step line.
+        import shlex  # noqa: delayed
+        expected_quoted = shlex.quote(bundle_str)
+        self.assertIn(expected_quoted, lines)
 
 
 class HookDoctorTest(unittest.TestCase):

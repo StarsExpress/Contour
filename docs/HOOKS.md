@@ -55,18 +55,18 @@ never touches the `commit-msg` hook and never writes a policy: a checkout withou
 
 For Claude Code, the rows are merged into `.claude/settings.json`: every key and hook already there
 is kept, a file that cannot be parsed is refused with nothing written, and a second run adds nothing.
-For DSH, the command writes a hook bundle under `.contour/push-guard/` — `hooks.json`, a `package.json`
+For DSH, the command writes a hook bundle under `~/.config/contour/push-guard/` — `hooks.json`, a `package.json`
 whose bridge dependency is pinned at `0.3.0-rc.1`, and a generated `cordis.patch.yml` — and prints
 the command to run:
 
 ```console
 $ contour hook install --push-guard dsh
-push guard bundle written: /repo/.contour/push-guard
-next: dsh plugin --profile <name> add /repo/.contour/push-guard
+push guard bundle written: /home/user/.config/contour/push-guard
+next: dsh plugin --profile <name> add ~/.config/contour/push-guard
 ```
 
-The bundle is local-only (its own `.gitignore` holds `*`), so install it in every clone that runs
-sessions, under the profile those sessions use. A DSH profile keeps one bundle per package name:
+The bundle lives outside any checkout (under `~/.config/contour/push-guard/`), so install it on
+every machine that runs sessions, under the profile those sessions use. A DSH profile keeps one bundle per package name:
 installing a second repository's bundle replaces the first, both being `@contour/push-guard`.
 Nothing is lost — the wired commands name no checkout, so one installation guards every checkout in
 that profile that carries a policy. The bridge pin is exact on purpose: a bridge that
@@ -76,8 +76,9 @@ bundle into the profiles you use.
 
 Every wired command ends in `|| exit 0`: the guard refuses through JSON, never the exit code, so an
 old or missing `contour` blocks nothing. **The guard needs Contour 1.6.0 or later.** Contour 1.5.0
-has neither `hook push-guard` nor the `--push-guard` option: an older CLI wired as a harness hook
-would exit 2 on every prompt and tool call, which a harness reads as a block, so upgrade the CLI
+has neither `hook push-guard` nor the `--push-guard` option: the installer's commands
+include `|| exit 0`, so an older CLI exits 0 harmlessly, but hand-wiring without the
+fallback would turn exit 2 into a block on every prompt and tool call.  Upgrade the CLI
 before wiring.
 
 ## Check it
@@ -103,8 +104,8 @@ repository: run from inside a session, the doctor's own command has just fired t
 `PreToolUse` hook, so an age of seconds means events arrive. "No hook event has arrived" does not
 by itself prove the wiring is dead: a shell inside a file sandbox can have a different `TMPDIR`
 from the hooks, so it reads a state directory the hooks never write. The report names the
-directory it looked in — when the hooks' directory differs, a bundle that did not mount fails no
-check above, and the doctor's own answer is the one to compare.
+directory it looked in — when the hooks' directory differs, a bundle that is wired but has not fired shows
+no recent events even when every check passes, and the doctor's own answer is the one to compare.
 
 ## What is refused past the limit
 

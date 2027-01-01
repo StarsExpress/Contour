@@ -134,8 +134,8 @@ def default_state_base() -> Path:
 
     The hooks of one session can run under different file-sandbox modes, and the temporary
     area is writable in each of them, so one directory serves them all and one count cannot
-    split. The user id in the name keeps another user of a shared machine from pre-empting
-    it; a platform without user ids already keeps its temporary area per user.
+    split. The user id in the name separates the state from other users of the same machine;
+    a platform without user ids already keeps its temporary area per user.
     """
     uid = user_id()
     suffix = "" if uid is None else f"-{uid}"
@@ -201,7 +201,7 @@ def state_directory() -> Path | None:
 def warning_marker(session: str) -> Path:
     """The once-per-session marker of an unusable state directory, named by the session's hash.
 
-    The marker lives beside the state directory when one is named, so an override that
+    The marker lives inside the override directory when one is named, so an override that
     cannot be written warns from a marker that can: they usually fail together, and a
     marker in the system temporary area would otherwise hide the warning.
     """

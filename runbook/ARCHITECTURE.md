@@ -327,7 +327,7 @@ prefixes every block reason with the same `[contour-gate]` constant, and
 gate block nor a style block resets the count. A repository wired by another harness calls
 `contour hook push-guard` directly and acts on any checkout that carries a policy. `contour hook
 install --push-guard {dsh,claude-code}` is the product's own installer for that wiring — a
-`.claude/settings.json` merge for Claude Code, a local `.contour/push-guard/` bundle (bridge pinned
+`.claude/settings.json` merge for Claude Code, a `~/.config/contour/push-guard/` bundle (bridge pinned
 at `0.3.0-rc.1`, its own `.gitignore`, generated patch) plus a printed `dsh plugin … add` command for
 DSH, deliberately apart from the skill bundle in `plugin/` so a bridge mismatch cannot take the
 skill down — and every command it writes ends in `|| exit 0`, so an old or missing `contour` blocks

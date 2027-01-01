@@ -3,7 +3,7 @@
 The same subcommand installs the review push guard with ``--push-guard {dsh,claude-code}``,
 opt-in the same way and independent of the commit-msg hook: for Claude Code it merges the
 three hook rows into ``.claude/settings.json``, and for DSH it writes a hook bundle of its
-own under ``.contour/push-guard/``. The guard is wired bare, without a checkout path: the
+own under ``~/.config/contour/push-guard/``. The guard is wired bare, without a checkout path: the
 hook payload's own directory decides where it acts.
 """
 
@@ -41,7 +41,7 @@ GUARD_TIMEOUT_SECONDS = 30
 
 CLAUDE_SETTINGS = Path(".claude") / "settings.json"
 
-DSH_BUNDLE = Path(".contour") / "push-guard"
+DSH_BUNDLE_DIR = "push-guard"
 DSH_BRIDGE = "@deepseek-ai/dsh-hooks-claude-code"
 DSH_PROTOCOL = "@deepseek-ai/dsh-hook-protocol"
 DSH_BRIDGE_PIN = "0.3.0-rc.1"
@@ -160,21 +160,25 @@ def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
     return target, True
 
 
-def dsh_bundle_path(root: Path) -> Path:
-    """The hook bundle's directory, beside the repository's own ``.contour`` folder."""
-    return root / DSH_BUNDLE
+def dsh_bundle_path() -> Path:
+    """The hook bundle's directory, under the user's config area and outside any checkout.
+
+    A bundle inside a working tree can be overwritten by a branch that force-adds the
+    ignored path; ``~/.config/contour/push-guard/`` keeps the wiring out of reach.
+    """
+    return Path.home() / ".config" / "contour" / DSH_BUNDLE_DIR
 
 
-def write_dsh_bundle(root: Path) -> Path:
+def write_dsh_bundle() -> Path:
     """Write the DSH hook bundle and return its directory.
 
-    The tracked half is portable: ``hooks.json`` names no path and the bridge resolves
+    The portable half is ``hooks.json`` — it names no path and the bridge resolves
     ``CLAUDE_PROJECT_DIR`` from the session. The machine-specific half is ``cordis.patch.yml``,
     generated every run, whose one absolute path is the ``configPath`` the bridge
     reads. The bundle is deliberately apart from ``plugin/``: the bridge pins one DSH version
     and a mismatch must not take the skill down.
     """
-    bundle = dsh_bundle_path(root)
+    bundle = dsh_bundle_path()
     bundle.mkdir(parents=True, exist_ok=True)
 
     hooks_document = {"hooks": guard_rows()}
@@ -189,15 +193,13 @@ def write_dsh_bundle(root: Path) -> Path:
         "type": "module",
         "description": (
             "Contour's review push guard, wired for DeepSeek Harness hook events. "
-            "Install with `dsh plugin --profile <name> add <repository>/.contour/push-guard`."
+            "Install with `dsh plugin --profile <name> add ~/.config/contour/push-guard`."
         ),
         "files": ["cordis.patch.yml", "hooks.json", "package.json"],
         "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
         "dependencies": {DSH_BRIDGE: DSH_BRIDGE_PIN, DSH_PROTOCOL: DSH_BRIDGE_PIN},
     }
     (bundle / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-    (bundle / ".gitignore").write_text("*\n", encoding="utf-8")
 
     patch = bundle / "cordis.patch.yml"
     config_path = (bundle / "hooks.json").resolve()
@@ -207,7 +209,7 @@ def write_dsh_bundle(root: Path) -> Path:
         f"    - id: {DSH_BUNDLE_ID}\n"
         f"      name: '{DSH_BRIDGE}'\n"
         "      config:\n"
-        f"        configPath: '{config_path}'\n",
+        f"        configPath: '{str(config_path).replace(chr(39), chr(39)*2)}'\n",
         encoding="utf-8",
     )
 
@@ -221,7 +223,7 @@ def install_push_guard(root: Path, *, harness: str) -> Path:
         return target
 
     if harness == "dsh":
-        return write_dsh_bundle(root)
+        return write_dsh_bundle()
 
     raise HookError(f"unknown harness {harness!r}; expected dsh or claude-code")
 

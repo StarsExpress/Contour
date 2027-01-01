@@ -6,6 +6,7 @@ import argparse
 import json
 from dataclasses import replace
 import os
+import shlex
 import sys
 import tomllib
 from pathlib import Path
@@ -711,10 +712,10 @@ def cmd_hook(args: argparse.Namespace) -> int:
 
         if args.push_guard == "dsh":
             print(f"push guard bundle written: {target}")
-            print(f"next: dsh plugin --profile <name> add {target}")
+            print(f"next: dsh plugin --profile <name> add {shlex.quote(str(target))}")
             print(
-                "the bundle is local-only: its .gitignore keeps it out of version control, "
-                "so install it in every clone that runs sessions"
+                "the bundle lives outside any checkout (under ~/.config/contour/); "
+                "install it on every machine that runs sessions"
             )
             print(
                 f"the bridge is pinned at {DSH_BRIDGE_PIN}; after a DSH upgrade, reinstall "
