@@ -114,8 +114,10 @@ match is let through unread. A matching command runs only when the whole of it i
 `git push` line with allow-listed options (`-u`, `--set-upstream`, `-f`, `--force`,
 `--force-with-lease`, `--force-if-includes`, `--tags`, `--follow-tags`, `--all`) and a configured
 remote; anything else — a `cd`, a second command, a pipe, a redirect, a comment, an option before
-`push`, a URL as the remote — is refused unread. Past the limit, a command the guard cannot finish
-judging in time is refused.
+`push`, a URL as the remote — is refused unread. Under the limit `git push --dry-run` passes and
+counts nothing, but past the limit it is refused unread with the rest: `--dry-run` is not one of
+the allow-listed options, and the trial confirmed the refusal live. Past the limit, a command the
+guard cannot finish judging in time is refused.
 
 ## Wiring it
 
