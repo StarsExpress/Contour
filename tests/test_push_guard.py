@@ -8,6 +8,7 @@ test wrote, which makes "had an open pull request" a fact of the fixture rather 
 from __future__ import annotations
 
 import datetime
+import hashlib
 import importlib.util
 import json
 import os
@@ -887,6 +888,44 @@ class DenyTest(GuardCase):
         self.post()
         self.assertEqual(self.count(), 1)
 
+    def test_a_read_only_state_directory_still_denies_past_the_limit(self) -> None:
+        """A readable directory that refuses writes still refuses the push it stored."""
+        self.spent_the_limit()
+        os.chmod(self.state, 0o555)
+        self.addCleanup(lambda: os.chmod(self.state, 0o755))
+        self.commit("c2.txt", "second")
+
+        self.denied("git push")
+
+    def test_a_read_only_state_directory_passes_under_the_limit(self) -> None:
+        self.prompt()
+        os.chmod(self.state, 0o555)
+        self.addCleanup(lambda: os.chmod(self.state, 0o755))
+
+        self.passed("git push")
+
+    def test_a_symlinked_state_directory_is_not_read(self) -> None:
+        """A refused directory is never read, even when it holds a count at the limit."""
+        self.state.mkdir()
+        push_guard.state_path(self.state, "s1").write_text(
+            json.dumps({"count": 1, "cursors": {}, "seen": {}}), encoding="utf-8"
+        )
+        link = self.root / "linked-state"
+        link.symlink_to(self.state)
+
+        with mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(link)}):
+            self.assertIsNone(push_guard.run("pre", self.payload("git push")))
+
+    def test_another_users_state_directory_is_not_read(self) -> None:
+        """The same refusal for a directory the current user does not own."""
+        self.state.mkdir()
+        push_guard.state_path(self.state, "s1").write_text(
+            json.dumps({"count": 1, "cursors": {}, "seen": {}}), encoding="utf-8"
+        )
+
+        with mock.patch.object(push_guard, "user_id", return_value=-1):
+            self.assertIsNone(push_guard.run("pre", self.payload("git push")))
+
 
 class CursorTest(GuardCase):
     """The state keeps a cursor, not a memory of every push."""
@@ -1253,6 +1292,52 @@ class EntryPointTest(GuardCase):
         self.assertIsNotNone(directory)
         self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
 
+    def test_concurrent_state_checks_do_not_delete_each_other(self) -> None:
+        """Hooks of one session run together: a shared probe name would collide."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def probe(_: int) -> bool:
+            directory, _reason = push_guard.state_directory_status()
+
+            return directory is not None
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(probe, range(80)))
+
+        self.assertEqual(results.count(True), 80)
+
+    def test_the_state_directory_defaults_to_a_per_user_temp_directory(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CONTOUR_PUSH_GUARD_STATE_DIR", None)
+
+            expected = Path(tempfile.gettempdir()) / push_guard.default_state_base().name
+
+            self.assertEqual(push_guard.state_directory(), expected)
+            self.assertIn("contour-push-guard", expected.name)
+
+    def test_the_default_state_name_carries_the_user_id(self) -> None:
+        uid = push_guard.user_id()
+
+        if uid is None:
+            self.skipTest("this platform has no user ids")
+
+        self.assertTrue(push_guard.default_state_base().name.endswith(f"-{uid}"))
+
+    def test_a_state_directory_owned_by_another_user_is_refused(self) -> None:
+        if push_guard.user_id() is None:
+            self.skipTest("this platform has no user ids")
+
+        owned = self.root / "owned"
+        owned.mkdir()
+
+        with mock.patch.object(
+            push_guard, "user_id", return_value=-1
+        ), mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(owned)}):
+            directory, reason = push_guard.state_directory_status()
+
+        self.assertIsNone(directory)
+        self.assertIn("another user", reason)
+
     def test_an_existing_state_directory_keeps_its_mode(self) -> None:
         self.state.mkdir()
         os.chmod(self.state, 0o755)
@@ -1282,6 +1367,240 @@ class EntryPointTest(GuardCase):
         )
 
         self.assertNotEqual(completed.returncode, 0)
+
+
+class UnusableNoticeTest(GuardCase):
+    """A prompt or the post event says an unusable state once; a pre never does.
+
+    On DSH the hook bridge drops a PreToolUse context, so a warning earned there would be
+    lost while its marker recorded the warning as seen: the pre event stays silent.
+    """
+
+    def arm_unusable(self) -> Path:
+        """Point the state at an unwritable directory and return it."""
+        locked = self.root / "locked"
+        locked.mkdir()
+        os.chmod(locked, 0o555)
+        target = locked / "state"
+
+        patcher = mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(target)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(lambda: os.chmod(locked, 0o755))
+
+        return target
+
+    def test_the_first_prompt_says_so(self) -> None:
+        self.arm_unusable()
+
+        first = push_guard.run("prompt", self.payload(prompt="go"))
+
+        self.assertIsNotNone(first)
+
+    def test_the_notice_names_the_event_and_is_never_a_block(self) -> None:
+        self.arm_unusable()
+
+        notice = push_guard.run("prompt", self.payload(prompt="go"))
+
+        self.assertEqual(notice["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit")
+        self.assertNotIn("permissionDecision", notice["hookSpecificOutput"])
+        self.assertIn(
+            "cannot save this session's count",
+            notice["hookSpecificOutput"]["additionalContext"],
+        )
+
+    def test_a_tool_event_is_silent_when_the_marker_cannot_be_written(self) -> None:
+        target = self.arm_unusable()
+        os.chmod(target.parent, 0o555)
+
+        self.assertIsNone(push_guard.run("post", self.payload("git push")))
+
+    def test_a_pre_is_silent_and_writes_no_marker(self) -> None:
+        """The DSH bridge drops a PreToolUse context: warning there would be lost."""
+        self.arm_unusable()
+
+        first = push_guard.run("pre", self.payload("git push"))
+        second = push_guard.run("pre", self.payload("git push"))
+
+        self.assertIsNone(first)
+        self.assertIsNone(second)
+
+    def test_a_post_says_so_once_per_session(self) -> None:
+        """A state name that is a symlink is unusable, and its marker still can be written."""
+        real = self.root / "real-state"
+        real.mkdir()
+        link = self.root / "linked-state"
+        link.symlink_to(real)
+
+        with mock.patch.dict(os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(link)}):
+            first = push_guard.run("post", self.payload("git push"))
+            second = push_guard.run("post", self.payload("git push"))
+
+        self.assertIsNotNone(first)
+        self.assertIsNone(second)
+        key = hashlib.sha256(b"s1").hexdigest()[:32]
+        marker = real / f".{push_guard.WARNING_MARKER_PREFIX}{key}"
+        self.assertTrue(marker.exists())
+
+    def test_a_prompt_warns_again_when_the_marker_cannot_be_written(self) -> None:
+        target = self.arm_unusable()
+        os.chmod(target.parent, 0o555)
+
+        first = push_guard.run("prompt", self.payload(prompt="go"))
+        second = push_guard.run("prompt", self.payload(prompt="go"))
+
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+
+    def test_a_prompt_says_so_when_the_state_root_exists_but_is_not_writable(self) -> None:
+        """A state name that exists but refuses writes warns once per session, like any."""
+        locked = self.root / "locked2"
+        (locked / "state").mkdir(parents=True)
+        os.chmod(locked / "state", 0o555)
+
+        with mock.patch.dict(
+            os.environ, {"CONTOUR_PUSH_GUARD_STATE_DIR": str(locked / "state")}
+        ):
+            try:
+                first = push_guard.run("prompt", self.payload(prompt="go"))
+                second = push_guard.run("prompt", self.payload(prompt="go again"))
+
+            finally:
+                os.chmod(locked / "state", 0o755)
+
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+
+    def test_another_session_gets_its_own_notice(self) -> None:
+        self.arm_unusable()
+
+        first = push_guard.run("prompt", self.payload(prompt="go", session_id="s1"))
+        other = push_guard.run("prompt", self.payload(prompt="go", session_id="s2"))
+
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(other)
+
+    def test_an_unknown_event_name_stays_silent(self) -> None:
+        self.arm_unusable()
+
+        self.assertIsNone(push_guard.run("nonsense", self.payload(prompt="go")))
+
+
+class EventStampTest(GuardCase):
+    """Every event stamps its repository's common dir, and the doctor reads the age."""
+
+    def test_a_prompt_stamps_the_common_dir(self) -> None:
+        self.prompt()
+
+        common = push_guard.git_common_dir(self.repo, time.monotonic() + 20.0)
+
+        self.assertGreater(self.saved_state()["seen"][common], 0)
+
+    def test_a_pre_stamps_the_common_dir(self) -> None:
+        self.pre()
+
+        common = push_guard.git_common_dir(self.repo, time.monotonic() + 20.0)
+
+        self.assertIn(common, self.saved_state()["seen"])
+
+    def test_the_age_of_a_stored_event_is_small(self) -> None:
+        self.prompt()
+
+        common = push_guard.git_common_dir(self.repo, time.monotonic() + 20.0)
+        age = push_guard.latest_event_age(self.state, common)
+
+        self.assertIsNotNone(age)
+        self.assertLess(age, 60.0)
+
+    def test_an_unstamped_common_dir_has_no_age(self) -> None:
+        self.prompt()
+
+        self.assertIsNone(push_guard.latest_event_age(self.state, "/nowhere/else"))
+
+    def test_a_garbled_state_file_has_no_age_and_no_crash(self) -> None:
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "garbled.json").write_text("not json", encoding="utf-8")
+
+        self.assertIsNone(push_guard.latest_event_age(self.state, "/nowhere/else"))
+
+
+class DoctorTest(GuardCase):
+    """`hook doctor` says what the guard needs and what it found.
+
+    CI installs no `contour`, so the tests that expect a ready doctor put a stub of one
+    first on PATH; the doctor only asks where the name resolves.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        self.stub_bin = self.root / "stub-bin"
+        self.stub_bin.mkdir()
+        stub = self.stub_bin / "contour"
+        stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        stub.chmod(0o755)
+
+    def run_doctor(self) -> subprocess.CompletedProcess:
+        environment = dict(os.environ)
+        environment["PYTHONPATH"] = str(ROOT / "src")
+        environment["PATH"] = f"{self.stub_bin}:{os.environ['PATH']}"
+        environment["CONTOUR_PUSH_GUARD_STATE_DIR"] = str(self.state)
+
+        return subprocess.run(
+            [sys.executable, "-m", "contour", "hook", "doctor"],
+            cwd=str(self.repo),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+
+    def test_a_ready_repository_exits_zero(self) -> None:
+        completed = self.run_doctor()
+
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertIn("policy found", completed.stdout)
+        self.assertIn("no hook event has arrived", completed.stdout)
+        self.assertIn("looked in", completed.stdout)
+        self.assertIn("TMPDIR", completed.stdout)
+
+    def test_a_repository_without_a_policy_fails_the_check(self) -> None:
+        (self.repo / ".contour" / "policy.toml").unlink()
+
+        completed = self.run_doctor()
+
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("no policy", completed.stdout)
+
+    def test_an_event_just_stored_is_reported_as_fresh(self) -> None:
+        self.prompt()
+
+        completed = self.run_doctor()
+
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertIn("second(s) ago", completed.stdout)
+
+    def test_a_missing_contour_is_reported(self) -> None:
+        empty = self.root / "empty-bin"
+        empty.mkdir()
+
+        environment = {
+            **os.environ,
+            "PATH": str(empty),
+            "CONTOUR_PUSH_GUARD_STATE_DIR": str(self.state),
+            "PYTHONPATH": str(ROOT / "src"),
+        }
+        completed = subprocess.run(
+            [sys.executable, "-m", "contour", "hook", "doctor"],
+            cwd=str(self.repo),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=environment,
+        )
+
+        self.assertEqual(completed.returncode, 1)
+        self.assertIn("fail  contour on PATH", completed.stdout)
 
 
 class StateWriteTest(GuardCase):

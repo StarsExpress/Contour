@@ -160,7 +160,10 @@ ones.
 
 Contour's product is a skill, not a hook: a hook runs after the fact and has to infer the message from
 the command it sees, while a skill states the rules before the agent acts. `contour hook install` is
-the opt-in supplement for the commit a skill cannot reach.
+the opt-in supplement for the commit a skill cannot reach, and `--push-guard {dsh,claude-code}` wires
+the review push guard into a harness the same opt-in way; `contour hook doctor` tells a session
+whether the guard can work where it runs. The guard itself needs Contour 1.6.0 or later — 1.5.0
+counts nothing.
 
 ## Development
 

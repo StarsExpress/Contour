@@ -373,9 +373,9 @@ class PushGuardWrapperTest(unittest.TestCase):
         self.assertEqual(state["cursors"], {})
 
     def test_an_unset_state_variable_falls_back_to_the_temp_area(self) -> None:
-        """The sandbox lesson: no state variable means the temp area, not silence."""
+        """The sandbox lesson: no state variable means the package's temp default, not silence."""
         session = self.id()
-        fallback = Path(tempfile.gettempdir()) / "contour_push_guard"
+        fallback = push_guard.default_state_base()
         path = push_guard.state_path(fallback, session)
         self.addCleanup(path.unlink, missing_ok=True)
         environment = {
@@ -398,7 +398,7 @@ class PushGuardWrapperTest(unittest.TestCase):
     def test_a_blank_state_variable_falls_back_to_the_temp_area_too(self) -> None:
         """A set-but-blank variable is the package's unset: the wrapper still falls back."""
         session = self.id()
-        fallback = Path(tempfile.gettempdir()) / "contour_push_guard"
+        fallback = push_guard.default_state_base()
         path = push_guard.state_path(fallback, session)
         self.addCleanup(path.unlink, missing_ok=True)
 

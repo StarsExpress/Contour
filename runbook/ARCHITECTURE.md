@@ -259,7 +259,11 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   one cursor per git common dir: the tip of every ref under `refs/remotes/`, all remotes. Both tool
   events settle first — read one `git for-each-ref`, judge the refs whose tip changed, store the new
   tips — so a push counts once even when `PostToolUse` never runs, and a nested repository keeps its
-  own cursor.
+  own cursor. The state directory is a per-user directory under the system temporary area, named by
+  user id and refused when the current user does not own it, because hook commands run under file
+  sandboxes whose writable roots cover the temp area in every mode but rarely the home, and one
+  directory serves a session under each mode; `$CONTOUR_PUSH_GUARD_STATE_DIR` overrides it, and a
+  temporary directory cleared during a request resets the count.
 - **Only the reflog decides.** Only an entry whose subject is `update by push` can count, never a
   `fetch`; the old tip comes from the cursor, not from the reflog alone, because a clone writes no
   reflog for remote-tracking refs and entries expire. Each entry adds 1 or 0 however many commits it
@@ -299,17 +303,40 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
   shorter than the hook's timeout covers every `git` and `gh` call, and a call that fails or times
   out leaves its cursor as it was. `gh pr list` keeps its own 8-second limit inside that deadline, so
   a hung lookup counts the branch as open and leaves time for the `git` calls that follow.
+- **An unusable state cannot save a count.** When the state directory cannot be used — not
+  writable, a symlink, owned by another user — the guard cannot save the session's count, and says
+  so at most once per session while its marker can be written, as
+  `hookSpecificOutput.additionalContext` and never a block, through a prompt or a post event; a pre
+  is silent, because on DSH the bridge drops a PreToolUse context and the warning would be lost
+  while its marker recorded it as seen. A count the directory still lets the guard read refuses a
+  push past the limit; a symlink or another user's directory is never read. The marker is named by
+  session hash and lives inside the `$CONTOUR_PUSH_GUARD_STATE_DIR` directory when set, and in the
+  system temporary area otherwise; when even the marker cannot be written, prompt events warn every
+  time and tool events stay silent.
+- **The doctor asks what the hook asks.** `contour hook doctor` runs from inside a session, checks
+  `contour` on PATH, the interpreter, the state directory, `gh`, a policy at the root and the
+  remote, and prints the age of the newest event any session's state has stamped for this
+  repository's git common dir. A fresh age shows only that some session's hooks stamped this
+  repository, not that the doctor's own session is wired; "no hook event" does not prove a dead
+  mount, because a shell inside a sandbox can use a different `TMPDIR` from the hooks. With no
+  event, the report names the directory it looked in.
 
 `src/contour/push_guard.py` holds the decision. This repository wires it in `tools/gate/`:
 `tools/gate/push_guard.py` bounds the guard to this checkout (same git common dir) as the gate does,
-passes every prompt through whatever its `cwd`, prints the package's refusal, and points the state at
-`contour_push_guard` under the temp area when `CONTOUR_PUSH_GUARD_STATE_DIR` is unset — hook commands
-run inside the session's file sandbox, which does not cover `~/.local/state`, and `gate.py` keeps its
-own state in `contour_gate` there for the same reason; `tools/gate/gate.py`
+passes every prompt through whatever its `cwd`, and prints the package's refusal; the package's own
+state default already lives where the sandbox can write, so the wrapper points it nowhere and the
+count it keeps is the count a `contour hook install --push-guard dsh` bundle keeps in the same
+session; `tools/gate/gate.py`
 prefixes every block reason with the same `[contour-gate]` constant, and
 `tools/blusher-hooks/stop.py` wraps Blusher's Stop hook to prefix its block reason too, so neither a
 gate block nor a style block resets the count. A repository wired by another harness calls
-`contour hook push-guard` directly and acts on any checkout that carries a policy.
+`contour hook push-guard` directly and acts on any checkout that carries a policy. `contour hook
+install --push-guard {dsh,claude-code}` is the product's own installer for that wiring — a
+`.claude/settings.json` merge for Claude Code, a `~/.config/contour/push-guard/` bundle (bridge pinned
+at `0.3.0-rc.1`, generated patch) plus a printed `dsh plugin … add` command for
+DSH, deliberately apart from the skill bundle in `plugin/` so a bridge mismatch cannot take the
+skill down — and every command it writes ends in `|| exit 0`, so an old or missing `contour` blocks
+nothing.
 
 ## What Is Deliberately Not Here
 

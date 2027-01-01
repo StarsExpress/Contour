@@ -19,8 +19,10 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from collections import Counter
@@ -28,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import __version__
 from .policy import (
     POLICY_RELATIVE,
     PolicyError,
@@ -38,10 +41,15 @@ from .policy import (
 
 GATE_PREFIX = "[contour-gate]"
 STATE_VARIABLE = "CONTOUR_PUSH_GUARD_STATE_DIR"
+STATE_NAME_PREFIX = "contour-push-guard"
+WARNING_MARKER_PREFIX = "contour-push-guard-warned-"
+MINIMUM_PYTHON = (3, 11)
+LS_REMOTE_SECONDS = 10.0
 DEFAULT_BUDGET_SECONDS = 20.0
 REFLOG_LIMIT = 200
 PAIR_LIMIT = 50
 GH_TIMEOUT_SECONDS = 8.0
+NOTICE_EVENT_NAMES = {"prompt": "UserPromptSubmit", "pre": "PreToolUse", "post": "PostToolUse"}
 ALLOWED_PUSH_OPTIONS = frozenset(
     {
         "-u",
@@ -113,33 +121,176 @@ def push_limit(policy: dict[str, Any], raw: dict[str, Any] | None) -> int:
     return 1
 
 
-def state_directory() -> Path | None:
-    """The one state directory for this user, mode 0700; a symlink there is refused."""
+def user_id() -> int | None:
+    """The user id where the platform has one, so the state directory is named per user."""
+    if os.name != "posix":
+        return None
+
+    return os.getuid()
+
+
+def default_state_base() -> Path:
+    """The per-user state directory under the system temporary area.
+
+    The hooks of one session can run under different file-sandbox modes, and the temporary
+    area is writable in each of them, so one directory serves them all and one count cannot
+    split. The user id in the name separates the state from other users of the same machine;
+    a platform without user ids already keeps its temporary area per user.
+    """
+    uid = user_id()
+    suffix = "" if uid is None else f"-{uid}"
+
+    return Path(tempfile.gettempdir()) / f"{STATE_NAME_PREFIX}{suffix}"
+
+
+def owned_by_current_user(status: os.stat_result) -> bool:
+    """Whether the directory belongs to the current user; a platform without ids cannot lie."""
+    uid = user_id()
+
+    return True if uid is None else status.st_uid == uid
+
+
+def state_directory_status() -> tuple[Path | None, str | None]:
+    """The state directory and why it is unusable, or the directory with no reason.
+
+    ``$CONTOUR_PUSH_GUARD_STATE_DIR`` overrides the default; ``$XDG_STATE_HOME`` is not read,
+    because a second directory would split one session's count. A symlink there is refused,
+    and so is a directory the current user does not own.
+    """
     override = os.environ.get(STATE_VARIABLE, "").strip()
+
     if override:
         base = Path(override).expanduser()
 
     else:
-        state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
-        base = state_home / "contour" / "push-guard"
+        base = default_state_base()
 
     try:
         if base.is_symlink():
-            return None
+            return None, f"{base} is a symlink"
 
         created = not base.exists()
         base.mkdir(parents=True, exist_ok=True, mode=0o700)
 
         if base.is_symlink() or not stat.S_ISDIR(base.stat().st_mode):
-            return None
+            return None, f"{base} is not a directory"
+
+        if not owned_by_current_user(base.stat()):
+            return None, f"{base} belongs to another user"
 
         if created:
             os.chmod(base, 0o700)
+
+        descriptor, probe = tempfile.mkstemp(dir=base, prefix=".contour-probe-")
+        os.close(descriptor)
+        os.unlink(probe)
+
+    except OSError as error:
+        return None, f"{base} cannot be used: {error}"
+
+    return base, None
+
+
+def state_directory() -> Path | None:
+    """The state directory, or None when it is unusable; see ``state_directory_status``."""
+    directory, _reason = state_directory_status()
+
+    return directory
+
+
+def readable_state_directory() -> Path | None:
+    """The state directory when it is safe to read, even if it cannot be written.
+
+    A read-only directory still holds the count, and the refusal must not depend on being able
+    to write it. A symlink, a path that is not a directory, or another user's directory is
+    refused exactly as ``state_directory_status`` refuses it, so the guard never reads what it
+    would not write.
+    """
+    override = os.environ.get(STATE_VARIABLE, "").strip()
+
+    if override:
+        base = Path(override).expanduser()
+
+    else:
+        base = default_state_base()
+
+    try:
+        if base.is_symlink():
+            return None
+
+        if base.exists():
+            status = base.stat()
+
+            if not stat.S_ISDIR(status.st_mode) or not owned_by_current_user(status):
+                return None
 
     except OSError:
         return None
 
     return base
+
+
+def warning_marker(session: str) -> Path:
+    """The once-per-session marker of an unusable state directory, named by the session's hash.
+
+    The marker lives inside the override directory when one is named, so an override that
+    cannot be written warns from a marker that can: they usually fail together, and a
+    marker in the system temporary area would otherwise hide the warning.
+    """
+    key = hashlib.sha256(session.encode("utf-8")).hexdigest()[:32]
+
+    override = os.environ.get(STATE_VARIABLE, "").strip()
+
+    if override:
+        return Path(override).expanduser() / f".{WARNING_MARKER_PREFIX}{key}"
+
+    return Path(tempfile.gettempdir()) / f"{WARNING_MARKER_PREFIX}{key}"
+
+
+def notice_object(event_name: str, reason: str | None) -> dict[str, Any] | None:
+    """The notice for one event: context the model reads, never a block."""
+    event = NOTICE_EVENT_NAMES.get(event_name)
+
+    if event is None:
+        return None
+
+    detail = reason or "it cannot be written"
+
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": event,
+            "additionalContext": (
+                "[contour push-guard] The push guard's state directory cannot be used, so "
+                "it cannot save this session's count: "
+                f"{detail}. It still refuses a push past a count it can read. "
+                f"Set {STATE_VARIABLE} to a directory this user can write, and start a new "
+                "request to arm it again."
+            ),
+        }
+    }
+
+
+def unusable_notice(
+    event_name: str, session: str, reason: str | None
+) -> dict[str, Any] | None:
+    """Say an unusable state directory once per session, and never as a block.
+
+    The once lives in the marker file, so no session text is stored. When even the marker
+    cannot be written, prompt events warn every time and tool events stay silent, so one
+    command cannot spam the model.
+    """
+    marker = warning_marker(session)
+
+    try:
+        if marker.exists():
+            return None
+
+        marker.write_text("", encoding="utf-8")
+
+    except OSError:
+        return notice_object("prompt", reason) if event_name == "prompt" else None
+
+    return notice_object(event_name, reason)
 
 
 def state_path(directory: Path, session: str) -> Path:
@@ -150,7 +301,8 @@ def state_path(directory: Path, session: str) -> Path:
 
 
 def empty_state() -> dict[str, Any]:
-    return {"count": 0, "cursors": {}}
+    """A fresh state: no pushes, no cursors, no event stamp."""
+    return {"count": 0, "cursors": {}, "seen": {}}
 
 
 def load_state(directory: Path, session: str) -> dict[str, Any]:
@@ -175,6 +327,9 @@ def load_state(directory: Path, session: str) -> dict[str, Any]:
 
     cursors = payload.get("cursors")
     state["cursors"] = cursors if isinstance(cursors, dict) else {}
+
+    seen = payload.get("seen")
+    state["seen"] = seen if isinstance(seen, dict) else {}
 
     return state
 
@@ -937,21 +1092,29 @@ def deny_push(
         return deny_decision()
 
 
-def handle_prompt(event: dict[str, Any], deadline: float) -> None:
-    """Every message resets the count, unless the message is a gate block's own reason."""
+def handle_prompt(event: dict[str, Any], deadline: float) -> dict[str, Any] | None:
+    """Every message resets the count, unless the message is a gate block's own reason.
+
+    An unusable state directory is said once per session here, as context and never a block.
+    """
     prompt = str(event.get("prompt") or "")
 
     if prompt.startswith(GATE_PREFIX):
-        return
-
-    directory = state_directory()
-    if directory is None:
-        return
+        return None
 
     session = str(event.get("session_id") or "unknown")
+    directory, state_reason = state_directory_status()
+
+    if directory is None:
+        if policy_root(Path(str(event.get("cwd") or Path.cwd()))) is None:
+            return None
+
+        return unusable_notice("prompt", session, state_reason)
+
     state = load_state(directory, session)
     state["count"] = 0
     state["cursors"] = {}
+    state["seen"] = {}
 
     cwd = Path(str(event.get("cwd") or Path.cwd()))
     root = policy_root(cwd)
@@ -960,11 +1123,14 @@ def handle_prompt(event: dict[str, Any], deadline: float) -> None:
         if common is not None:
             try:
                 state["cursors"][common] = remote_tips(cwd, deadline)
+                state["seen"][common] = time.time()
 
             except GitFailure:
                 pass
 
     store_state(directory, session, state)
+
+    return None
 
 
 def handle_post(
@@ -972,28 +1138,36 @@ def handle_post(
     *,
     root: Path | None,
     deadline: float,
-) -> None:
-    """Settle one tool event: judge the refs whose tip changed, then store the new tips."""
+) -> dict[str, Any] | None:
+    """Settle one tool event: judge the refs whose tip changed, then store the new tips.
+
+    A state directory that cannot be used is said once per session here too, so a bundle
+    that mounts the events but cannot count is not silent.
+    """
     directory = command_directory(event)
     policy_owner = root or policy_root(directory)
 
     if policy_owner is None or not (policy_owner / POLICY_RELATIVE).is_file():
-        return
+        return None
 
     common = git_common_dir(directory, deadline)
     if common is None:
-        return
-
-    state_home = state_directory()
-    if state_home is None:
-        return
+        return None
 
     session = str(event.get("session_id") or "unknown")
+    state_home, state_reason = state_directory_status()
+
+    if state_home is None:
+        return unusable_notice("post", session, state_reason)
+
     state = load_state(state_home, session)
     policy, _raw = policy_and_raw(policy_owner)
     pull_requests = OpenPullRequests(directory, deadline)
     settle(state, common, directory, policy, pull_requests, deadline)
+    state["seen"][common] = time.time()
     store_state(state_home, session, state)
+
+    return None
 
 
 def handle_pre(
@@ -1012,6 +1186,7 @@ def handle_pre(
     directory = command_directory(event)
     command = str((event.get("tool_input") or {}).get("command") or "")
     matched = push_mentioned(command)
+    session = str(event.get("session_id") or "unknown")
     state: dict[str, Any] | None = None
     limit = 1
 
@@ -1020,12 +1195,15 @@ def handle_pre(
         if policy_owner is None or not (policy_owner / POLICY_RELATIVE).is_file():
             return None
 
-        state_home = state_directory()
-        if state_home is None:
+        state_home, _state_reason = state_directory_status()
+        read_home = state_home or readable_state_directory()
+
+        if read_home is None:
+            # No notice on pre and no marker written: on DSH the bridge drops a PreToolUse
+            # context, so a warning here would be lost while the marker recorded it as seen.
             return None
 
-        session = str(event.get("session_id") or "unknown")
-        state = load_state(state_home, session)
+        state = load_state(read_home, session)
         policy, raw = policy_and_raw(policy_owner)
         limit = push_limit(policy, raw)
 
@@ -1033,7 +1211,10 @@ def handle_pre(
         if common is not None:
             pull_requests = OpenPullRequests(directory, deadline)
             settle(state, common, directory, policy, pull_requests, deadline)
-            store_state(state_home, session, state)
+            state["seen"][common] = time.time()
+
+            if state_home is not None:
+                store_state(state_home, session, state)
 
         if not matched or state["count"] < limit:
             return None
@@ -1056,22 +1237,170 @@ def run(
 ) -> dict[str, Any] | None:
     """Handle one hook event; any failure means no answer, never a traceback.
 
-    The answer is the refusal a ``pre`` event earned, or None.
+    The answer is the refusal a ``pre`` event earned, the once-per-session notice an event
+    earned, or None.
     """
     try:
         deadline = time.monotonic() + (DEFAULT_BUDGET_SECONDS if budget is None else budget)
 
         if event_name == "prompt":
-            handle_prompt(event, deadline)
-            return None
+            return handle_prompt(event, deadline)
 
         if event_name == "pre":
             return handle_pre(event, root=root, deadline=deadline)
 
         if event_name == "post":
-            handle_post(event, root=root, deadline=deadline)
+            return handle_post(event, root=root, deadline=deadline)
 
     except Exception:
         return None
 
     return None
+
+
+def latest_event_age(directory: Path, common: str) -> float | None:
+    """The age in seconds of the newest event any state file recorded for *common*, or None.
+
+    Session ids stay out of the state files, so the age is read across every session's
+    stored state: an event the doctor's own session earned answers it, and so would one
+    another session of the same harness earned a moment before.
+    """
+    stamps: list[float] = []
+
+    try:
+        for path in directory.glob("*.json"):
+            try:
+                if path.is_symlink():
+                    continue
+
+                payload = json.loads(path.read_text(encoding="utf-8"))
+
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                continue
+
+            if not isinstance(payload, dict) or not isinstance(payload.get("seen"), dict):
+                continue
+
+            stamp = payload["seen"].get(common)
+
+            if isinstance(stamp, (int, float)) and not isinstance(stamp, bool):
+                stamps.append(float(stamp))
+
+    except OSError:
+        return None
+
+    if not stamps:
+        return None
+
+    return max(0.0, time.time() - max(stamps))
+
+
+def executable_on_path(name: str) -> bool:
+    """Whether *name* resolves on PATH to an executable file."""
+    return shutil.which(name) is not None
+
+
+def python_ok() -> bool:
+    """Whether the hook interpreter would run: this CLI's Python is 3.11 or later."""
+    return sys.version_info >= MINIMUM_PYTHON
+
+
+def remote_reachable(directory: Path, deadline: float) -> bool:
+    """Whether the checkout's remote answers inside the hook's own budget."""
+    try:
+        remotes = sorted(configured_remotes(directory, deadline))
+
+    except GitFailure:
+        return False
+
+    if not remotes:
+        return False
+
+    try:
+        completed = execute(
+            directory,
+            ["git", "ls-remote", remotes[0], "HEAD"],
+            deadline,
+            limit=LS_REMOTE_SECONDS,
+        )
+
+    except GitFailure:
+        return False
+
+    return completed.returncode == 0
+
+
+def doctor_checks(root: Path) -> list[tuple[bool, str]]:
+    """What the doctor reports: (ok, what it found) for each thing the guard needs.
+
+    Every entry is asked the way the hook itself asks it, in the process the hook itself
+    would run in, so a doctor call fired by a harness hook answers for the harness.
+    """
+    checks: list[tuple[bool, str]] = []
+    checks.append((executable_on_path("contour"), "contour on PATH"))
+    checks.append((python_ok(), f"python {'.'.join(map(str, MINIMUM_PYTHON))} or later"))
+
+    directory, reason = state_directory_status()
+
+    if directory is None:
+        checks.append((False, f"state directory unusable: {reason}"))
+
+    else:
+        checks.append((True, f"state directory {directory}"))
+
+    gh_ok = executable_on_path("gh")
+    checks.append((gh_ok, "gh on PATH"))
+
+    if gh_ok:
+        try:
+            logged = subprocess.run(
+                ["gh", "auth", "status"],
+                capture_output=True,
+                check=False,
+                timeout=GH_TIMEOUT_SECONDS,
+            )
+
+        except (OSError, subprocess.TimeoutExpired):
+            logged = None
+
+        checks.append((logged is not None and logged.returncode == 0, "gh logged in"))
+
+    if (root / POLICY_RELATIVE).is_file():
+        checks.append((True, f"policy found at {root / POLICY_RELATIVE}"))
+
+    else:
+        checks.append((False, f"no policy at {root / POLICY_RELATIVE}; run `contour init`"))
+
+    deadline = time.monotonic() + DEFAULT_BUDGET_SECONDS
+    checks.append((remote_reachable(root, deadline), "remote reachable"))
+
+    return checks
+
+
+def doctor_report(
+    root: Path,
+) -> tuple[bool, list[tuple[bool, str]], float | None, Path]:
+    """The doctor's verdict: ready, the checks, the latest event's age, and where it looked.
+
+    The checks run once. The fourth answer is the state directory the age was read from —
+    the override when one is set, the default otherwise — because a shell inside a sandbox
+    can have a different temporary directory from the hooks, and "no event" must say where
+    it was not found.
+    """
+    override = os.environ.get(STATE_VARIABLE, "").strip()
+    looked_in = Path(override).expanduser() if override else default_state_base()
+    checks = doctor_checks(root)
+    common = None
+
+    usable, _reason = state_directory_status()
+
+    if usable is not None:
+        try:
+            common = git_common_dir(root, time.monotonic() + DEFAULT_BUDGET_SECONDS)
+
+        except Exception:
+            common = None
+
+    age = latest_event_age(usable, common) if usable is not None and common else None
+
+    return all(ok for ok, _ in checks), checks, age, looked_in
