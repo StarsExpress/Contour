@@ -232,7 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("dsh", "claude-code"),
         help=(
             "install the review push guard's wiring for one harness instead of the "
-            "commit-msg hook: dsh writes a hook bundle under .contour/push-guard/, "
+            "commit-msg hook: dsh writes a hook bundle under ~/.config/contour/push-guard/, "
             "claude-code merges the rows into .claude/settings.json"
         ),
     )

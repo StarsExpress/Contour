@@ -19,6 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+# The js yaml package the bridge's patch loader uses, at the running DSH's copy: the
+# round-trip tests judge the generated patch with the parser that really reads it.
+YAML_PACKAGE = (
+    "/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/yaml"
+)
+
 from contour import __version__, cli, hooks  # noqa: E402
 from support import make_git_repo  # noqa: E402
 
@@ -422,31 +428,62 @@ class PushGuardInstallTest(unittest.TestCase):
         self.assertIn("no .contour/policy.toml", output.getvalue())
 
     def test_yaml_config_path_round_trips_through_yaml(self) -> None:
-        """The configPath in cordis.patch.yml must survive a YAML round-trip."""
-        import yaml  # noqa: delayed
+        """The configPath in cordis.patch.yml survives the parser the bridge really uses.
 
+        The consumer of this file is cordis-plugin-include, which parses it with the js
+        `yaml` package; PyYAML is not a dependency of this project, so the round-trip is
+        judged through node, and skipped where node is missing — like the bundle smoke
+        test, whose skip shows in the run.
+        """
         cli.main(["--root", str(self.root), "hook", "install", "--push-guard", "dsh"])
 
-        patch = (hooks.dsh_bundle_path() / "cordis.patch.yml").read_text(encoding="utf-8")
-        parsed = yaml.safe_load(patch)
-        config_value = parsed[0]["insert"][0]["config"]["configPath"]
-
-        # The written value must resolve to the actual hooks.json: on macOS the temp
-        # area is a symlink (/var/folders -> /private/var/folders), so compare resolved.
+        config_value = json.loads(self._parse_patch_with_node())
         expected = str((hooks.dsh_bundle_path() / "hooks.json").resolve())
-        self.assertEqual(config_value, str(Path(expected)))
+        self.assertEqual(config_value, expected)
 
     def test_yaml_quoting_handles_single_quote_in_path(self) -> None:
-        """The YAML quoting technique doubles single quotes so the value survives parsing."""
-        import yaml  # noqa: delayed
-
-        # Simulate what write_dsh_bundle does: YAML single-quoted with escaping.
+        """The doubled single quote survives the parser the bridge really uses."""
         trick = "/it's/config/hooks.json"
         escaped = trick.replace(chr(39), chr(39) * 2)
         line = f"configPath: '{escaped}'"
 
-        parsed = yaml.safe_load(line)
+        script = (
+            f"const yaml = require({YAML_PACKAGE!r});"
+            f" console.log(JSON.stringify(yaml.parse({line!r})))"
+        )
+        parsed = json.loads(self._node_json(script))
+
         self.assertEqual(parsed["configPath"], trick)
+
+    @staticmethod
+    def _node_json(script: str) -> str:
+        """One node run's stdout, or a skip when node or the yaml package is missing."""
+        completed = subprocess.run(
+            [shutil.which("node") or "node", "-e", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        if completed.returncode != 0 and "Cannot find module" in completed.stderr:
+            raise unittest.SkipTest("the js yaml package is not installed")
+
+        if completed.returncode != 0:
+            raise AssertionError(completed.stderr)
+
+        return completed.stdout.strip()
+
+    @classmethod
+    def _parse_patch_with_node(cls) -> str:
+        """The configPath the bridge's parser reads out of the generated patch file."""
+        patch = hooks.dsh_bundle_path() / "cordis.patch.yml"
+        script = (
+            f"const yaml = require({YAML_PACKAGE!r}); const fs = require('fs');\n"
+            f"const parsed = yaml.parse(fs.readFileSync({str(patch)!r}, 'utf8'));\n"
+            "console.log(JSON.stringify(parsed[0].insert[0].config.configPath));"
+        )
+
+        return cls._node_json(script)
 
     def test_printed_dsh_command_is_shell_safe(self) -> None:
         """The printed 'dsh plugin add' command must be shell-quoted when the path has spaces."""
