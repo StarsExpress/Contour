@@ -1073,6 +1073,9 @@ def handle_prompt(event: dict[str, Any], deadline: float) -> dict[str, Any] | No
     directory, state_reason = state_directory_status()
 
     if directory is None:
+        if policy_root(Path(str(event.get("cwd") or Path.cwd()))) is None:
+            return None
+
         return unusable_notice("prompt", session, state_reason)
 
     state = load_state(directory, session)

@@ -10,6 +10,9 @@ hook payload's own directory decides where it acts.
 from __future__ import annotations
 
 import json
+import os
+import stat
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -155,9 +158,39 @@ def install_push_guard_claude(root: Path) -> tuple[Path, bool]:
             existing.append(entries[0])
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    payload = json.dumps(settings, indent=2) + "\n"
+    mode = _file_mode(target)
+    descriptor, temporary = tempfile.mkstemp(
+        dir=target.parent, prefix=".settings-", suffix=".tmp",
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+
+    except BaseException:
+        try:
+            os.unlink(temporary)
+
+        except OSError:
+            pass
+
+        raise
 
     return target, True
+
+
+def _file_mode(target: Path) -> int:
+    """The mode a rewrite of *target* keeps, or the one a plain write would create it with."""
+    if target.exists():
+        return stat.S_IMODE(target.stat().st_mode)
+
+    mask = os.umask(0)
+    os.umask(mask)
+
+    return 0o666 & ~mask
 
 
 def dsh_bundle_path() -> Path:
