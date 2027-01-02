@@ -29,12 +29,12 @@ page covers those too.
    skill installed as a plugin has no repository copy for that command to reach: its pin is moved
    by hand. A repository copy can take precedence over a plugin's skill, so moving only the pin may
    leave the old rules loaded.
-4. **Know the new push count.** For pushes that answer a review, 1.5.0's rule counted every such
-   push; the skill now counts a push only when it brings new commits of the branch's own — a sync
-   merge and a clean rebase count 0, while a rebase whose base renamed a changed file, a conflict
-   resolution that altered a commit, or an amend counts 1. The key's name, its default of `1` and
-   its reset rule are unchanged, and README "Stability" records this redefinition as an
-   owner-approved exception.
+4. **Know the new push count, which moved both ways.** 1.5.0 counted the pushes made to answer a
+   review. 1.6.0 counts every push after the pull request is open that brings new commits of the
+   branch's own, whether or not it answers a review, so some pushes that counted are now free and
+   some that were free now count. Any next message from you, a question included, resets the count.
+   The key's name and its default of `1` are unchanged, and README "Stability" records this
+   redefinition as an owner-approved exception.
 5. **The guard itself needs no policy change.** 1.5.0 already knows `prs.max_pushes_per_request`,
    and the guard reads that same key; nothing is added or renamed for it to work. Step 2's
    `commits.agents` edit serves the signature rule, not the guard.

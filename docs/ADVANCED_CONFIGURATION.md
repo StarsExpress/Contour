@@ -40,7 +40,7 @@ How far an agent may go on a pull request before coming back to you.
 | `prs.base` | Which branch a pull request targets. |
 | `prs.align` | Whether a branch must contain the trunk before it opens. |
 | `prs.draft` | Whether pull requests open as drafts, and who marks them ready. |
-| `prs.max_pushes_per_request` | How many pushes one request may spend answering reviews. |
+| `prs.max_pushes_per_request` | Every push that brings new commits of the open pull request's branch counts, whether or not it answers a review. |
 
 ## Land the change
 

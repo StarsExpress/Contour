@@ -26,7 +26,8 @@
 > *Merged pull requests, one after another, land on the branch.*
 
 **New in 1.5.0:** `prs.max_pushes_per_request` (default `1`) bounds the pushes one request may spend
-answering reviews, `prs.single_attempted_address_max_steps` remains a note until v2.0.0, and a landed
+on an open pull request — every push that brings new commits of the branch's own counts, whether or
+not it answers a review — `prs.single_attempted_address_max_steps` remains a note until v2.0.0, and a landed
 squash commit is read by the commit rules with its ` (#<n>)` suffix dropped and `###` headings accepted.
 
 Every stage of a change lives in the same `.contour/policy.toml`:
@@ -39,7 +40,7 @@ Every stage of a change lives in the same `.contour/policy.toml`:
 | Merge | `[merges]` | Method, where, the landing message, who may land, squash co-authors | `check --message --as merge` |
 | Sync | `[sync]` | Catch-up after a merge, branches left alone on purpose | `check --sync` |
 | Workspace & archive | `[work]`, `[archive]` | Detached edits before review, record branches | `contour work status`, `contour archive status` |
-| Code review | `[prs]` | Whether an agent addresses review findings, and how many fix-and-push steps one request may take | `contour show` (advisory; the push count is denied past the limit where `contour hook push-guard` is wired) |
+| Code review | `[prs]` | Whether an agent addresses review findings, and how many pushes of the branch's own new commits one request may spend | `contour show` (advisory; the count is denied past the limit where `contour hook push-guard` is wired) |
 
 Policy and skill are plain files, so any agent that reads `AGENTS.md`, `.agents/skills/` or
 `.claude/skills/` can follow them; the DeepSeek Harness and Claude Code plugins only save the
@@ -208,10 +209,11 @@ narrowed what it acts on in a patch release, without the deprecation step, as se
 review push limit's default moves from `5` to `1` and its count from fixes to pushes without that step,
 because the old default allowed the review loop the key name promised to stop; the rename itself keeps
 the usual path, `prs.single_attempted_address_max_steps` still working with a deprecation notice until
-it is removed no earlier than v2.0.0. And in 1.6.0 the same limit's counting changes meaning again
-without that step: a push that answers a review counts only when it brings new commits of the
-branch's own, so a sync merge and a clean rebase count 0 where 1.5.0's skill rule counted them. The
-key's name, its default and its reset rule do not change.
+it is removed no earlier than v2.0.0. In 1.6.0 the same limit's count changes again
+without that step. 1.5.0 counted the pushes made to answer a review. 1.6.0 counts every push after
+the pull request is open that brings new commits of the branch's own, whether or not it answers a
+review, so some pushes that counted are now free and some that were free now count. Any next message
+from the user, a question included, resets the count.
 
 ## License
 

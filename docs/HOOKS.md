@@ -5,7 +5,7 @@ Contour ships two kinds of hook:
 - `contour hook install` is opt-in: it writes a `commit-msg` hook that
 rejects a commit whose message breaks your policy, before the commit exists.
 
-- `contour hook push-guard` is a **harness hook**: it counts the pushes one user request spends answering reviews. **Past `prs.max_pushes_per_request` it refuses a push before the command runs.**
+- `contour hook push-guard` is a **harness hook**: after the pull request is open, it counts every push that brings new commits of the branch's own, whether or not it answers a review. **Past `prs.max_pushes_per_request` it refuses a push before the command runs.**
 
 This page is about the push-guard hook, which is the product's first harness gate: inside the harness it is the only refusal the product makes.
 
