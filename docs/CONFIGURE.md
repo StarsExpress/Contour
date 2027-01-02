@@ -32,6 +32,9 @@ an error, and `contour show` prints the merged result. The keys a repository set
 > `prs.agent_may_address_review` and `prs.max_pushes_per_request` together control:
 > - May an agent address code review findings without being asked? Only under `"always"`.
 > - How many times may an agent push to answer reviews in one user request? The default is set to `1` for a reason. Please think twice before raising this number.
+>
+> `prs.max_pushes_per_request` is enforced by the [push guard](./hooks).
+
 
 Remaining keys are on [Advanced Configuration](./advanced-configuration) page.
 

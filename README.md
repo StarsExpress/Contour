@@ -139,13 +139,14 @@ same pull request that changes behavior edits the page. `runbook/` stays for con
 | [Getting Started](https://starsexpress.github.io/Contour/getting-started.html) | The first run: `init`, edit the policy, `check`. |
 | [Install](https://starsexpress.github.io/Contour/install.html) | All three installs. |
 | [Stealth mode](https://starsexpress.github.io/Contour/stealth.html) | Conventions for a repository you do not own, with no tracked file. |
+| [Hooks](https://starsexpress.github.io/Contour/hooks.html) | The review push guard: when it refuses, the wiring per harness, and its known limits. |
 | [CLI](https://starsexpress.github.io/Contour/cli.html) | Every command, the exit codes, `--strict`, the version notice. |
 | [Landing and CI](https://starsexpress.github.io/Contour/landing-and-ci.html) | How a change lands, and the CI example. |
 | [Workspace and archive](https://starsexpress.github.io/Contour/workspace-and-archive.html) | Detached mode and the archive, with the warning that `archive sync` clears its directory. |
 | [Configure](https://starsexpress.github.io/Contour/configure.html) | The common keys and the `init` variants. |
 | [Advanced configuration](https://starsexpress.github.io/Contour/advanced-configuration.html) | The other keys, grouped by what you are deciding. |
 | [Policy](https://starsexpress.github.io/Contour/policy.html) | Every field, its default, and what it constrains. |
-| [Upgrading](https://starsexpress.github.io/Contour/upgrading.html) | Moving from 1.4.0. |
+| [Upgrading](https://starsexpress.github.io/Contour/upgrading.html) | Moving from 1.4.0 or 1.5.0. |
 
 ## The skill
 
@@ -163,7 +164,8 @@ the command it sees, while a skill states the rules before the agent acts. `cont
 the opt-in supplement for the commit a skill cannot reach, and `--push-guard {dsh,claude-code}` wires
 the review push guard into a harness the same opt-in way; `contour hook doctor` tells a session
 whether the guard can work where it runs. The guard itself needs Contour 1.6.0 or later — 1.5.0
-counts nothing.
+counts nothing — and the [Hooks page](https://starsexpress.github.io/Contour/hooks.html) has the
+wiring, its reach per harness and its known limits.
 
 ## Development
 
@@ -201,12 +203,15 @@ Contour promises these interfaces from 1.0.0 on:
 Version numbers follow semver. A removal or a change of meaning starts with a deprecation notice in a
 minor release and lands no earlier than the next major. `CHANGELOG.md` records every release.
 
-Two exceptions are recorded, approved by the owner. In 1.3.1, `prs.agent_may_address_review = "always"`
+Three exceptions are recorded, approved by the owner. In 1.3.1, `prs.agent_may_address_review = "always"`
 narrowed what it acts on in a patch release, without the deprecation step, as security hardening. The
 review push limit's default moves from `5` to `1` and its count from fixes to pushes without that step,
 because the old default allowed the review loop the key name promised to stop; the rename itself keeps
 the usual path, `prs.single_attempted_address_max_steps` still working with a deprecation notice until
-it is removed no earlier than v2.0.0.
+it is removed no earlier than v2.0.0. And in 1.6.0 the same limit's counting changes meaning again
+without that step: a push that answers a review counts only when it brings new commits of the
+branch's own, so a sync merge and a clean rebase count 0 where 1.5.0's skill rule counted them. The
+key's name, its default and its reset rule do not change.
 
 ## License
 
