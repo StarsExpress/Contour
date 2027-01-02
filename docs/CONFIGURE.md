@@ -12,7 +12,7 @@ an error, and `contour show` prints the merged result. The keys a repository set
 | `prs.body_sections` | `["why", "what", "verification", "risk"]` | Headings for the pull-request template, **and the sections `check` requires** of a pull request and a squash body. |
 | `merges.method` | `merge` | `merge`, `squash` or `rebase`. |
 | `merges.agent_may_merge` | `"never"` | `never`, `on_request` (only the pull request the user names), or `always`. |
-| `prs.max_pushes_per_request` | `1` | Pushes one user request may spend answering reviews. **The push that opens pull request doesn't count.** |
+| `prs.max_pushes_per_request` | `1` | After the pull request is open, every push that brings new commits of the branch's own counts, whether or not it answers a review. **The push that opens pull request doesn't count.** |
 | `prs.agent_may_address_review` | `"on_request"` | `never` reports review findings only; `on_request` stops after reporting and changes only what the user names; `always` addresses findings from this repository's review workflow and from people with write access, and only reports the rest. |
 
 ::: warning Deprecated name
@@ -31,7 +31,8 @@ an error, and `contour show` prints the merged result. The keys a repository set
 >
 > `prs.agent_may_address_review` and `prs.max_pushes_per_request` together control:
 > - May an agent address code review findings without being asked? Only under `"always"`.
-> - How many times may an agent push to answer reviews in one user request? The default is set to `1` for a reason. Please think twice before raising this number.
+> - How many pushes of the branch's own new commits may one user request spend, review answers or not? The default is set to `1` for a reason. Please think twice before raising this number.
+
 
 Remaining keys are on [Advanced Configuration](./advanced-configuration) page.
 

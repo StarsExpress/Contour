@@ -251,8 +251,9 @@ a piped command's input.
 
 `contour hook push-guard` is the decision a harness hook calls on every message and around every
 tool call. It counts the pushes, and past `prs.max_pushes_per_request` it refuses a push before the
-command runs — the product's first harness gate. A repository that wires no hook keeps exactly the
-behavior it had: the limit there stays a skill rule. It exists because the rule was one the skill
+command runs — the product's first harness gate. The wiring's reach differs by harness: the Claude
+Code rows guard one checkout, while a DSH bundle guards every checkout with a policy under the
+profile it is added to. A session no harness wires keeps the limit as a skill rule. It exists because the rule was one the skill
 could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 
 - **The count is a cursor.** The state, per session and outside the repository, holds one count and
@@ -327,7 +328,9 @@ could state and an agent could still overrun, as PR #74 did on 2026-12-29.
 passes every prompt through whatever its `cwd`, and prints the package's refusal; the package's own
 state default already lives where the sandbox can write, so the wrapper points it nowhere and the
 count it keeps is the count a `contour hook install --push-guard dsh` bundle keeps in the same
-session; `tools/gate/gate.py`
+session; the wrapper passes rather than denies when either common dir cannot be read or the two
+differ, so a push to this repository's remote started from outside the checkout — a
+`git -C <this checkout> push` run from elsewhere included — is not denied here; `tools/gate/gate.py`
 prefixes every block reason with the same `[contour-gate]` constant, and
 `tools/blusher-hooks/stop.py` wraps Blusher's Stop hook to prefix its block reason too, so neither a
 gate block nor a style block resets the count. A repository wired by another harness calls
