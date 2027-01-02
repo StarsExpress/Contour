@@ -26,8 +26,7 @@
 > *Merged pull requests, one after another, land on the branch.*
 
 **New in 1.5.0:** `prs.max_pushes_per_request` (default `1`) bounds the pushes one request may spend
-on an open pull request — every push that brings new commits of the branch's own counts, whether or
-not it answers a review — `prs.single_attempted_address_max_steps` remains a note until v2.0.0, and a landed
+answering reviews, `prs.single_attempted_address_max_steps` remains a note until v2.0.0, and a landed
 squash commit is read by the commit rules with its ` (#<n>)` suffix dropped and `###` headings accepted.
 
 Every stage of a change lives in the same `.contour/policy.toml`:

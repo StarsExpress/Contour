@@ -314,5 +314,4 @@ Register it for the three events in your harness's hook config. Claude Code read
 ```
 
 Wiring the command by hand — into a config no installer touches — is fine, but the guard stays
-silent in every checkout such a config does not reach; `contour hook doctor` is how a session tells
-whether the wiring it runs under is live.
+silent in every checkout such a config does not reach.
